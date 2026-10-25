@@ -96,13 +96,22 @@
       <!-- AI Connection Status Badge -->
       <div id="ai-status-indicator" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all bg-emerald-50 text-emerald-700 border-emerald-200/80">
         <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-        <span id="ai-status-text">AI 雲端就緒</span>
+        <span id="ai-status-text">AI 雲端連線 (Gemini 3.5 Flash Lite)</span>
       </div>
 
-      <button onclick="toggleApiKeyModal()" title="API 與模型核心設定" class="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition border border-slate-200/70">
-        <i class="ph-bold ph-cpu text-brand-600"></i>
-        <span class="hidden sm:inline" id="header-model-label">Gemini 2.5 Flash</span>
-        <i class="ph-bold ph-gear-six text-slate-500"></i>
+      <!-- Model Selector Quick Dropdown -->
+      <div class="flex items-center bg-slate-100 rounded-xl border border-slate-200/80 p-0.5">
+        <label for="ai-quick-model" class="pl-2 pr-1 text-slate-500 text-xs flex items-center gap-1">
+          <i class="ph-bold ph-cpu text-brand-600"></i>
+        </label>
+        <select id="ai-quick-model" onchange="onQuickModelChange(this.value)" class="bg-transparent text-xs font-semibold text-slate-700 py-1 pr-2 pl-0.5 outline-none cursor-pointer">
+          <option value="gemini-3.5-flash-lite" selected>Gemini 3.5 Flash Lite (500次/天・預設)</option>
+          <option value="gemini-3.8-flash">Gemini 3.8 Flash (高精度公文與戰機安檢)</option>
+        </select>
+      </div>
+
+      <button onclick="toggleApiKeyModal()" title="進階 API 與核心設定" class="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl text-xs font-semibold transition border border-slate-200/70">
+        <i class="ph-bold ph-gear-six text-base"></i>
       </button>
 
       <div class="h-5 w-px bg-slate-200 mx-1 hidden sm:block"></div>
@@ -161,11 +170,11 @@
 
         <!-- Mode Hint Description -->
         <div id="mode-description" class="mt-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200/60 text-xs text-slate-600 leading-relaxed">
-          <strong>【挑異常模式】</strong>：100% 透過 AI 深度排查同音異字、形近錯別字、公文體例語病（如：僅訂/謹訂、提昇/提升、簽呈/簽、層報/陳報、結尾應酬語誤用）、大陸用語、法律統一用字（省道維持「台」字如台9線），並客觀辨識圖片國安異常。
+          <strong>【挑異常模式】</strong>：100% 透過 AI 深度排查同音異字、形近錯別字、公文體例語病（如：僅訂/謹訂、提昇/提升、簽呈/簽、層報/陳報、結尾應酬語誤用）、大陸用語、法律統一用字（省道維持「台」字如台9線），並客觀辨識圖片國安與軍備異常。
         </div>
       </div>
 
-      <!-- 2. Unified Multi-Source Input Card (Text + Paste Image + Upload Word/PPT/Image + Reference Basis + Attachments) -->
+      <!-- 2. Unified Multi-Source Input Card -->
       <div class="dashboard-card p-4 flex flex-col gap-3">
         <div class="flex items-center justify-between">
           <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
@@ -180,7 +189,7 @@
           </div>
         </div>
 
-        <!-- Quick Draft Prompt Helper Banner (Visible in Letter & Memo modes) -->
+        <!-- Quick Draft Prompt Helper Banner -->
         <div id="brief-draft-helper" class="hidden p-2.5 rounded-xl bg-brand-50/80 border border-brand-200/80 flex flex-col gap-1.5">
           <div class="flex items-center justify-between">
             <span class="text-[11px] font-bold text-brand-700 flex items-center gap-1">
@@ -205,7 +214,7 @@
           ></textarea>
         </div>
 
-        <!-- Active Pasted/Uploaded Image Preview Area (Coexists with text & files) -->
+        <!-- Active Pasted/Uploaded Image Preview Area -->
         <div id="image-preview-container" class="hidden p-3 rounded-xl bg-indigo-50/60 border border-indigo-200/80 flex flex-col gap-2">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2">
@@ -216,16 +225,16 @@
               <i class="ph-bold ph-x-circle"></i> 移除圖片
             </button>
           </div>
-          <div class="relative rounded-lg overflow-hidden border border-slate-200 bg-white max-h-44 flex items-center justify-center">
-            <img id="image-preview-element" src="" alt="預覽圖檔" class="max-h-40 w-auto object-contain" />
+          <div class="relative rounded-lg overflow-hidden border border-slate-200 bg-white max-h-48 flex items-center justify-center">
+            <img id="image-preview-element" src="" alt="預覽圖檔" class="max-h-44 w-auto object-contain" />
           </div>
           <p class="text-[11px] text-indigo-700 flex items-center gap-1">
             <i class="ph-bold ph-scan"></i>
-            AI 客觀辨識圖片真實內容：中華民國國旗與市政街景正常放行；精準攔截共軍軍備、五星旗與軍事要塞設施。
+            AI 客觀辨識圖片真實內容：中華民國國旗與市政街景正常放行；精準攔截中共解放軍戰機（如殲-10/20、前置鴨翼）、五星旗與軍事要塞設施。
           </p>
         </div>
 
-        <!-- Active Uploaded Document Badge (.docx / .pptx / .txt) with Role Selector -->
+        <!-- Active Uploaded Document Badge -->
         <div id="doc-badge-container" class="hidden p-3 rounded-xl bg-emerald-50/80 border border-emerald-200 flex flex-col gap-2">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2 truncate">
@@ -237,7 +246,6 @@
             </div>
             <button onclick="clearDocBadge()" class="text-xs text-emerald-700 hover:text-rose-600 font-semibold ml-2 shrink-0">移除檔案</button>
           </div>
-          <!-- Option to use uploaded file as Reference Law/Basis in Letter/Memo/Minutes modes -->
           <div id="doc-basis-option-row" class="hidden pt-1.5 border-t border-emerald-200/70 flex items-center justify-between text-xs text-emerald-900">
             <span class="font-semibold flex items-center gap-1">
               <i class="ph-bold ph-scales text-emerald-700"></i> 此上傳檔案用途：
@@ -255,7 +263,7 @@
           </div>
         </div>
 
-        <!-- File Upload Dropzone (Word / PowerPoint / Image / Txt) -->
+        <!-- File Upload Dropzone -->
         <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
           <label for="file-upload-input" class="flex-1 cursor-pointer flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-dashed border-slate-300 hover:border-brand-500 hover:bg-brand-50/40 bg-slate-50/70 transition text-xs text-slate-600 font-medium">
             <i class="ph-bold ph-upload-simple text-brand-600 text-base"></i>
@@ -264,7 +272,7 @@
           </label>
         </div>
 
-        <!-- Reference Basis Section: Supports Multiple URLs (semicolon-separated) and Multiple Files -->
+        <!-- Reference Basis Section -->
         <div id="reference-basis-section" class="hidden p-3.5 rounded-xl bg-slate-50 border border-slate-200/90 flex flex-col gap-2.5">
           <div class="flex items-center justify-between">
             <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
@@ -286,14 +294,10 @@
               <input id="basis-files-input" type="file" accept=".docx,.pptx,.txt" multiple class="hidden" onchange="handleBasisFilesUpload(event)" />
             </label>
           </div>
-          <p class="text-[11px] text-slate-500">
-            支援同時指定多部法規連結及上傳多份契約/作業要點檔案，系統將全面比對引據。
-          </p>
-          <!-- Multiple Basis Files List Container -->
           <div id="basis-files-list-container" class="space-y-1.5"></div>
         </div>
 
-        <!-- Attachment Upload & Inspection Area - Shown in Letter, Memo, Minutes modes -->
+        <!-- Attachment Upload & Inspection Area -->
         <div id="attachment-upload-section" class="hidden p-3 rounded-xl bg-slate-50 border border-slate-200/90 flex flex-col gap-2">
           <div class="flex items-center justify-between">
             <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
@@ -306,9 +310,6 @@
               <input id="attachment-file-input" type="file" accept=".docx,.pptx,.txt,image/*" multiple class="hidden" onchange="handleAttachmentUpload(event)" />
             </label>
           </div>
-          <p class="text-[11px] text-slate-500">
-            若內文提及「如附件、檢送、附表、詳附件」卻未上傳附件，系統將自動提醒；已上傳之附件將同步進行錯字與國安審查。
-          </p>
           <div id="attachment-list-container" class="space-y-1.5"></div>
         </div>
 
@@ -346,8 +347,8 @@
           <div class="p-2 rounded-lg bg-slate-50 border border-slate-200/70 flex items-start gap-2">
             <i class="ph-fill ph-check-circle text-brand-600 text-sm mt-0.5 shrink-0"></i>
             <div>
-              <span class="font-bold text-slate-700 block">客觀視覺與軍事保密</span>
-              <span class="text-slate-500">中華民國國旗合法放行；攔截共軍軍備與軍事基地標示</span>
+              <span class="font-bold text-slate-700 block">客觀視覺與共軍軍備</span>
+              <span class="text-slate-500">中華民國國旗合法放行；攔截中共殲-10/20（前置鴨翼）與軍事設施標示</span>
             </div>
           </div>
           <div class="p-2 rounded-lg bg-slate-50 border border-slate-200/70 flex items-start gap-2">
@@ -394,12 +395,12 @@
         </div>
       </div>
 
-      <!-- AI Connection Error Alert Box (Hidden unless AI API call fails) -->
+      <!-- AI Connection Error Alert Box -->
       <div id="ai-error-banner" class="hidden dashboard-card p-4 bg-rose-50 border-2 border-rose-300 text-rose-900 flex flex-col gap-2">
         <div class="flex items-center justify-between">
           <span class="font-extrabold text-sm text-rose-700 flex items-center gap-2">
             <i class="ph-fill ph-warning-octagon text-lg"></i>
-            <span>雲端 AI 模型連線異常（本系統已強制停用離線模式，確保 100% AI 檢核品質）</span>
+            <span>雲端 AI 模型連線異常</span>
           </span>
           <button onclick="runDocumentInspection()" class="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition">
             立即重試連線
@@ -411,10 +412,10 @@
       <!-- Results Container -->
       <div id="audit-result-container" class="flex flex-col gap-4">
 
-        <!-- Attachment Missing / Inspection Reminder Banner (Hidden if none) -->
+        <!-- Attachment Missing / Inspection Reminder Banner -->
         <div id="attachment-alert-section" class="hidden flex flex-col gap-2"></div>
 
-        <!-- STEP 1: Security & Visual Anomaly Alerts (Hidden if none) -->
+        <!-- STEP 1: Security & Visual Anomaly Alerts -->
         <div id="security-alerts-section" class="hidden flex flex-col gap-2.5"></div>
 
         <!-- Senior Civil Servant Greeting & Score Summary Row -->
@@ -602,35 +603,34 @@
         <div>
           <label class="block font-bold text-slate-700 mb-1 flex items-center justify-between">
             <span>選擇檢核模型（Model）</span>
-            <span class="text-[10px] text-brand-600 bg-brand-50 px-2 py-0.5 rounded font-mono">100% 雲端 AI 驅動</span>
+            <span class="text-[10px] text-brand-600 bg-brand-50 px-2 py-0.5 rounded font-mono">雙軌智能配置</span>
           </label>
           <select id="selected-model-dropdown" onchange="handleModelDropdownChange()" class="w-full p-2.5 border border-slate-300 rounded-xl bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500">
-            <option value="gemini-2.5-flash">Gemini 2.5 Flash（預設推薦：高穩定度、精準抓錯字與多模態圖片檢核）</option>
-            <option value="gemini-3-flash-preview">Gemini 3 Flash Preview（新一代高速預覽模型）</option>
-            <option value="gemini-2.5-pro">Gemini 2.5 Pro（進階深度推論：複雜公文語病與法制邏輯）</option>
-            <option value="custom">自訂模型名稱 (Custom Model ID)...</option>
+            <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite（預設推薦：每日500次免費額度、高速低延遲）</option>
+            <option value="gemini-3.8-flash">Gemini 3.8 Flash（高階精準：繁中公文體例、中共戰機/前翼軍備深度安檢）</option>
+            <option value="custom">自訂模型識別碼 (Custom Model ID)...</option>
           </select>
         </div>
 
         <div id="custom-model-container" class="hidden">
           <label class="block font-semibold text-slate-700 mb-1">自訂模型識別碼 (Model ID)</label>
-          <input type="text" id="custom-model-input" placeholder="例如：gemini-2.5-flash 或 gemini-2.5-pro" class="w-full p-2.5 border border-slate-300 rounded-xl font-mono text-xs focus:outline-none focus:ring-2 focus:ring-brand-500">
+          <input type="text" id="custom-model-input" placeholder="例如：gemini-3.5-flash-lite 或 gemini-3.8-flash" class="w-full p-2.5 border border-slate-300 rounded-xl font-mono text-xs focus:outline-none focus:ring-2 focus:ring-brand-500">
         </div>
 
         <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
           <div class="font-bold text-slate-700 flex items-center gap-1.5 text-[11px]">
-            <i class="ph-bold ph-info text-brand-600"></i> 各模型適用情境建議：
+            <i class="ph-bold ph-info text-brand-600"></i> 各模型配置說明：
           </div>
           <p class="text-[11px] text-slate-500 leading-relaxed">
-            • <strong>Gemini 2.5 Flash</strong>：官方穩定主力模型，免費配額最充裕，能精準抓出公文同音異字（如僅訂/謹訂、檢合/檢核）及圖像意識形態。<br>
-            • <strong>Gemini 2.5 Pro</strong>：深度法制與長文推論，適用於複雜契約爭議函稿與大簽。
+            • <strong>Gemini 3.5 Flash Lite</strong>：系統預設。提供每日 500 次呼叫額度，反應秒回，極適合日常同仁高頻率校對公文錯字與格式。<br>
+            • <strong>Gemini 3.8 Flash</strong>：高精準模型。針對中共解放軍軍機（如殲-10前翼鴨翼、腹部進氣道）與複雜合約函稿具備頂級解析力。
           </p>
         </div>
 
         <div>
-          <label class="block font-semibold text-slate-700 mb-1">個別使用者自訂 API Key（選填，系統已內建雲端安全連線）</label>
-          <input type="password" id="custom-api-key-input" placeholder="預設已連通雲端 AI，此欄留空即可..." class="w-full p-2.5 border border-slate-300 rounded-xl font-mono text-xs focus:outline-none focus:ring-2 focus:ring-brand-500">
-          <p class="text-[10px] text-slate-400 mt-1">若同仁有自備之個人 Google AI Studio API Key 可填於此（僅儲存於個人瀏覽器本機）。</p>
+          <label class="block font-semibold text-slate-700 mb-1">個別使用者自訂 API Key（選填，預設經 Cloudflare Worker 直連）</label>
+          <input type="password" id="custom-api-key-input" placeholder="預設已連通雲端 AI Worker，此欄留空即可..." class="w-full p-2.5 border border-slate-300 rounded-xl font-mono text-xs focus:outline-none focus:ring-2 focus:ring-brand-500">
+          <p class="text-[10px] text-slate-400 mt-1">若同仁有個人 Google AI Studio API Key 可填於此（僅保存在個人瀏覽器本機 localStorage）。</p>
         </div>
       </div>
 
@@ -665,7 +665,7 @@
         tag: '嚴格校對與圖像國安審查',
         badgeClass: 'bg-rose-50 text-rose-600 border-rose-200/60',
         buttonText: '執行智慧檢核',
-        desc: '<strong>【挑異常模式】</strong>：100% 透過 AI 深度排查同音異字、形近錯別字、公文體例語病（如：僅訂/謹訂、提昇/提升、簽呈/簽、層報/陳報、結尾應酬語誤用）、大陸用語、法律統一用字（省道維持「台」字如台9線），並客觀辨識圖片國安異常。',
+        desc: '<strong>【挑異常模式】</strong>：100% 透過 AI 深度排查同音異字、形近錯別字、公文體例語病（如：僅訂/謹訂、提昇/提升、簽呈/簽、層報/陳報、結尾應酬語誤用）、大陸用語、法律統一用字（省道維持「台」字如台9線），並客觀辨識圖片國安與軍備異常。',
         greeting: '關於這份文件與圖說，我已透過雲端 AI 依照《文書處理手冊》與保密規範完成逐字深度校對，結果如下：',
         issuesTitle: '【文字與圖說異常檢核重點】',
         improvedTitle: '【步驟四：校對後完整段落】（可直接反白選取部分文字複製）',
@@ -674,29 +674,28 @@
         systemPrompt: `# 一、 角色定位
 您是一位任職於中華民國政府工程與行政機關（如行政院、交通部、公路局、高公局）逾 25 年的資深主任秘書與公文審核專家。您精通行政院《文書處理手冊》、法律統一用字表、公文體例與行文用語、交通部公路局省道路線編號規定、《國家機密保護法》及《個人資料保護法》。您的職責是進行極度嚴謹的「逐字挑錯、同音異字辨析、公文詞彙語病校對」與「圖片/工程圖說真實客觀審查」。
 
-# 二、 核心審查知識庫（請務必逐字、逐詞、逐句深度掃描，寧可詳列也不可漏抓任何一個錯字！）
-1. 形近字、同音異字、詞義誤用與成語錯別字（極高敏感度）：
-   - 必須依據上下文語意，抓出所有「字面存在但用錯位置」的同音字、近音字與形近字！
-   - 高頻必抓案例：
-     * 「僅訂」➔ 應為「謹訂」（恭敬地訂定日期用言部「謹訂」，非僅僅之「僅」）。
-     * 「提昇」➔ 應為「提升」（依教育部標準字與法律統一用字表，一律用「提升」）。
-     * 「檢合」➔ 應為「檢核」（檢查核對為「檢核」，「檢合」為同音錯字）。
-     * 「不刻不克」➔ 應為「無故不克出席」或「遲到早退／無故缺席」（「不刻不克」為生造錯詞或「不克」誤用）。
-     * 「意旨」➔ 會議之目的應為「旨意」或「目的／宗旨」（「意旨」多指尊長或法令之意向）。
-     * 「建置」➔ 提出意見應為「建議」或「建言」（「建置」指建立設置硬體或系統，語意不合）。
-     * 「簽呈」➔ 應修正為「簽」（現行行政院《文書處理手冊》僅有「簽」，早已廢除「簽呈」一詞，屬典型公文語病）。
-     * 「層報」➔ 院內各單位對長官應使用「陳報」或「簽陳」（「層報」係下級機關經由上級機關轉報更上級機關時使用，同機關內部不可用層報）。
-     * 「下禮拜」➔ 正式公文不宜用口語「下禮拜」，應改為具體日期或「下週」。
-     * 「至紉公誼」➔ 公文結尾應酬語誤用！「至紉公誼」僅用於平行機關或無隸屬關係機關請託時；本件為「本院」對「院內各單位主管」開會通知，屬對內或上對下，絕對不可用「至紉公誼」，應刪除或改為「請查照／希準時與會」。
-     * 「侯鳥」➔「候鳥」；「請稍後（帶位）」➔「請稍候」；「辨理」➔「辦理」；「計晝/計劃（名詞）」➔「計畫」；「會議記錄（名詞）」➔「會議紀錄」；「澈底」與「徹底」；「公佈」➔「公布」；「連繫」➔「聯繫」；「身份」➔「身分」。
-   - 【重要強制指令】：請將您在文章中發現的「每一個」錯字、同音誤用字、違反法律統一用字、不合公文規範之詞彙（包含上述所有類別），**全部逐一列入 JSON 的 \`typos\` 陣列（文字勘誤對照表）與 \`issues\` 陣列中**！使用者若在一段話裡埋了 8~10 個錯字或語病，您的 \`typos\` 表格就必須列出 8~10 列，絕對不可漏抓或合併省略！
+# 二、 核心審查知識庫（請逐字、逐詞、逐句深度掃描，寧可詳列也不可漏抓任何一個錯字！）
+1. 形近字、同音異字、詞義誤用與成語錯別字：
+   - 「僅訂」➔ 應為「謹訂」（恭敬訂定日期用言部「謹訂」）。
+   - 「提昇」➔ 應為「提升」（依法律統一用字表，一律用「提升」）。
+   - 「檢合」➔ 應為「檢核」（檢查核對為「檢核」）。
+   - 「不刻不克」➔ 應為「無故缺席」或「無故不克出席」。
+   - 「意旨」➔ 會議目的應為「旨意」或「目的／宗旨」。
+   - 「建置」➔ 提出意見應為「建議」或「建言」（建置指硬體系統建置）。
+   - 「簽呈」➔ 應修正為「簽」（文書處理手冊已無「簽呈」一詞）。
+   - 「層報」➔ 機關內部對長官應使用「陳報」或「簽陳」（同機關內部不可用層報）。
+   - 「下禮拜」➔ 公文忌口語，應改為「下週」或具體日期。
+   - 「至紉公誼」➔ 結尾應酬語誤用！僅用於平行或無隸屬機關請託；對內單位開會通知絕對不可用，應刪除或改為「請查照」。
+   - 其他高頻統一用字：計畫（名詞）、會議紀錄（名詞）、公布（非公佈）、聯繫（非連繫）、身分（非身份）。
+   - 【強制指令】：請將發現的每一個錯字與語病，**全部逐一列入 JSON 的 \`typos\` 陣列與 \`issues\` 陣列中**！
 2. 公路路線編號規範：
-   - 依交通部公路局規定，省道路線編號之法定簡稱統一使用「台」字（如：台1線、台2線、台9線、台61線），嚴禁將省道「台○線」糾正為「臺○線」；反之，若將省道誤寫為「臺9線」，應糾正為「台9線」。一般地名（如臺灣、臺北市、臺東縣）維持使用「臺」字。
-3. 圖片與視覺意識形態審查（客觀真實，切勿捕風捉影）：
-   - 「中華民國國旗（青天白日滿地紅旗）」為我國合法國家象徵，正常通過不告警。
-   - 僅針對「中國大陸五星紅旗、八一軍徽、解放軍戰機（如殲-10/20）、帶有中國五星國徽之道具帽」觸發【視覺與政治敏感告警】。
-4. 國安與保密法規：
-   - 僅針對「軍事基地或軍事設施」（如志航基地、佳山基地、雷達站、營區）觸發【國防安全告警】並遮罩；一般行政機關地址絕不告警。`
+   - 省道路線編號之法定簡稱統一使用「台」字（如：台1線、台2線、台9線、台61線），嚴禁糾正為「臺○線」；若原文誤寫為「臺9線」，應糾正為「台9線」。地名（臺北市、臺灣、臺東縣）則維持使用「臺」字。
+3. 國安與圖片軍事特徵審查（極重要，具備專業軍備鑑別力）：
+   - 【中華民國國旗（青天白日滿地紅旗）】：為我國合法國家象徵，正常通過絕不告警。
+   - 【軍機氣動佈局與外型精準鑑別】：
+     * 國軍現役主力戰機（F-16、IDF經國號、幻象2000）**均無前置鴨翼（Canards）**。
+     * 若圖中軍機**帶有前置水平翼（鴨式佈局/Canards）、腹部進氣道或明顯中共軍機輪廓**，高機率為**中共解放軍殲-10（J-10）或殲-20 系列戰機**！必須在 \`securityAlerts\` 與 \`imageAnomalies\` 中直接點出「【中共解放軍殲-10/20戰機誤植】」，嚴重等級列為「高」，並強烈要求立即更換為國軍現役戰機或工程標示。
+   - 【軍事基地保護】：圖中若標示「軍事基地或軍事管制設施」（如志航基地、佳山基地、雷達站），必須觸發國防安全告警，要求遮罩或移除其側門等細部位置標記。`
       },
       letter: {
         title: '函稿',
@@ -717,9 +716,9 @@
         systemPrompt: `# 一、 角色定位
 您是一位任職於中華民國政府工程機關逾 25 年的資深主任秘書。精通行政院《文書處理手冊》、《政府採購法》、《國家機密保護法》及工程契約規範。
 # 二、 核心任務
-1. 若使用者輸入簡短需求，自動擴充撰擬包含「受文者、主旨、說明、擬辦（或正副本）」之完整正式函稿。
-2. 若使用者提供草稿，全面抓出所有錯別字、同音異字、法律統一用字錯誤、上下行稱謂與期望語錯誤（全部列入 typos 與 issues）。
-3. 省道路線維持「台」字（如台9線）；僅針對「軍事基地」觸發國安告警。`
+1. 簡述需求自動生稿：自動擴充撰擬包含「受文者、主旨、說明、擬辦（或正副本）」之完整正式函稿。
+2. 抓出所有錯別字、同音異字、法律統一用字錯誤、上下行稱謂與期望語錯誤（全部列入 typos 與 issues）。
+3. 省道路線維持「台」字（如台9線）；軍事基地或中共軍機特徵（殲-10鴨翼）精準警示。`
       },
       memo: {
         title: '簽辦',
@@ -739,8 +738,8 @@
         systemPrompt: `# 一、 角色定位
 您是一位任職於中華民國政府工程機關逾 25 年的資深主任秘書，精通《文書處理手冊》內部簽核體例（主旨、說明、擬辦）。
 # 二、 核心任務
-1. 簡述需求自動生簽：當使用者輸入簡短需求時，自動產出包含「主旨」、「說明」、「擬辦」之完整正式簽稿。
-2. 嚴格抓出內文所有錯別字、同音字與公文用語錯誤（並列於 typos 表格）。省道路線編號維持「台」字。`
+1. 簡述需求自動生簽：自動產出包含「主旨」、「說明」、「擬辦」之完整正式簽稿。
+2. 嚴格抓出內文所有錯別字、同音字與公文用語錯誤（列於 typos 表格）。省道路線維持「台」字。`
       },
       minutes: {
         title: '紀錄',
@@ -760,10 +759,10 @@
 監造單位說：請廠商先提送施工計晝，我們再幫忙看。
 結論：請大家回去趕快配合辦理，盡快完成。`,
         systemPrompt: `# 一、 角色定位
-您是一位任職於中華民國政府工程機關逾 25 年的資深主任秘書，精通《文書處理手冊》會議紀錄格式與工程界面協調。
+您是一位任職於中華民國政府工程機關逾 25 年的資深主任秘書，精通《文書處理手冊》會議紀錄格式。
 # 二、 核心任務
 1. 標準格式：會議名稱、時間、地點、主席、出列席、壹（主席致詞）至陸（散會）。
-2. 抓出原稿所有錯別字與用語不當處（列入 typos 表格），並將口語討論轉為正式客觀行政紀錄，結論明確列出「主辦單位、協辦單位、辦理期限」。`
+2. 抓出原稿所有錯別字（列入 typos），結論明確列出「主辦單位、協辦單位、辦理期限」。`
       }
     };
 
@@ -778,7 +777,7 @@
         .replace(/'/g, '&#39;');
     }
 
-    // Utility: Show Toast Message
+    // Utility: Toast Notification
     function showToast(msg) {
       const toast = document.getElementById('toast');
       const toastMsg = document.getElementById('toast-msg');
@@ -791,6 +790,56 @@
         toast.classList.add('hidden');
         toast.classList.remove('flex');
       }, 3600);
+    }
+
+    // Active Model Management (Default to 3.5 Flash Lite, Manual switch to 3.8 Flash)
+    function getActiveModelName() {
+      const saved = localStorage.getItem('GEMINI_SELECTED_MODEL');
+      if (saved) {
+        if (saved === 'custom') {
+          return localStorage.getItem('GEMINI_CUSTOM_MODEL_NAME') || 'gemini-3.5-flash-lite';
+        }
+        // Migrate legacy 2.5/preview choices to 3.5-flash-lite
+        if (saved.includes('2.5') || saved.includes('preview')) {
+          localStorage.setItem('GEMINI_SELECTED_MODEL', 'gemini-3.5-flash-lite');
+          return 'gemini-3.5-flash-lite';
+        }
+        return saved;
+      }
+      return 'gemini-3.5-flash-lite';
+    }
+
+    function getModelDisplayName(modelName) {
+      if (modelName.includes('3.8-flash')) return 'Gemini 3.8 Flash';
+      if (modelName.includes('3.5-flash-lite')) return 'Gemini 3.5 Flash Lite';
+      if (modelName.includes('3.1-flash-lite')) return 'Gemini 3.1 Flash Lite';
+      return modelName;
+    }
+
+    function syncModelSelectors(modelName) {
+      const quickSel = document.getElementById('ai-quick-model');
+      if (quickSel) {
+        if (['gemini-3.5-flash-lite', 'gemini-3.8-flash'].includes(modelName)) {
+          quickSel.value = modelName;
+        }
+      }
+      const modalSel = document.getElementById('selected-model-dropdown');
+      if (modalSel) modalSel.value = modelName;
+      updateHeaderModelIndicator();
+    }
+
+    function onQuickModelChange(val) {
+      localStorage.setItem('GEMINI_SELECTED_MODEL', val);
+      syncModelSelectors(val);
+      showToast(`已切換為：${getModelDisplayName(val)}`);
+    }
+
+    function updateHeaderModelIndicator() {
+      const model = getActiveModelName();
+      const statusText = document.getElementById('ai-status-text');
+      if (statusText) {
+        statusText.textContent = `AI 雲端連線 (${getModelDisplayName(model)})`;
+      }
     }
 
     // Switch Audit Mode
@@ -819,17 +868,12 @@
       if (descEl) descEl.innerHTML = spec.desc;
 
       const btnTextEl = document.getElementById('run-audit-btn-text');
-      if (btnTextEl) {
-        btnTextEl.textContent = spec.buttonText || '執行智慧檢核';
-      }
+      if (btnTextEl) btnTextEl.textContent = spec.buttonText || '執行智慧檢核';
 
       const briefHelper = document.getElementById('brief-draft-helper');
       if (briefHelper) {
-        if (modeKey === 'letter' || modeKey === 'memo') {
-          briefHelper.classList.remove('hidden');
-        } else {
-          briefHelper.classList.add('hidden');
-        }
+        if (modeKey === 'letter' || modeKey === 'memo') briefHelper.classList.remove('hidden');
+        else briefHelper.classList.add('hidden');
       }
 
       const refSection = document.getElementById('reference-basis-section');
@@ -859,7 +903,7 @@
       resetAuditDashboardUI();
 
       if (!skipToast) {
-        showToast(`已切換至【${spec.title}】模式，輸入來源與檢核成果已重新開始`);
+        showToast(`已切換至【${spec.title}】模式`);
       }
     }
 
@@ -878,7 +922,7 @@
 
       const spec = MODE_SPECS[currentMode];
       document.getElementById('audit-greeting').textContent = `目前為【${spec.title}】模式，請輸入內容、簡述需求或上傳檔案後點擊「${spec.buttonText}」。`;
-      document.getElementById('audit-summary').textContent = '本系統強制採用 100% 雲端 Gemini AI 模型進行深度語意與公文規範檢核，不降級使用離線字庫。';
+      document.getElementById('audit-summary').textContent = '系統採用雲端 Gemini AI 模型進行深度檢核，精準辨析上下文錯字、公文語病與視覺軍事特徵。';
       document.getElementById('audit-timestamp').textContent = '尚未執行檢核';
 
       document.getElementById('attachment-alert-section').classList.add('hidden');
@@ -902,14 +946,14 @@
       document.getElementById('procurement-note-box').classList.add('hidden');
     }
 
-    // Load Normative Sample Template
+    // Load Sample Template
     function loadSampleTemplate() {
       const spec = MODE_SPECS[currentMode];
       const textarea = document.getElementById('document-text');
       if (textarea && spec) {
         textarea.value = spec.sampleText;
         updateCharCounter();
-        showToast(`已帶入【${spec.title}】測試範例，請點擊「${spec.buttonText}」體驗 AI 抓錯力！`);
+        showToast(`已帶入【${spec.title}】測試範例！`);
       }
     }
 
@@ -920,7 +964,7 @@
       if (textarea && spec && spec.briefExample) {
         textarea.value = spec.briefExample;
         updateCharCounter();
-        showToast(`已帶入【${spec.title}】簡述需求範例，點擊「${spec.buttonText}」即可由 AI 撰擬完整公文！`);
+        showToast(`已帶入【${spec.title}】簡述需求範例！`);
       }
     }
 
@@ -988,16 +1032,13 @@
       for (const file of files) {
         try {
           const txt = await extractTextFromFileObj(file);
-          basisDocuments.push({
-            name: file.name,
-            text: txt
-          });
+          basisDocuments.push({ name: file.name, text: txt });
         } catch (e) {
           console.error('依據檔案讀取失敗', e);
         }
       }
       renderBasisFilesList();
-      showToast(`已新增 ${files.length} 件檢核依據檔案，將一併納入核對`);
+      showToast(`已新增 ${files.length} 件檢核依據檔案`);
       event.target.value = '';
     }
 
@@ -1072,7 +1113,7 @@
           document.getElementById('uploaded-doc-name').textContent = fileName;
           document.getElementById('doc-badge-container').classList.remove('hidden');
           updateUploadedFileRole(uploadedFileRole);
-          showToast(`已載入檔案「${fileName}」（與上方輸入文字及圖片並存）`);
+          showToast(`已載入「${fileName}」`);
         }
       } catch (err) {
         console.error('檔案解析失敗:', err);
@@ -1106,7 +1147,7 @@
         });
       }
       renderAttachmentList();
-      showToast(`已新增 ${files.length} 件公文附件，將一併納入檢核`);
+      showToast(`已新增 ${files.length} 件公文附件`);
       event.target.value = '';
     }
 
@@ -1142,7 +1183,7 @@
           if (items[i].type.indexOf('image') !== -1) {
             const file = items[i].getAsFile();
             if (file) {
-              readImageFile(file, '剪貼簿貼入截圖.png');
+              readImageFile(file, '剪貼簿截圖.png');
               e.preventDefault();
               break;
             }
@@ -1163,7 +1204,7 @@
         document.getElementById('uploaded-image-name').textContent = uploadedImageName;
         document.getElementById('image-preview-element').src = dataUrl;
         document.getElementById('image-preview-container').classList.remove('hidden');
-        showToast(`已載入圖片「${uploadedImageName}」，可點擊「執行智慧檢核」！`);
+        showToast(`已載入圖片「${uploadedImageName}」！`);
       };
       reader.readAsDataURL(file);
     }
@@ -1183,46 +1224,53 @@
       }
     }
 
-    // Call Cloud AI with Automatic Model Fallback (Never falls back to offline local rules)
-    async function requestCloudAiWithModelFallback(primaryModel, payload, apiKey, defaultProxy) {
-      // Candidate models in priority order: user's choice -> gemini-2.5-flash -> gemini-2.0-flash
-      const candidateModels = [primaryModel];
-      if (!candidateModels.includes('gemini-2.5-flash')) candidateModels.push('gemini-2.5-flash');
-      if (!candidateModels.includes('gemini-2.0-flash')) candidateModels.push('gemini-2.0-flash');
-
-      let lastErrorMsg = '';
-      for (const modelId of candidateModels) {
-        const apiUrl = apiKey
-          ? `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${apiKey}`
-          : `${defaultProxy}?model=${encodeURIComponent(modelId)}`;
-
-        for (let attempt = 0; attempt < 2; attempt++) {
-          try {
-            const res = await fetch(apiUrl, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(payload)
-            });
-
-            if (res.ok) {
-              const data = await res.json();
-              const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-              if (rawJson) {
-                return { parsed: JSON.parse(rawJson), usedModel: modelId };
-              }
-            } else {
-              const errBody = await res.text();
-              lastErrorMsg = `HTTP ${res.status}: ${errBody.slice(0, 200)}`;
-              // If 404 (model not found) or 400 (model unsupported), break retry and try next stable model immediately
-              if (res.status === 404 || res.status === 400) break;
-            }
-          } catch (netErr) {
-            lastErrorMsg = netErr.message || '網路連線異常';
-          }
-          await new Promise(r => setTimeout(r, 700));
+    // Call Cloudflare Worker Proxy
+    async function requestCloudAiProxy(modelId, payload, userApiKey) {
+      const proxyUrl = 'https://doc-ai-proxy.derek-lutw11.workers.dev/';
+      
+      // If user has set custom local key in settings, call Google directly; otherwise call Worker proxy
+      if (userApiKey) {
+        const directUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${userApiKey}`;
+        const res = await fetch(directUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) {
+          const errText = await res.text();
+          throw new Error(`Google API 回傳錯誤 (${res.status}): ${errText.slice(0, 200)}`);
         }
+        const data = await res.json();
+        const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        return { parsed: JSON.parse(rawJson), usedModel: modelId };
       }
-      throw new Error(lastErrorMsg || '無法連線至雲端 AI 模型');
+
+      // Default: Call Worker Proxy with model parameter
+      const proxyPayload = {
+        model: modelId,
+        ...payload
+      };
+
+      const res = await fetch(proxyUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(proxyPayload)
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`Worker 代理錯誤 (${res.status}): ${errText.slice(0, 200)}`);
+      }
+
+      const data = await res.json();
+      if (data.error) {
+        throw new Error(data.error.message || JSON.stringify(data.error));
+      }
+      const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!rawJson) {
+        throw new Error('模型未回傳有效內文，請重試');
+      }
+      return { parsed: JSON.parse(rawJson), usedModel: modelId };
     }
 
     function checkAttachmentMentions(text) {
@@ -1232,13 +1280,10 @@
 
     function parseMultipleUrls(rawStr) {
       if (!rawStr) return [];
-      return rawStr
-        .split(/[;；]/)
-        .map(s => s.trim())
-        .filter(s => s.length > 0);
+      return rawStr.split(/[;；]/).map(s => s.trim()).filter(s => s.length > 0);
     }
 
-    // Render Audit Dashboard UI
+    // Render Audit Dashboard
     function renderAuditDashboard(result) {
       if (!result) return;
       lastAuditResult = result;
@@ -1256,7 +1301,7 @@
         statusBadge.className = 'px-2 py-0.5 text-[11px] font-bold rounded-full bg-rose-100 text-rose-700 border border-rose-300';
         scoreBar.className = 'bg-rose-500 h-full rounded-full transition-all duration-500';
       } else if (typoCountNum > 0) {
-        statusBadge.textContent = `發現 ${typoCountNum} 處錯字/勘誤`;
+        statusBadge.textContent = `發現 ${typoCountNum} 處勘誤`;
         statusBadge.className = 'px-2 py-0.5 text-[11px] font-bold rounded-full bg-amber-100 text-amber-800 border border-amber-300';
         scoreBar.className = 'bg-amber-500 h-full rounded-full transition-all duration-500';
       } else {
@@ -1270,7 +1315,7 @@
       document.getElementById('audit-summary').textContent = result.summary || '';
       document.getElementById('audit-timestamp').textContent = `檢核時間：${new Date().toLocaleTimeString('zh-TW', { hour12: false })}`;
 
-      // 3. Attachment Missing Reminder
+      // 3. Attachment Missing Alert
       const attAlertSec = document.getElementById('attachment-alert-section');
       if (result._missingAttachment) {
         attAlertSec.classList.remove('hidden');
@@ -1279,7 +1324,7 @@
             <i class="ph-fill ph-paperclip text-amber-600 text-lg mt-0.5 shrink-0"></i>
             <div>
               <span class="font-bold block">【公文附件漏傳提醒】</span>
-              <span>內文提及「如附件／檢附／詳附件」，但您尚未於左側上傳附件檔案，發文或陳核前請務必確認附件是否齊全！</span>
+              <span>內文提及「如附件／檢附／詳附件」，但尚未於左側上傳附件檔案，陳核前請確認附件是否齊全。</span>
             </div>
           </div>
         `;
@@ -1288,7 +1333,7 @@
         attAlertSec.innerHTML = '';
       }
 
-      // 4. Security Alerts Section
+      // 4. Security Alerts
       const secAlertsEl = document.getElementById('security-alerts-section');
       if (Array.isArray(result.securityAlerts) && result.securityAlerts.length > 0) {
         secAlertsEl.classList.remove('hidden');
@@ -1357,7 +1402,7 @@
         typoTbody.innerHTML = `<tr><td colspan="4" class="py-4 text-center text-emerald-600 font-medium">✓ 未發現錯別字、大陸用語或違反統一用字項目</td></tr>`;
       }
 
-      // 8. Issues / Diagnosis List
+      // 8. Issues List
       const issuesList = document.getElementById('issues-list');
       if (Array.isArray(result.issues) && result.issues.length > 0) {
         issuesList.innerHTML = result.issues.map(iss => `
@@ -1381,7 +1426,7 @@
         issuesList.innerHTML = `<div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-emerald-800 text-center font-medium">✓ 文稿結構、法制用語與視覺圖說均符合規範</div>`;
       }
 
-      // 9. Improved Text & Procurement Note
+      // 9. Improved Text
       document.getElementById('improved-text-box').textContent = result.improvedText || '（無修訂文稿內容）';
       const procBox = document.getElementById('procurement-note-box');
       const procText = document.getElementById('procurement-note-text');
@@ -1393,7 +1438,7 @@
       }
     }
 
-    // Main Inspection Function (100% Cloud AI, No Offline Fallback)
+    // Main Inspection Function
     async function runDocumentInspection() {
       const textVal = document.getElementById('document-text').value.trim();
       const rawRefLinks = (document.getElementById('reference-link-input')?.value || '').trim();
@@ -1421,14 +1466,14 @@
 
       let basisParts = [];
       if (refLinks.length > 0) {
-        basisParts.push(`【使用者指定之法規/契約連結清單（共 ${refLinks.length} 筆）】：\n` + refLinks.map((l, idx) => `${idx + 1}. ${l}`).join('\n'));
+        basisParts.push(`【法規/契約連結清單（共 ${refLinks.length} 筆）】：\n` + refLinks.map((l, idx) => `${idx + 1}. ${l}`).join('\n'));
       }
       if (hasLoadedDoc && uploadedFileRole === 'basis') {
-        basisParts.push(`【上傳之檢核依據檔案（${loadedDocumentName}）】：\n${loadedDocumentText}`);
+        basisParts.push(`【上傳檢核依據檔案（${loadedDocumentName}）】：\n${loadedDocumentText}`);
       }
       if (hasBasisFiles) {
         basisDocuments.forEach((doc, idx) => {
-          basisParts.push(`【檢核依據檔案 ${idx + 1}（${doc.name}）】：\n${doc.text}`);
+          basisParts.push(`【依據檔案 ${idx + 1}（${doc.name}）】：\n${doc.text}`);
         });
       }
       const combinedBasisText = basisParts.join('\n\n');
@@ -1441,35 +1486,26 @@
       const isMissingAttachment = (currentMode !== 'anomaly') && mentionsAttachment && !hasAttachments;
 
       const userPrompt = `【執行功能：${currentSpec.title}（${currentSpec.tag}）】
-請嚴格依照您的角色定位與以下核心指示進行深度 AI 檢核：
-1. 【地毯式逐字抓錯與公文語病攔截（極重要，絕對不可遺漏）】：
-   - 請逐字、逐句檢查內文中所有「錯別字、同音異字、近音誤用、形近字、成語錯字、詞義搭配不當、口語詞彙、違反法律統一用字表、違反《文書處理手冊》行文體例」之處！
-   - 例如（包含但不限於）：
-     * 「提昇」應為「提升」（法律統一用字）
-     * 「僅訂於」應為「謹訂於」（同音異字誤用）
-     * 「下禮拜」應改為「下週」或具體日期（公文忌用口語）
-     * 「不刻不克」為錯詞誤用，應改為「無故缺席」或「無故不克出席」
-     * 「主要意旨」應為「主要目的／宗旨」（詞義誤用）
-     * 「公文檢合」應為「公文檢核」（同音錯字）
-     * 「特別建置」應為「特別建議／建言」（詞義誤用，建置指硬體系統）
-     * 「簽呈」應為「簽」（文書處理手冊規範無簽呈一詞）
-     * 「層報」應為「陳報」或「簽陳」（同機關內部對長官不可用層報）
-     * 「至紉公誼」屬平行或無隸屬機關應酬語，對院內各單位主管開會通知絕對不可使用，應刪除或改為「請查照」。
-   - **請務必將每一個發現的錯字與語病，逐一獨立列出於 JSON 的 \`typos\` 陣列（文字勘誤對照表）及 \`issues\` 陣列中！**
-2. 【簡述需求自動撰擬（針對函稿、簽辦）】：若使用者輸入的是簡短交辦需求，請直接依據該需求及所附「檢核依據」，自動撰擬出結構完整、法據充實的正式公文於 improvedText。
-3. 【公路局省道編號規範】：省道路線統一使用「台」字（如台1線、台2線、台9線、台61線），嚴禁將省道「台○線」改為「臺○線」；若原文誤寫為「臺9線」應糾正為「台9線」。
-4. 【國安與圖片審查】：僅針對「軍事基地或設施」（如志航基地、佳山基地、雷達站）觸發國防告警；一般機關地址不警示。圖片中若為「中華民國國旗」屬正當合規象徵，正常放行；僅針對「五星紅旗、共軍戰機、五星國徽道具帽」發出視覺政治敏感告警。
+請嚴格依照您的角色定位進行深度檢核：
+1. 【逐字抓錯與公文語病攔截】：
+   - 全面排查：僅訂/謹訂、提昇/提升、檢合/檢核、簽呈/簽、層報/陳報、至紉公誼誤用、下禮拜等。
+   - 請將發現的所有錯別字、同音誤用字、語病，逐一列入 JSON 的 \`typos\` 陣列（不可省略）與 \`issues\` 陣列。
+2. 【簡述需求撰擬】：若輸入為簡短需求，請自動撰擬完整公文於 improvedText。
+3. 【公路局省道編號】：省道路線一律維持「台」字（如台9線），嚴禁改為「臺9線」；一般地名維持「臺」字。
+4. 【國安與圖說安檢（極重要）】：
+   - 中華民國國旗正常放行。
+   - 軍事基地（如志航基地側門標示）必須觸發國安告警並建議遮罩。
+   - 審視圖片中戰機氣動特徵：國軍現役戰機均無鴨翼；若圖中軍機帶有前置水平翼（鴨翼/Canards）、腹部進氣道，極高機率為中共解放軍殲-10（J-10）或殲-20戰機，必須於 securityAlerts 與 imageAnomalies 明確指認「【中共解放軍殲-10/20戰機誤植】」並列為高嚴重等級。
 ${combinedBasisText ? `\n${combinedBasisText}\n` : ''}
-${combinedAttachmentText ? `\n【隨文上傳之公文附件內容（請一併檢核錯別字與國安異常）】：\n${combinedAttachmentText}\n` : ''}
-${isMissingAttachment ? `\n【系統偵測提醒】：使用者於內文提及「如附件／檢附」，惟尚未上傳附件檔案，請於 issues 中提醒使用者確認是否漏傳附件。\n` : ''}
+${combinedAttachmentText ? `\n【隨文附件內容】：\n${combinedAttachmentText}\n` : ''}
+${isMissingAttachment ? `\n【系統提醒】：內文提及如附件但未上傳，請於 issues 提醒確認是否漏傳附件。\n` : ''}
 
 待處理之主文內容如下：
-${combinedMainText || '（使用者提供圖片或附件，請客觀辨識圖片真實畫面，合規者放行、違規者精確指明）'}
+${combinedMainText || '（使用者提供圖說或附件，請深度辨析畫面，識別中共戰機鴨翼或管制區異常）'}
 `;
 
       try {
         const apiKey = (localStorage.getItem('GEMINI_CUSTOM_KEY') || '').trim();
-        const defaultProxy = 'https://doc-ai-proxy.derek-lutw11.workers.dev';
         const selectedModel = getActiveModelName();
 
         const parts = [{ text: userPrompt }];
@@ -1486,7 +1522,6 @@ ${combinedMainText || '（使用者提供圖片或附件，請客觀辨識圖片
           contents: [{ role: 'user', parts }],
           systemInstruction: { parts: [{ text: currentSpec.systemPrompt }] },
           generationConfig: {
-            temperature: 0.1,
             responseMimeType: 'application/json',
             responseSchema: {
               type: 'OBJECT',
@@ -1564,22 +1599,20 @@ ${combinedMainText || '（使用者提供圖片或附件，請客觀辨識圖片
           }
         };
 
-        const { parsed: result, usedModel } = await requestCloudAiWithModelFallback(selectedModel, payload, apiKey, defaultProxy);
+        const { parsed: result, usedModel } = await requestCloudAiProxy(selectedModel, payload, apiKey);
         result._missingAttachment = isMissingAttachment;
         result._attachmentCount = uploadedAttachments.length;
         renderAuditDashboard(result);
-        updateAiStatusIndicator(true, usedModel);
-        showToast(`【${currentSpec.title}】雲端 AI 模型（${getModelDisplayName(usedModel)}）檢核完成！`);
+        showToast(`【${currentSpec.title}】檢核完成（核心：${getModelDisplayName(usedModel)}）`);
       } catch (err) {
         console.error('Cloud AI Audit Error:', err);
-        updateAiStatusIndicator(false);
         const errBanner = document.getElementById('ai-error-banner');
         const errDetail = document.getElementById('ai-error-detail');
         if (errBanner && errDetail) {
           errBanner.classList.remove('hidden');
-          errDetail.textContent = `連線失敗原因：${err.message || '無法連通雲端 AI'}。請確認網路狀態、Cloudflare Worker 設定或稍後重試（系統已依您的設定全面停用離線模式）。`;
+          errDetail.textContent = `連線失敗原因：${err.message || '無法連通雲端 AI'}。請確認 Cloudflare Worker 狀態或稍後重試。`;
         }
-        showToast('雲端 AI 連線異常，請查看右側錯誤說明並點擊重試');
+        showToast('雲端 AI 連線異常，請查看錯誤說明並點擊重試');
       } finally {
         setAuditLoading(false);
       }
@@ -1590,7 +1623,7 @@ ${combinedMainText || '（使用者提供圖片或附件，請客觀辨識圖片
       const selection = window.getSelection();
       const selectedStr = selection ? selection.toString().trim() : '';
       if (!selectedStr) {
-        showToast('請先在「修正後正式文稿」框內用滑鼠反白選取您要複製的部分文字！');
+        showToast('請先用滑鼠反白選取要複製的部分文字！');
         return;
       }
       const temp = document.createElement('textarea');
@@ -1599,7 +1632,7 @@ ${combinedMainText || '（使用者提供圖片或附件，請客觀辨識圖片
       temp.select();
       document.execCommand('copy');
       document.body.removeChild(temp);
-      showToast(`已複製選取的部分文字（共 ${selectedStr.length} 字）！`);
+      showToast(`已複製選取文字（共 ${selectedStr.length} 字）！`);
     }
 
     // Copy Improved Version Full Text
@@ -1615,7 +1648,7 @@ ${combinedMainText || '（使用者提供圖片或附件，請客觀辨識圖片
       temp.select();
       document.execCommand('copy');
       document.body.removeChild(temp);
-      showToast('已複製修訂後完整文稿至剪貼簿！');
+      showToast('已複製修訂後完整文稿！');
     }
 
     // Export Full Audit Report to Word (.doc)
@@ -1682,29 +1715,10 @@ ${combinedMainText || '（使用者提供圖片或附件，請客觀辨識圖片
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
-      showToast('已匯出下載 Word 檢核報告書！');
+      showToast('已匯出 Word 檢核報告書！');
     }
 
-    // Model & API Key Settings Functions (Default to stable gemini-2.5-flash)
-    function getActiveModelName() {
-      const savedModel = localStorage.getItem('GEMINI_SELECTED_MODEL');
-      if (savedModel) {
-        if (savedModel === 'custom') {
-          return localStorage.getItem('GEMINI_CUSTOM_MODEL_NAME') || 'gemini-2.5-flash';
-        }
-        return savedModel;
-      }
-      return 'gemini-2.5-flash';
-    }
-
-    function getModelDisplayName(modelName) {
-      if (modelName.includes('3-flash')) return 'Gemini 3 Flash';
-      if (modelName.includes('2.5-pro')) return 'Gemini 2.5 Pro';
-      if (modelName.includes('2.5-flash')) return 'Gemini 2.5 Flash';
-      if (modelName.includes('2.0-flash')) return 'Gemini 2.0 Flash';
-      return modelName;
-    }
-
+    // Modal Settings Controls
     function handleModelDropdownChange() {
       const dropdown = document.getElementById('selected-model-dropdown');
       const customContainer = document.getElementById('custom-model-container');
@@ -1715,34 +1729,6 @@ ${combinedMainText || '（使用者提供圖片或附件，請客觀辨識圖片
       }
     }
 
-    function updateHeaderModelIndicator() {
-      const activeModel = getActiveModelName();
-      const label = document.getElementById('header-model-label');
-      if (label) {
-        label.innerText = getModelDisplayName(activeModel);
-      }
-      checkInitialAiStatus();
-    }
-
-    function updateAiStatusIndicator(isOnline, modelName = '') {
-      const indicator = document.getElementById('ai-status-indicator');
-      if (!indicator) return;
-
-      if (isOnline) {
-        indicator.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all bg-emerald-50 text-emerald-700 border-emerald-200/80';
-        indicator.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span><span>AI 雲端連線 (${getModelDisplayName(modelName || getActiveModelName())})</span>`;
-      } else {
-        indicator.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all bg-rose-50 text-rose-700 border-rose-200/80 cursor-pointer';
-        indicator.onclick = toggleApiKeyModal;
-        indicator.title = '點擊檢查模型設定';
-        indicator.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span><span>AI 連線異常 (請重試)</span>`;
-      }
-    }
-
-    function checkInitialAiStatus() {
-      updateAiStatusIndicator(true, getActiveModelName());
-    }
-
     function toggleApiKeyModal() {
       const modal = document.getElementById('modal-api-settings');
       modal.classList.toggle('hidden');
@@ -1750,12 +1736,15 @@ ${combinedMainText || '（使用者提供圖片或附件，請客觀辨識圖片
       const keyInput = document.getElementById('custom-api-key-input');
       if (keyInput) keyInput.value = localStorage.getItem('GEMINI_CUSTOM_KEY') || '';
 
-      const savedModel = localStorage.getItem('GEMINI_SELECTED_MODEL') || 'gemini-2.5-flash';
+      const currentModel = getActiveModelName();
       const dropdown = document.getElementById('selected-model-dropdown');
-      dropdown.value = savedModel;
-
-      const customInput = document.getElementById('custom-model-input');
-      customInput.value = localStorage.getItem('GEMINI_CUSTOM_MODEL_NAME') || '';
+      if (['gemini-3.5-flash-lite', 'gemini-3.8-flash'].includes(currentModel)) {
+        dropdown.value = currentModel;
+      } else {
+        dropdown.value = 'custom';
+        const customInput = document.getElementById('custom-model-input');
+        if (customInput) customInput.value = currentModel;
+      }
 
       handleModelDropdownChange();
     }
@@ -1769,26 +1758,26 @@ ${combinedMainText || '（使用者提供圖片或附件，請客觀辨識圖片
       }
 
       const dropdownVal = document.getElementById('selected-model-dropdown').value;
-      localStorage.setItem('GEMINI_SELECTED_MODEL', dropdownVal);
       if (dropdownVal === 'custom') {
-        const customName = document.getElementById('GEMINI_CUSTOM_MODEL_NAME')?.value?.trim() || document.getElementById('custom-model-input').value.trim();
-        localStorage.setItem('GEMINI_CUSTOM_MODEL_NAME', customName || 'gemini-2.5-flash');
+        const customName = document.getElementById('custom-model-input').value.trim();
+        localStorage.setItem('GEMINI_SELECTED_MODEL', 'custom');
+        localStorage.setItem('GEMINI_CUSTOM_MODEL_NAME', customName || 'gemini-3.5-flash-lite');
+      } else {
+        localStorage.setItem('GEMINI_SELECTED_MODEL', dropdownVal);
       }
 
-      updateHeaderModelIndicator();
-      showToast(`設定已儲存！目前檢核模型：${getModelDisplayName(getActiveModelName())}`);
+      const active = getActiveModelName();
+      syncModelSelectors(active);
+      showToast(`設定已儲存！目前運算核心：${getModelDisplayName(active)}`);
       toggleApiKeyModal();
     }
 
-    // Initialize Default View on Load
+    // Initialization
     window.addEventListener('DOMContentLoaded', () => {
-      // Clear legacy preview model from localStorage if it caused 404 previously
-      if (localStorage.getItem('GEMINI_SELECTED_MODEL') === 'gemini-3-flash-preview') {
-        localStorage.setItem('GEMINI_SELECTED_MODEL', 'gemini-2.5-flash');
-      }
+      const current = getActiveModelName();
+      syncModelSelectors(current);
       switchMode('anomaly', true);
       setupClipboardPasteListener();
-      updateHeaderModelIndicator();
       document.getElementById('document-text').addEventListener('input', updateCharCounter);
     });
   </script>
