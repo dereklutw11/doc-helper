@@ -105,7 +105,7 @@
           <i class="ph-bold ph-cpu text-brand-600"></i>
         </label>
         <select id="ai-quick-model" onchange="onQuickModelChange(this.value)" class="bg-transparent text-xs font-semibold text-slate-700 py-1 pr-2 pl-0.5 outline-none cursor-pointer">
-          <option value="gemini-3.5-flash-lite" selected>Gemini 3.5 Flash Lite (500次/天・預設)</option>
+          <option value="gemini-3.5-flash-lite" selected>Gemini 3.5 Flash Lite (預設)</option>
           <option value="gemini-3.8-flash">Gemini 3.8 Flash (高精度公文與戰機安檢)</option>
         </select>
       </div>
@@ -134,10 +134,10 @@
         <div class="flex items-center justify-between mb-2.5">
           <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
             <i class="ph-bold ph-sliders-horizontal text-brand-600"></i>
-            1. 公文類別與審核項目（切換時將自動重置畫面）
+            1. 審核模式與項目（切換時將自動重置畫面）
           </span>
           <span id="current-mode-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-rose-50 text-rose-600 border border-rose-200/60">
-            嚴格校對與圖像國安審查
+            全方位通泛內容排查
           </span>
         </div>
 
@@ -146,7 +146,7 @@
           <button onclick="switchMode('anomaly')" id="mode-btn-anomaly" class="mode-btn group flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-brand-600 bg-brand-50/70 text-brand-700 transition-all">
             <i class="ph-bold ph-magnifying-glass-plus text-xl mb-1"></i>
             <span class="text-xs font-bold">挑異常</span>
-            <span class="text-[10px] text-slate-500 mt-0.5">錯字/圖說國安</span>
+            <span class="text-[10px] text-slate-500 mt-0.5">錯字/簡體/國安</span>
           </button>
 
           <button onclick="switchMode('letter')" id="mode-btn-letter" class="mode-btn group flex flex-col items-center justify-center p-2.5 rounded-xl border border-slate-200/90 hover:border-slate-300 bg-white text-slate-700 transition-all">
@@ -170,7 +170,7 @@
 
         <!-- Mode Hint Description -->
         <div id="mode-description" class="mt-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200/60 text-xs text-slate-600 leading-relaxed">
-          <strong>【挑異常模式】</strong>：100% 透過 AI 深度排查同音異字、形近錯別字、公文體例語病（如：僅訂/謹訂、提昇/提升、簽呈/簽、層報/陳報、結尾應酬語誤用）、大陸用語、法律統一用字（省道維持「台」字如台9線），並客觀辨識圖片國安與軍備異常。
+          <strong>【挑異常模式】</strong>：通泛性深度排查文字與各類檔案內容（非強制公文格式）。全面偵測同音錯字、簡體字、大陸用語、形近錯別字、法律統一用字，並精準識別圖片國安風險、軍事基地設施與共軍特徵，直接於右側清楚標示異常與建議。
         </div>
       </div>
 
@@ -209,7 +209,7 @@
           <textarea
             id="document-text"
             rows="7"
-            placeholder="請在此貼上公文草稿、文章段落、簡短交辦需求，或直接按 Ctrl+V (Mac 按 Cmd+V) 貼入螢幕截圖／工程圖說照片..."
+            placeholder="請在此貼上欲校對的任意文字、報告段落、簡報內容，或直接按 Ctrl+V (Mac 按 Cmd+V) 貼入截圖／圖說照片..."
             class="w-full p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 text-xs sm:text-sm text-slate-800 leading-relaxed resize-y custom-scrollbar"
           ></textarea>
         </div>
@@ -230,7 +230,7 @@
           </div>
           <p class="text-[11px] text-indigo-700 flex items-center gap-1">
             <i class="ph-bold ph-scan"></i>
-            AI 客觀辨識圖片真實內容：中華民國國旗與市政街景正常放行；精準攔截中共解放軍戰機（如殲-10/20、前置鴨翼）、五星旗與軍事要塞設施。
+            AI 客觀辨識圖片內容：合法景觀與我國國旗正常放行；精準攔截中共解放軍戰機（如殲-10/20鴨翼）、五星旗與敏感軍事基地管制設施。
           </p>
         </div>
 
@@ -333,29 +333,29 @@
           <div class="p-2 rounded-lg bg-slate-50 border border-slate-200/70 flex items-start gap-2">
             <i class="ph-fill ph-check-circle text-brand-600 text-sm mt-0.5 shrink-0"></i>
             <div>
-              <span class="font-bold text-slate-700 block">同音異字與公文語病</span>
-              <span class="text-slate-500">攔截僅訂/謹訂、檢合/檢核、簽呈/簽、層報/陳報等錯用</span>
+              <span class="font-bold text-slate-700 block">錯別字・簡體字・同音誤用</span>
+              <span class="text-slate-500">排查各類繁簡錯字、形近字、僅訂/謹訂、檢合/檢核等誤用</span>
             </div>
           </div>
           <div class="p-2 rounded-lg bg-slate-50 border border-slate-200/70 flex items-start gap-2">
             <i class="ph-fill ph-check-circle text-brand-600 text-sm mt-0.5 shrink-0"></i>
             <div>
-              <span class="font-bold text-slate-700 block">省道規範與法制用字</span>
-              <span class="text-slate-500">省道維持「台」字（台9線）；統一用字（提升/計畫/紀錄）</span>
+              <span class="font-bold text-slate-700 block">大陸用語・法律統一用字</span>
+              <span class="text-slate-500">精準轉換對岸用語（激活/啟用）；統一用字（提升/計畫/台9線）</span>
             </div>
           </div>
           <div class="p-2 rounded-lg bg-slate-50 border border-slate-200/70 flex items-start gap-2">
             <i class="ph-fill ph-check-circle text-brand-600 text-sm mt-0.5 shrink-0"></i>
             <div>
               <span class="font-bold text-slate-700 block">客觀視覺與共軍軍備</span>
-              <span class="text-slate-500">中華民國國旗合法放行；攔截中共殲-10/20（前置鴨翼）與軍事設施標示</span>
+              <span class="text-slate-500">國旗與街景正常放行；攔截中共殲-10/20（鴨翼）、軍事管制設施</span>
             </div>
           </div>
           <div class="p-2 rounded-lg bg-slate-50 border border-slate-200/70 flex items-start gap-2">
             <i class="ph-fill ph-check-circle text-brand-600 text-sm mt-0.5 shrink-0"></i>
             <div>
-              <span class="font-bold text-slate-700 block">多依據勾稽與附件防漏</span>
-              <span class="text-slate-500">多網址與多檔案比對、漏傳附件提醒與個資脫敏</span>
+              <span class="font-bold text-slate-700 block">圖文並呈與個資脫敏</span>
+              <span class="text-slate-500">通泛性內容即時校正、身分證與機敏資訊提示遮罩保護</span>
             </div>
           </div>
         </div>
@@ -390,8 +390,8 @@
           <i class="ph-bold ph-spinner-gap text-2xl"></i>
         </div>
         <div>
-          <h3 class="text-sm font-bold text-slate-800">雲端 AI 模型正在進行深度語意與公文法制檢核...</h3>
-          <p class="text-xs text-slate-500 mt-1">正在透過 Gemini AI 逐字排查同音異字、形近錯字、《文書處理手冊》體例與國安圖像</p>
+          <h3 class="text-sm font-bold text-slate-800">雲端 AI 模型正在進行深度語意、文字與內容異常排查...</h3>
+          <p class="text-xs text-slate-500 mt-1">正在透過 Gemini AI 逐字逐圖掃描同音錯字、簡體字、大陸用語與敏感設施特徵</p>
         </div>
       </div>
 
@@ -423,7 +423,7 @@
           <!-- Score Card -->
           <div class="md:col-span-4 dashboard-card p-4 flex flex-col justify-between">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-semibold text-slate-500">公文合規健康度</span>
+              <span id="score-card-label" class="text-xs font-semibold text-slate-500">內容品質健全度</span>
               <span id="audit-status-badge" class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-slate-100 text-slate-600 border border-slate-200">待檢核</span>
             </div>
             <div class="my-3 flex items-baseline gap-2">
@@ -438,14 +438,14 @@
           <!-- Senior Colleague Opening & Executive Summary -->
           <div class="md:col-span-8 dashboard-card p-4 flex flex-col justify-between bg-gradient-to-br from-white to-slate-50/80">
             <div class="flex items-center gap-2 mb-1.5">
-              <span class="w-6 h-6 rounded-full bg-brand-600 text-white flex items-center justify-center text-xs font-bold">師</span>
-              <span id="audit-greeting" class="text-xs font-bold text-brand-700">請於左側輸入公文草稿、簡述交辦需求或上傳檔案，再點擊「執行智慧檢核」。</span>
+              <span id="audit-role-icon" class="w-6 h-6 rounded-full bg-brand-600 text-white flex items-center justify-center text-xs font-bold">校</span>
+              <span id="audit-greeting" class="text-xs font-bold text-brand-700">請於左側輸入文字或上傳檔案/圖片，點擊「執行智慧檢核」。</span>
             </div>
             <p id="audit-summary" class="text-xs sm:text-sm text-slate-700 leading-relaxed">
-              系統全程採用雲端 Gemini AI 模型進行深度檢核，不依賴死板的離線字庫，能精準抓出上下文同音錯字、詞義誤用與公文上下行稱謂語病。
+              系統全面採用雲端 Gemini AI 模型進行通泛性檢核，不限於公文，可針對任何文章、報告、簡報與圖片進行錯字、簡體字、大陸用語與敏感特徵精準排查。
             </p>
             <div class="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
-              <span>審查基準：行政院《文書處理手冊》・法律統一用字表・公路局路線規範</span>
+              <span id="audit-criteria-desc">審查基準：正體字規範・法律統一用字表・大陸用語對照・機敏防護</span>
               <span id="audit-timestamp">尚未執行檢核</span>
             </div>
           </div>
@@ -455,28 +455,28 @@
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div class="dashboard-card p-3.5">
             <div class="text-[11px] text-slate-400 font-medium flex items-center justify-between">
-              <span>結構與附件勾稽</span>
+              <span id="label-metric-1">文字通順與結構</span>
               <i class="ph-bold ph-tree-structure text-brand-500"></i>
             </div>
             <div id="metric-structure" class="text-sm font-bold text-slate-800 mt-1">待檢核</div>
           </div>
           <div class="dashboard-card p-3.5">
             <div class="text-[11px] text-slate-400 font-medium flex items-center justify-between">
-              <span>稱謂與法規依據</span>
-              <i class="ph-bold ph-chats-circle text-brand-500"></i>
+              <span id="label-metric-2">簡體字與大陸用語</span>
+              <i class="ph-bold ph-translate text-brand-500"></i>
             </div>
             <div id="metric-tone" class="text-sm font-bold text-slate-800 mt-1">待檢核</div>
           </div>
           <div class="dashboard-card p-3.5">
             <div class="text-[11px] text-slate-400 font-medium flex items-center justify-between">
-              <span>勘誤與統一用字</span>
+              <span id="label-metric-3">勘誤與統一用字</span>
               <i class="ph-bold ph-text-aa text-brand-500"></i>
             </div>
             <div id="metric-typos" class="text-sm font-bold text-slate-800 mt-1">待檢核</div>
           </div>
           <div class="dashboard-card p-3.5">
             <div class="text-[11px] text-slate-400 font-medium flex items-center justify-between">
-              <span>軍事國安與個資</span>
+              <span id="label-metric-4">敏感設施與國安</span>
               <i class="ph-bold ph-shield-warning text-brand-500"></i>
             </div>
             <div id="metric-privacy" class="text-sm font-bold text-slate-800 mt-1">待檢核</div>
@@ -488,9 +488,9 @@
           <div class="flex items-center justify-between mb-3">
             <h3 class="text-xs sm:text-sm font-bold text-rose-700 flex items-center gap-1.5">
               <i class="ph-bold ph-image-broken text-base"></i>
-              【步驟二：圖片／圖說異常檢核表】
+              【圖片／圖說異常檢核表】
             </h3>
-            <span class="text-[11px] px-2 py-0.5 rounded bg-rose-50 text-rose-600 font-semibold">視覺與軍事設施審查</span>
+            <span class="text-[11px] px-2 py-0.5 rounded bg-rose-50 text-rose-600 font-semibold">視覺與敏感設施審查</span>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs">
@@ -512,7 +512,7 @@
           <div class="flex items-center justify-between mb-3">
             <h3 class="text-xs sm:text-sm font-bold text-slate-800 flex items-center gap-1.5">
               <i class="ph-bold ph-table text-brand-600 text-base"></i>
-              【文字勘誤對照表】（含錯別字／同音誤用／公文體例語病／統一用字／大陸用語）
+              【文字與用語勘誤對照表】（含錯別字／簡體字／大陸用語／同音誤用／統一用字）
             </h3>
             <span id="typo-table-badge" class="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold">AI 深度比對</span>
           </div>
@@ -540,7 +540,7 @@
           <div class="flex items-center justify-between mb-3">
             <h3 id="issues-card-title" class="text-xs sm:text-sm font-bold text-slate-800 flex items-center gap-1.5">
               <i class="ph-bold ph-list-checks text-brand-600 text-base"></i>
-              【文稿診斷與修正重點】
+              【內容異常與修正重點清單】
             </h3>
           </div>
           <div id="issues-list" class="space-y-2.5 text-xs">
@@ -554,9 +554,9 @@
             <div>
               <h3 id="improved-text-title" class="text-xs sm:text-sm font-bold text-slate-800 flex items-center gap-1.5">
                 <i class="ph-bold ph-file-check text-emerald-600 text-base"></i>
-                【步驟四：校對後完整段落】
+                【校對後完整文字】
               </h3>
-              <p class="text-[11px] text-slate-500 mt-0.5">可直接用滑鼠反白選取部分段落複製，或點擊右側按鈕複製</p>
+              <p id="improved-text-subtitle" class="text-[11px] text-slate-500 mt-0.5">已將所有錯字、簡體字與大陸用語直接修正，可直接選取複製</p>
             </div>
             <div class="flex items-center gap-1.5">
               <button onclick="copySelectedPortion()" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1 transition border border-slate-200">
@@ -567,7 +567,7 @@
               </button>
             </div>
           </div>
-          <div id="improved-text-box" class="p-4 rounded-xl bg-white border border-slate-200/90 font-sans text-xs sm:text-sm text-slate-800 whitespace-pre-wrap leading-relaxed select-text cursor-text selection:bg-brand-100 selection:text-brand-900">尚未產出修訂文稿。</div>
+          <div id="improved-text-box" class="p-4 rounded-xl bg-white border border-slate-200/90 font-sans text-xs sm:text-sm text-slate-800 whitespace-pre-wrap leading-relaxed select-text cursor-text selection:bg-brand-100 selection:text-brand-900">尚未產出修訂內容。</div>
 
           <!-- Procurement Law Reminder Box -->
           <div id="procurement-note-box" class="hidden mt-3 p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 text-xs text-indigo-900 font-medium flex items-start gap-2">
@@ -606,7 +606,7 @@
             <span class="text-[10px] text-brand-600 bg-brand-50 px-2 py-0.5 rounded font-mono">雙軌智能配置</span>
           </label>
           <select id="selected-model-dropdown" onchange="handleModelDropdownChange()" class="w-full p-2.5 border border-slate-300 rounded-xl bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500">
-            <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite（預設推薦：每日500次免費額度、高速低延遲）</option>
+            <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite（預設推薦：高速低延遲、適用日常高頻校對）</option>
             <option value="gemini-3.8-flash">Gemini 3.8 Flash（高階精準：繁中公文體例、中共戰機/前翼軍備深度安檢）</option>
             <option value="custom">自訂模型識別碼 (Custom Model ID)...</option>
           </select>
@@ -622,8 +622,8 @@
             <i class="ph-bold ph-info text-brand-600"></i> 各模型配置說明：
           </div>
           <p class="text-[11px] text-slate-500 leading-relaxed">
-            • <strong>Gemini 3.5 Flash Lite</strong>：系統預設。提供每日 500 次呼叫額度，反應秒回，極適合日常同仁高頻率校對公文錯字與格式。<br>
-            • <strong>Gemini 3.8 Flash</strong>：高精準模型。針對中共解放軍軍機（如殲-10前翼鴨翼、腹部進氣道）與複雜合約函稿具備頂級解析力。
+            • <strong>Gemini 3.5 Flash Lite</strong>：系統預設。反應速度極快，能精準排查各類文字錯別字、簡體字、大陸用語與敏感圖像。<br>
+            • <strong>Gemini 3.8 Flash</strong>：高精準模型。針對中共解放軍軍機（如殲-10前翼鴨翼、腹部進氣道）與複雜工程契約具備頂級解析力。
           </p>
         </div>
 
@@ -662,40 +662,41 @@
     const MODE_SPECS = {
       anomaly: {
         title: '挑異常',
-        tag: '嚴格校對與圖像國安審查',
+        tag: '通泛內容・錯字・簡體・國安',
         badgeClass: 'bg-rose-50 text-rose-600 border-rose-200/60',
-        buttonText: '執行智慧檢核',
-        desc: '<strong>【挑異常模式】</strong>：100% 透過 AI 深度排查同音異字、形近錯別字、公文體例語病（如：僅訂/謹訂、提昇/提升、簽呈/簽、層報/陳報、結尾應酬語誤用）、大陸用語、法律統一用字（省道維持「台」字如台9線），並客觀辨識圖片國安與軍備異常。',
-        greeting: '關於這份文件與圖說，我已透過雲端 AI 依照《文書處理手冊》與保密規範完成逐字深度校對，結果如下：',
-        issuesTitle: '【文字與圖說異常檢核重點】',
-        improvedTitle: '【步驟四：校對後完整段落】（可直接反白選取部分文字複製）',
-        sampleText: `本院為提昇行政效率，僅訂於下禮拜召開重要會報。
-敬請各單位主管準時出席，切勿不刻不克。本次會報之主要意旨，在於通盤檢討各項公文檢合結果。如有特別建置，請於開會前三日，以簽呈層報。倘若無故缺席，將依規定辦理；如因故未克出席，請指派代理人。至紉公誼。`,
+        buttonText: '執行深度排查',
+        desc: '<strong>【挑異常模式】</strong>：通泛性深度排查文字與各類檔案內容（非強制公文格式）。全面偵測同音錯字、簡體字、大陸用語、形近錯別字、法律統一用字，並精準識別圖片國安風險、軍事基地設施與共軍特徵，直接於右側清楚標示異常與建議。',
+        greeting: '已完成深度內容排查！針對文字、檔案與圖說中的錯別字、簡體字、大陸用語及各項敏感異常項目，診斷標示如下：',
+        issuesTitle: '【文字、用語與圖說異常檢核重點】',
+        improvedTitle: '【校對修正後全文】（可直接反白選取部分文字複製）',
+        improvedSubtitle: '已將所有錯字、簡體字、大陸用語直接修正，無須強制轉為公文三段式格式',
+        sampleText: `今天开会讨论台9線邊坡維護工作，為提昇整體質量，請各位同仁抓緊時間落實。
+這項方案由項目經理負責打造，預計下禮拜激活系統進行全盤檢合。
+另外，附圖為鄰近空軍志航基地外圍拍攝之施工規劃照片，請一併確認有無問題。`,
         systemPrompt: `# 一、 角色定位
-您是一位任職於中華民國政府工程與行政機關（如行政院、交通部、公路局、高公局）逾 25 年的資深主任秘書與公文審核專家。您精通行政院《文書處理手冊》、法律統一用字表、公文體例與行文用語、交通部公路局省道路線編號規定、《國家機密保護法》及《個人資料保護法》。您的職責是進行極度嚴謹的「逐字挑錯、同音異字辨析、公文詞彙語病校對」與「圖片/工程圖說真實客觀審查」。
+您是一位專業的資深中文校對與資安/國安審查專家。
+【特別注意】：本模式為「通泛性內容排查（非公文格式專用）」，請「不要」將使用者提供的內容強制改寫為「主旨、說明、擬辦」等公文格式！您的任務是純粹針對輸入文字與圖檔「挑出錯誤、標示異常、給予修正」，並在 improvedText 中保持原文原貌地輸出修正後乾淨版本。
 
-# 二、 核心審查知識庫（請逐字、逐詞、逐句深度掃描，寧可詳列也不可漏抓任何一個錯字！）
-1. 形近字、同音異字、詞義誤用與成語錯別字：
-   - 「僅訂」➔ 應為「謹訂」（恭敬訂定日期用言部「謹訂」）。
-   - 「提昇」➔ 應為「提升」（依法律統一用字表，一律用「提升」）。
-   - 「檢合」➔ 應為「檢核」（檢查核對為「檢核」）。
-   - 「不刻不克」➔ 應為「無故缺席」或「無故不克出席」。
-   - 「意旨」➔ 會議目的應為「旨意」或「目的／宗旨」。
-   - 「建置」➔ 提出意見應為「建議」或「建言」（建置指硬體系統建置）。
-   - 「簽呈」➔ 應修正為「簽」（文書處理手冊已無「簽呈」一詞）。
-   - 「層報」➔ 機關內部對長官應使用「陳報」或「簽陳」（同機關內部不可用層報）。
-   - 「下禮拜」➔ 公文忌口語，應改為「下週」或具體日期。
-   - 「至紉公誼」➔ 結尾應酬語誤用！僅用於平行或無隸屬機關請託；對內單位開會通知絕對不可用，應刪除或改為「請查照」。
-   - 其他高頻統一用字：計畫（名詞）、會議紀錄（名詞）、公布（非公佈）、聯繫（非連繫）、身分（非身份）。
-   - 【強制指令】：請將發現的每一個錯字與語病，**全部逐一列入 JSON 的 \`typos\` 陣列與 \`issues\` 陣列中**！
-2. 公路路線編號規範：
-   - 省道路線編號之法定簡稱統一使用「台」字（如：台1線、台2線、台9線、台61線），嚴禁糾正為「臺○線」；若原文誤寫為「臺9線」，應糾正為「台9線」。地名（臺北市、臺灣、臺東縣）則維持使用「臺」字。
-3. 國安與圖片軍事特徵審查（極重要，具備專業軍備鑑別力）：
-   - 【中華民國國旗（青天白日滿地紅旗）】：為我國合法國家象徵，正常通過絕不告警。
-   - 【軍機氣動佈局與外型精準鑑別】：
-     * 國軍現役主力戰機（F-16、IDF經國號、幻象2000）**均無前置鴨翼（Canards）**。
-     * 若圖中軍機**帶有前置水平翼（鴨式佈局/Canards）、腹部進氣道或明顯中共軍機輪廓**，高機率為**中共解放軍殲-10（J-10）或殲-20 系列戰機**！必須在 \`securityAlerts\` 與 \`imageAnomalies\` 中直接點出「【中共解放軍殲-10/20戰機誤植】」，嚴重等級列為「高」，並強烈要求立即更換為國軍現役戰機或工程標示。
-   - 【軍事基地保護】：圖中若標示「軍事基地或軍事管制設施」（如志航基地、佳山基地、雷達站），必須觸發國防安全告警，要求遮罩或移除其側門等細部位置標記。`
+# 二、 核心檢核重點（請逐字、逐詞深度掃描，寧可詳列也不可漏抓任何一處異常）：
+1. 繁簡字與錯別字排查：
+   - 抓出所有「簡體字」（如：开➔開、会➔會、进➔進、质➔質、项➔項等），並指出建議正體字。
+   - 抓出所有「形近錯別字」與「同音異字」（如：提昇➔提升、檢合➔檢核、不刻不克➔不克出席、僅訂➔謹訂等）。
+2. 中國大陸用語檢核與在地化轉換：
+   - 抓出大陸用語並提供台灣習慣用語：如「質量」➔「品質」、「項目」➔「專案/計畫」、「激活」➔「啟用/開通」、「落實」➔「執行/辦理」、「視頻」➔「影片」、「打造」➔「建置/研發」等。
+3. 法律統一用字與省道規範：
+   - 法律統一用字：計畫（非計劃）、紀錄（名詞）、公布（非公佈）、身分（非身份）。
+   - 省道路線編號法定簡稱統一維持「台」字（如：台9線、台2線、台61線），嚴禁糾正為「臺9線」；地名（臺北市、臺灣）則維持「臺」字。
+4. 圖片與圖說之客觀國安/軍備審查（具備專業軍事鑑別力）：
+   - 【中華民國國旗（青天白日滿地紅旗）】：我國合法象徵，正常通過，絕不告警。
+   - 【共軍戰機與武器外型鑑別】：
+     * 國軍主力戰機（F-16、IDF、幻象2000）均無前置鴨翼（Canards）。
+     * 若圖中軍機帶有前置水平翼（鴨翼/Canards）、腹部進氣道，極高機率為中共解放軍殲-10（J-10）或殲-20，必須在 securityAlerts 與 imageAnomalies 明確指認「【中共解放軍殲-10/20戰機誤植】」，嚴重度標「高」，要求立即更換。
+   - 【軍事管制設施與基地防護】：
+     * 若提及或圖片中出現「軍事基地或管制區」（如志航基地、佳山基地、雷達站門口或設施），必須觸發 securityAlerts，提醒遵守保密規定並遮罩敏感地點。
+5. 【輸出格式規範】：
+   - 將發現的每個錯字、簡體字、大陸用語逐一列入 \`typos\` 陣列。
+   - 將總體異常、軍事國安問題或語病列入 \`issues\` 陣列。
+   - \`improvedText\` 請直接呈現「修正所有錯字、簡字、大陸用語後的自然流暢原文」，切勿擅自插入「主旨、說明、擬辦」！`
       },
       letter: {
         title: '函稿',
@@ -706,6 +707,7 @@
         greeting: '關於這件對外發文公務，我已透過雲端 AI 依照《文書處理手冊》與行政規範為你調整如下：',
         issuesTitle: '【一、 函稿診斷與修正重點】',
         improvedTitle: '【二、 修正後正式函稿】（可直接反白選取部分文字複製）',
+        improvedSubtitle: '依行政院《文書處理手冊》編排標準主旨、說明、擬辦/正副本架構',
         briefExample: `請幫我寫一封函給○○營造股份有限公司，針對「台9線35K邊坡保護工程」進度落後，促請廠商於文到7日內提送趕工計畫（隨文檢附工程進度查核表1份），若逾期將依契約規定辦理。`,
         sampleText: `受文者：○○營造股份有限公司
 主旨：有關台9線35K邊坡保護工程進度嚴重落後乙案，叫貴公司趕快派人來做，不然本局就要依合約罰錢，請查照。
@@ -729,6 +731,7 @@
         greeting: '關於這件內部簽辦案件，我已透過雲端 AI 依照《文書處理手冊》與機關簽核邏輯為你調整如下：',
         issuesTitle: '【一、 簽稿診斷與補強建議】',
         improvedTitle: '【二、 修正後正式簽稿】（可直接反白選取部分文字複製）',
+        improvedSubtitle: '標準機關內部三段式「主旨、說明、擬辦」公文體例',
         briefExample: `我想簽上去請長官同意辦理「台2線濱海公路景觀改善工程」第1次契約變更暨展延工期20日曆天，原因是台電管線遷移界面複雜（檢附監造審查意見表如附件）。`,
         sampleText: `主旨：為辦理「台2線濱海公路景觀改善工程」第1次契約變更暨展延工期案，簽請核示。
 說明：
@@ -750,6 +753,7 @@
         greeting: '關於這場會議的紀錄，我已透過雲端 AI 為你去蕪存菁並依行政規範整理如下：',
         issuesTitle: '【會議紀錄診斷與權責補強重點】',
         improvedTitle: '【二、 修正後正式會議紀錄】（可直接反白選取部分文字複製）',
+        improvedSubtitle: '標準會議紀錄六段格式：會議名稱、時間、地點、主席、討論與具體結論列管',
         sampleText: `會議名稱：台9線蘇花安工程管線界面協調會議記錄
 時間：115年10月18日下午2點
 地點：交通部公路局第一會議室（臺北市萬華區東園街65號，另現勘鄰近志航基地側門路段）
@@ -792,14 +796,13 @@
       }, 3600);
     }
 
-    // Active Model Management (Default to 3.5 Flash Lite, Manual switch to 3.8 Flash)
+    // Active Model Management
     function getActiveModelName() {
       const saved = localStorage.getItem('GEMINI_SELECTED_MODEL');
       if (saved) {
         if (saved === 'custom') {
           return localStorage.getItem('GEMINI_CUSTOM_MODEL_NAME') || 'gemini-3.5-flash-lite';
         }
-        // Migrate legacy 2.5/preview choices to 3.5-flash-lite
         if (saved.includes('2.5') || saved.includes('preview')) {
           localStorage.setItem('GEMINI_SELECTED_MODEL', 'gemini-3.5-flash-lite');
           return 'gemini-3.5-flash-lite';
@@ -870,6 +873,27 @@
       const btnTextEl = document.getElementById('run-audit-btn-text');
       if (btnTextEl) btnTextEl.textContent = spec.buttonText || '執行智慧檢核';
 
+      // Mode-specific labels and layout
+      const scoreLabel = document.getElementById('score-card-label');
+      const roleIcon = document.getElementById('audit-role-icon');
+      const criteriaDesc = document.getElementById('audit-criteria-desc');
+      const m1Label = document.getElementById('label-metric-1');
+      const m2Label = document.getElementById('label-metric-2');
+
+      if (modeKey === 'anomaly') {
+        if (scoreLabel) scoreLabel.textContent = '內容品質健全度';
+        if (roleIcon) roleIcon.textContent = '校';
+        if (criteriaDesc) criteriaDesc.textContent = '審查基準：正體字規範・法律統一用字表・大陸用語對照・機敏防護';
+        if (m1Label) m1Label.textContent = '文字通順與結構';
+        if (m2Label) m2Label.textContent = '簡體字與大陸用語';
+      } else {
+        if (scoreLabel) scoreLabel.textContent = '公文合規健康度';
+        if (roleIcon) roleIcon.textContent = '師';
+        if (criteriaDesc) criteriaDesc.textContent = '審查基準：行政院《文書處理手冊》・法律統一用字表・公路局規範';
+        if (m1Label) m1Label.textContent = '結構與附件勾稽';
+        if (m2Label) m2Label.textContent = '稱謂與法規依據';
+      }
+
       const briefHelper = document.getElementById('brief-draft-helper');
       if (briefHelper) {
         if (modeKey === 'letter' || modeKey === 'memo') briefHelper.classList.remove('hidden');
@@ -899,6 +923,11 @@
         improvedTitleEl.innerHTML = `<i class="ph-bold ph-file-check text-emerald-600 text-base"></i> ${spec.improvedTitle}`;
       }
 
+      const improvedSubEl = document.getElementById('improved-text-subtitle');
+      if (improvedSubEl && spec.improvedSubtitle) {
+        improvedSubEl.textContent = spec.improvedSubtitle;
+      }
+
       clearSourceInput(false);
       resetAuditDashboardUI();
 
@@ -921,8 +950,10 @@
       statusBadge.className = 'px-2 py-0.5 text-[11px] font-bold rounded-full bg-slate-100 text-slate-600 border border-slate-200';
 
       const spec = MODE_SPECS[currentMode];
-      document.getElementById('audit-greeting').textContent = `目前為【${spec.title}】模式，請輸入內容、簡述需求或上傳檔案後點擊「${spec.buttonText}」。`;
-      document.getElementById('audit-summary').textContent = '系統採用雲端 Gemini AI 模型進行深度檢核，精準辨析上下文錯字、公文語病與視覺軍事特徵。';
+      document.getElementById('audit-greeting').textContent = `目前為【${spec.title}】模式，請輸入內容或上傳檔案後點擊「${spec.buttonText}」。`;
+      document.getElementById('audit-summary').textContent = currentMode === 'anomaly'
+        ? '系統全面採用雲端 Gemini AI 模型進行通泛性檢核，針對任何文章、報告、簡報與圖片進行錯字、簡體字、大陸用語與敏感特徵精準排查。'
+        : '系統採用雲端 Gemini AI 模型進行深度檢核，精準辨析上下文錯字、公文語病與視覺軍事特徵。';
       document.getElementById('audit-timestamp').textContent = '尚未執行檢核';
 
       document.getElementById('attachment-alert-section').classList.add('hidden');
@@ -942,7 +973,7 @@
       document.getElementById('typo-table-badge').textContent = 'AI 深度比對';
       document.getElementById('typo-tbody').innerHTML = `<tr><td colspan="4" class="py-4 text-center text-slate-400">尚無勘誤項目，請點擊左側「${spec.buttonText}」</td></tr>`;
       document.getElementById('issues-list').innerHTML = `<div class="p-3 rounded-xl bg-slate-50 text-slate-400 text-center">請點擊左側「${spec.buttonText}」產生 AI 分析細節</div>`;
-      document.getElementById('improved-text-box').textContent = '尚未產出修訂文稿。';
+      document.getElementById('improved-text-box').textContent = '尚未產出修訂內容。';
       document.getElementById('procurement-note-box').classList.add('hidden');
     }
 
@@ -1228,7 +1259,6 @@
     async function requestCloudAiProxy(modelId, payload, userApiKey) {
       const proxyUrl = 'https://doc-ai-proxy.derek-lutw11.workers.dev/';
       
-      // If user has set custom local key in settings, call Google directly; otherwise call Worker proxy
       if (userApiKey) {
         const directUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${userApiKey}`;
         const res = await fetch(directUrl, {
@@ -1245,7 +1275,6 @@
         return { parsed: JSON.parse(rawJson), usedModel: modelId };
       }
 
-      // Default: Call Worker Proxy with model parameter
       const proxyPayload = {
         model: modelId,
         ...payload
@@ -1297,7 +1326,7 @@
       const statusBadge = document.getElementById('audit-status-badge');
       const typoCountNum = Array.isArray(result.typos) ? result.typos.length : 0;
       if (result.securityAlerts && result.securityAlerts.length > 0) {
-        statusBadge.textContent = '國安/保密告警';
+        statusBadge.textContent = '敏感/國安告警';
         statusBadge.className = 'px-2 py-0.5 text-[11px] font-bold rounded-full bg-rose-100 text-rose-700 border border-rose-300';
         scoreBar.className = 'bg-rose-500 h-full rounded-full transition-all duration-500';
       } else if (typoCountNum > 0) {
@@ -1353,11 +1382,11 @@
 
       // 5. Metrics
       const m = result.metrics || {};
-      document.getElementById('metric-structure').textContent = m.structure || '結構正常';
-      document.getElementById('metric-tone').textContent = m.tone || '語氣合規';
+      document.getElementById('metric-structure').textContent = m.structure || '內容通順';
+      document.getElementById('metric-tone').textContent = m.tone || '無簡體用語';
       document.getElementById('metric-typos').textContent = m.typosCount || `${typoCountNum} 處修正`;
       const privEl = document.getElementById('metric-privacy');
-      privEl.textContent = m.privacy || '安全合規';
+      privEl.textContent = m.privacy || '合規無風險';
       if (result.securityAlerts && result.securityAlerts.length > 0) {
         privEl.className = 'text-sm font-bold text-rose-600 mt-1';
       } else {
@@ -1399,7 +1428,7 @@
       } else {
         typoBadge.textContent = '無勘誤項目';
         typoBadge.className = 'text-[11px] px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold';
-        typoTbody.innerHTML = `<tr><td colspan="4" class="py-4 text-center text-emerald-600 font-medium">✓ 未發現錯別字、大陸用語或違反統一用字項目</td></tr>`;
+        typoTbody.innerHTML = `<tr><td colspan="4" class="py-4 text-center text-emerald-600 font-medium">✓ 未發現錯別字、簡體字、大陸用語或違反統一用字項目</td></tr>`;
       }
 
       // 8. Issues List
@@ -1423,11 +1452,11 @@
           </div>
         `).join('');
       } else {
-        issuesList.innerHTML = `<div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-emerald-800 text-center font-medium">✓ 文稿結構、法制用語與視覺圖說均符合規範</div>`;
+        issuesList.innerHTML = `<div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-emerald-800 text-center font-medium">✓ 文字內容、用語規範與圖片特徵均符合標準</div>`;
       }
 
       // 9. Improved Text
-      document.getElementById('improved-text-box').textContent = result.improvedText || '（無修訂文稿內容）';
+      document.getElementById('improved-text-box').textContent = result.improvedText || '（無修訂文字內容）';
       const procBox = document.getElementById('procurement-note-box');
       const procText = document.getElementById('procurement-note-text');
       if (result.procurementNote && result.procurementNote.trim()) {
@@ -1449,7 +1478,7 @@
       const hasAttachments = uploadedAttachments.length > 0;
 
       if (!hasImage && !textVal && !hasLoadedDoc && !hasAttachments) {
-        showToast('請先輸入文字/簡述需求、Ctrl+V 貼圖，或上傳檔案');
+        showToast('請先輸入文字、Ctrl+V 貼圖，或上傳檔案');
         return;
       }
 
@@ -1458,7 +1487,7 @@
       const currentSpec = MODE_SPECS[currentMode];
 
       let mainBodyParts = [];
-      if (textVal) mainBodyParts.push(`【使用者輸入文字/需求】：\n${textVal}`);
+      if (textVal) mainBodyParts.push(`【使用者輸入文字/內容】：\n${textVal}`);
       if (hasLoadedDoc && uploadedFileRole === 'source') {
         mainBodyParts.push(`【上傳檔案（${loadedDocumentName}）內容】：\n${loadedDocumentText}`);
       }
@@ -1466,7 +1495,7 @@
 
       let basisParts = [];
       if (refLinks.length > 0) {
-        basisParts.push(`【法規/契約連結清單（共 ${refLinks.length} 筆）】：\n` + refLinks.map((l, idx) => `${idx + 1}. ${l}`).join('\n'));
+        basisParts.push(`【法規/參考連結清單（共 ${refLinks.length} 筆）】：\n` + refLinks.map((l, idx) => `${idx + 1}. ${l}`).join('\n'));
       }
       if (hasLoadedDoc && uploadedFileRole === 'basis') {
         basisParts.push(`【上傳檢核依據檔案（${loadedDocumentName}）】：\n${loadedDocumentText}`);
@@ -1485,22 +1514,37 @@
       const mentionsAttachment = checkAttachmentMentions(combinedMainText);
       const isMissingAttachment = (currentMode !== 'anomaly') && mentionsAttachment && !hasAttachments;
 
-      const userPrompt = `【執行功能：${currentSpec.title}（${currentSpec.tag}）】
-請嚴格依照您的角色定位進行深度檢核：
-1. 【逐字抓錯與公文語病攔截】：
-   - 全面排查：僅訂/謹訂、提昇/提升、檢合/檢核、簽呈/簽、層報/陳報、至紉公誼誤用、下禮拜等。
-   - 請將發現的所有錯別字、同音誤用字、語病，逐一列入 JSON 的 \`typos\` 陣列（不可省略）與 \`issues\` 陣列。
-2. 【簡述需求撰擬】：若輸入為簡短需求，請自動撰擬完整公文於 improvedText。
-3. 【公路局省道編號】：省道路線一律維持「台」字（如台9線），嚴禁改為「臺9線」；一般地名維持「臺」字。
-4. 【國安與圖說安檢（極重要）】：
+      let modeSpecificPrompt = '';
+      if (currentMode === 'anomaly') {
+        modeSpecificPrompt = `【功能：挑異常（通泛性深度文字與檔案內容排查，非公文格式專用）】
+請嚴格遵循以下要求：
+1. 這是通用文章/檔案檢核，【嚴禁】強制套用「主旨、說明、擬辦」等公文結構！請保留原文原汁原味的段落與陳述結構。
+2. 逐字排查：
+   - 簡體字（如开、会、进、质、项等）➔ 標示並改為正體字。
+   - 錯別字與同音異字（如提昇➔提升、檢合➔檢核、僅訂➔謹訂等）。
+   - 中國大陸用語（如質量➔品質、項目➔專案、激活➔啟用、落實➔執行）➔ 標示在地化用語。
+   - 法律統一用字（計畫、紀錄、公布）與公路局省道路線維持「台」字（台9線）。
+   - 將每一個錯字、簡體字、大陸用語逐項填入 typos 陣列中！
+3. 圖片客觀國安與特徵審核：
    - 中華民國國旗正常放行。
-   - 軍事基地（如志航基地側門標示）必須觸發國安告警並建議遮罩。
-   - 審視圖片中戰機氣動特徵：國軍現役戰機均無鴨翼；若圖中軍機帶有前置水平翼（鴨翼/Canards）、腹部進氣道，極高機率為中共解放軍殲-10（J-10）或殲-20戰機，必須於 securityAlerts 與 imageAnomalies 明確指認「【中共解放軍殲-10/20戰機誤植】」並列為高嚴重等級。
+   - 中共軍機特徵（如殲-10/20前置鴨翼、腹部進氣道）精準攔截於 securityAlerts 與 imageAnomalies。
+   - 機敏軍事基地（如志航基地設施）標記國安告警。
+4. 在 improvedText 欄位中，輸出「修正所有錯字、簡字與大陸用語後的自然流暢原文」。`;
+      } else {
+        modeSpecificPrompt = `【功能：${currentSpec.title}（${currentSpec.tag}）】
+請依照標準公文規範進行檢核：
+1. 抓出所有錯別字、同音字、體例語病，逐一列入 typos 與 issues 陣列。
+2. 簡述需求自動產出標準公文（主旨、說明、擬辦）於 improvedText。
+3. 省道路線維持「台」字（台9線）。
+4. 圖片國安審查（國旗放行、攔截中共殲-10/20鴨翼與基地標示）。`;
+      }
+
+      const userPrompt = `${modeSpecificPrompt}
 ${combinedBasisText ? `\n${combinedBasisText}\n` : ''}
 ${combinedAttachmentText ? `\n【隨文附件內容】：\n${combinedAttachmentText}\n` : ''}
 ${isMissingAttachment ? `\n【系統提醒】：內文提及如附件但未上傳，請於 issues 提醒確認是否漏傳附件。\n` : ''}
 
-待處理之主文內容如下：
+待處理之主體內容如下：
 ${combinedMainText || '（使用者提供圖說或附件，請深度辨析畫面，識別中共戰機鴨翼或管制區異常）'}
 `;
 
@@ -1638,7 +1682,7 @@ ${combinedMainText || '（使用者提供圖說或附件，請深度辨析畫面
     // Copy Improved Version Full Text
     function copyImprovedVersion() {
       const text = document.getElementById('improved-text-box').textContent.trim();
-      if (!text || text === '尚未產出修訂文稿。') {
+      if (!text || text === '尚未產出修訂內容。') {
         showToast('尚無可複製的修訂文稿');
         return;
       }
@@ -1648,7 +1692,7 @@ ${combinedMainText || '（使用者提供圖說或附件，請深度辨析畫面
       temp.select();
       document.execCommand('copy');
       document.body.removeChild(temp);
-      showToast('已複製修訂後完整文稿！');
+      showToast('已複製修訂後完整內容！');
     }
 
     // Export Full Audit Report to Word (.doc)
@@ -1677,16 +1721,16 @@ ${combinedMainText || '（使用者提供圖說或附件，請深度辨析畫面
 
       const typoRowsHtml = (r.typos && r.typos.length > 0)
         ? r.typos.map(t => `<tr><td>${escapeHtml(t.location)}</td><td>${escapeHtml(t.original)}</td><td>${escapeHtml(t.suggested)}</td><td>${escapeHtml(t.errorCategory)}</td></tr>`).join('')
-        : `<tr><td colspan="4" style="text-align:center;">未發現錯別字或違反統一用字項目</td></tr>`;
+        : `<tr><td colspan="4" style="text-align:center;">未發現錯別字、簡體字或大陸用語</td></tr>`;
 
       const htmlDoc = `
         <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
-        <head><meta charset="utf-8"><title>公文小老師檢核報告</title></head>
+        <head><meta charset="utf-8"><title>檢核審查報告</title></head>
         <body style="font-family:'標楷體','Microsoft JhengHei',sans-serif;line-height:1.6;color:#1e293b;">
           <p style="background:#fef3c7;border:1px solid #f59e0b;padding:8px 12px;font-weight:bold;color:#92400e;">
             ※ 此成果為AI檢核，提送前請務必再次檢視確認
           </p>
-          <h2 style="color:#1e3a8a;">公文小老師 AI 檢核審辦報告（功能：${escapeHtml(spec.title)}）</h2>
+          <h2 style="color:#1e3a8a;">AI 內容檢核審辦報告（功能：${escapeHtml(spec.title)}）</h2>
           <p><strong>${escapeHtml(r.openingGreeting)}</strong></p>
           <p><strong>綜合評分：</strong>${escapeHtml(r.score)} / 100 分（${escapeHtml(r.status)}）</p>
           <p><strong>檢核摘要：</strong>${escapeHtml(r.summary)}</p>
@@ -1710,7 +1754,7 @@ ${combinedMainText || '（使用者提供圖說或附件，請深度辨析畫面
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `公文小老師檢核報告_${spec.title}_${new Date().toISOString().slice(0, 10)}.doc`;
+      link.download = `檢核報告_${spec.title}_${new Date().toISOString().slice(0, 10)}.doc`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
