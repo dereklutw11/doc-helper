@@ -19,6 +19,6 @@
     "eslint": "^9.22.0",
     "eslint-plugin-security": "^3.0.1",
     "globals": "^15.15.0",
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   }
 }
