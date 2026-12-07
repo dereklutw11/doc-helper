@@ -17,6 +17,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script>
     tailwind.config = {
+      darkMode: 'class',
       theme: {
         extend: {
           fontFamily: {
@@ -26,6 +27,7 @@
             brand: {
               50: '#eef2ff',
               100: '#e0e7ff',
+              400: '#818cf8',
               500: '#6366f1',
               600: '#4f46e5',
               700: '#4338ca'
@@ -34,67 +36,91 @@
         }
       }
     };
+    // Zero-flash theme initialization before first paint
+    (function () {
+      try {
+        var pref = localStorage.getItem('DOC_CHECKER_THEME') || 'auto';
+        var hour = new Date().getHours();
+        var isDark =
+          pref === 'dark' ||
+          (pref === 'auto' &&
+            ((window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ||
+              hour >= 18 ||
+              hour < 6));
+        if (isDark) document.documentElement.classList.add('dark');
+      } catch (e) {
+        // ignore storage errors
+      }
+    })();
   </script>
   <link rel="stylesheet" href="./css/styles.css">
 </head>
-<body class="min-h-screen flex flex-col antialiased selection:bg-brand-100 selection:text-brand-700">
+<body class="min-h-screen flex flex-col antialiased selection:bg-brand-100 selection:text-brand-700 dark:selection:bg-indigo-500/30 dark:selection:text-indigo-200">
 
   <!-- Minimalist Top Navigation Bar -->
-  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80">
+  <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800">
     <div class="max-w-[1440px] mx-auto px-4 lg:px-6 h-14 flex items-center justify-between gap-3">
-      <!-- Brand -->
+      <!-- Brand (CECI logo wrapped with crisp light pill in dark mode to preserve corporate colors) -->
       <div class="flex items-center gap-2.5 shrink-0">
-        <img src="./assets/ceci.png" alt="台灣世曦 CECI" class="h-7 w-auto object-contain select-none" />
-        <div class="h-4 w-px bg-slate-200"></div>
-        <h1 class="font-semibold text-slate-900 text-sm tracking-tight">公文小老師</h1>
+        <div class="flex items-center dark:bg-white/95 dark:px-2 dark:py-0.5 dark:rounded-md transition">
+          <img src="./assets/ceci.png" alt="台灣世曦 CECI" class="h-7 w-auto object-contain select-none" />
+        </div>
+        <div class="h-4 w-px bg-slate-200 dark:bg-slate-700"></div>
+        <h1 class="font-semibold text-slate-900 dark:text-slate-100 text-sm tracking-tight">公文小老師</h1>
       </div>
 
       <!-- Segmented Mode Switcher (Desktop) -->
-      <nav aria-label="審核模式" class="hidden md:flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200/70">
-        <button type="button" id="mode-btn-anomaly" class="mode-btn px-3.5 py-1 rounded-md text-xs font-semibold bg-white text-slate-900 shadow-2xs transition">挑異常</button>
-        <button type="button" id="mode-btn-letter" class="mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition">函稿</button>
-        <button type="button" id="mode-btn-memo" class="mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition">簽辦</button>
-        <button type="button" id="mode-btn-minutes" class="mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition">紀錄</button>
+      <nav aria-label="審核模式" class="hidden md:flex items-center bg-slate-100 dark:bg-slate-800/90 p-1 rounded-lg border border-slate-200/70 dark:border-slate-700/70">
+        <button type="button" id="mode-btn-anomaly" class="mode-btn px-3.5 py-1 rounded-md text-xs font-semibold bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs transition">挑異常</button>
+        <button type="button" id="mode-btn-letter" class="mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition">函稿</button>
+        <button type="button" id="mode-btn-memo" class="mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition">簽辦</button>
+        <button type="button" id="mode-btn-minutes" class="mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition">紀錄</button>
       </nav>
 
       <!-- Right Controls -->
-      <div class="flex items-center gap-2">
-        <div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-3.5 py-2 rounded-lg bg-slate-900 text-white text-xs items-center gap-2 shadow-lg">
-          <i class="ph-bold ph-check text-emerald-400"></i>
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-medium items-center gap-2 shadow-lg">
+          <i class="ph-bold ph-check text-emerald-400 dark:text-emerald-600"></i>
           <span id="toast-msg">操作已就緒</span>
         </div>
 
-        <button type="button" id="btn-load-sample" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition flex items-center gap-1">
+        <button type="button" id="btn-load-sample" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition flex items-center gap-1">
           <i class="ph ph-sparkle text-sm"></i>
           <span class="hidden sm:inline">範例</span>
         </button>
 
-        <button type="button" id="btn-open-history" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition flex items-center gap-1.5">
+        <button type="button" id="btn-open-history" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition flex items-center gap-1.5">
           <i class="ph ph-clock-counter-clockwise text-sm"></i>
           <span class="hidden sm:inline">紀錄</span>
-          <span id="history-count-badge" class="px-1.5 py-0.5 rounded-md bg-slate-200/80 text-slate-700 text-[10px] font-semibold">0</span>
+          <span id="history-count-badge" class="px-1.5 py-0.5 rounded-md bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-semibold">0</span>
         </button>
 
-        <div class="h-4 w-px bg-slate-200 mx-0.5 hidden sm:block"></div>
+        <!-- Theme Switcher (Auto / Light / Dark) -->
+        <button type="button" id="btn-toggle-theme" title="切換白天／夜間／自動主題" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition flex items-center gap-1">
+          <i id="theme-toggle-icon" class="ph ph-sun-horizon text-sm text-amber-500"></i>
+          <span id="theme-toggle-label" class="hidden sm:inline">自動</span>
+        </button>
+
+        <div class="h-4 w-px bg-slate-200 dark:bg-slate-700 mx-0.5 hidden sm:block"></div>
 
         <!-- Model Selector -->
-        <select id="ai-quick-model" aria-label="選擇 AI 模型" class="bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 py-1.5 px-2.5 outline-none cursor-pointer transition">
+        <select id="ai-quick-model" aria-label="選擇 AI 模型" class="bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 py-1.5 px-2.5 outline-none cursor-pointer transition">
           <option value="gemini-3.5-flash-lite" selected>Gemini 3.5 Flash Lite (預設)</option>
           <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (高精度)</option>
         </select>
 
-        <button type="button" id="btn-open-settings" title="進階設定" class="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition">
+        <button type="button" id="btn-open-settings" title="進階設定" class="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition">
           <i class="ph ph-gear-six text-base"></i>
         </button>
       </div>
     </div>
 
     <!-- Mobile Mode Switcher -->
-    <div class="md:hidden border-t border-slate-100 px-4 py-2 flex items-center gap-1.5 overflow-x-auto">
-      <button type="button" data-mobile-mode="anomaly" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-semibold bg-slate-900 text-white">挑異常</button>
-      <button type="button" data-mobile-mode="letter" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600">函稿</button>
-      <button type="button" data-mobile-mode="memo" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600">簽辦</button>
-      <button type="button" data-mobile-mode="minutes" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600">紀錄</button>
+    <div class="md:hidden border-t border-slate-100 dark:border-slate-800 px-4 py-2 flex items-center gap-1.5 overflow-x-auto">
+      <button type="button" data-mobile-mode="anomaly" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-semibold bg-slate-900 dark:bg-indigo-600 text-white">挑異常</button>
+      <button type="button" data-mobile-mode="letter" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">函稿</button>
+      <button type="button" data-mobile-mode="memo" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">簽辦</button>
+      <button type="button" data-mobile-mode="minutes" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">紀錄</button>
     </div>
   </header>
 
@@ -106,19 +132,19 @@
       <div class="surface-card p-4 flex flex-col gap-3">
         <!-- Compact Header & 1-Line Mode Hint -->
         <div class="flex items-center justify-between gap-2">
-          <p id="mode-description" class="text-xs text-slate-500 leading-snug">
+          <p id="mode-description" class="text-xs text-slate-500 dark:text-slate-400 leading-snug">
             通泛排查文字與圖片 OCR 錯字、簡體、大陸用語及敏感特徵（不套用公文格式）。
           </p>
           <div class="flex items-center gap-2 shrink-0">
-            <span id="char-count" class="text-[11px] text-slate-400 font-mono">0 字</span>
-            <button type="button" id="btn-clear-source" class="text-[11px] text-slate-400 hover:text-rose-600 transition">清空</button>
+            <span id="char-count" class="text-[11px] text-slate-400 dark:text-slate-500 font-mono">0 字</span>
+            <button type="button" id="btn-clear-source" class="text-[11px] text-slate-400 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition">清空</button>
           </div>
         </div>
 
         <!-- Subtle Brief Draft Helper (Letter / Memo only) -->
-        <div id="brief-draft-helper" class="hidden flex items-center justify-between px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70 text-[11px] text-slate-600">
+        <div id="brief-draft-helper" class="hidden flex items-center justify-between px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 text-[11px] text-slate-600 dark:text-slate-300">
           <span>可直接輸入一兩句需求由 AI 擬稿</span>
-          <button type="button" id="btn-load-brief-example" class="font-medium text-brand-600 hover:text-brand-700 underline underline-offset-2">帶入簡述範例</button>
+          <button type="button" id="btn-load-brief-example" class="font-medium text-brand-600 dark:text-indigo-400 hover:text-brand-700 dark:hover:text-indigo-300 underline underline-offset-2">帶入簡述範例</button>
         </div>
 
         <!-- Spacious Primary Textarea -->
@@ -126,33 +152,33 @@
           id="document-text"
           rows="12"
           placeholder="貼上欲檢核的文字、草稿或簡述需求，也可直接 Ctrl+V 貼入圖片截圖..."
-          class="w-full p-3.5 rounded-lg border border-slate-200 bg-slate-50/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 text-sm text-slate-800 leading-relaxed resize-y custom-scrollbar"
+          class="w-full p-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/40 dark:bg-slate-950/70 focus:bg-white dark:focus:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-500 dark:focus:border-indigo-400 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 leading-relaxed resize-y custom-scrollbar"
         ></textarea>
 
         <!-- Image Preview (only when present) -->
-        <div id="image-preview-container" class="hidden p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex flex-col gap-2">
+        <div id="image-preview-container" class="hidden p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex flex-col gap-2">
           <div class="flex items-center justify-between text-xs">
-            <span id="uploaded-image-name" class="font-medium text-slate-700 truncate max-w-[240px]">image.png</span>
-            <button type="button" id="btn-remove-image" class="text-rose-600 hover:text-rose-700 font-medium">移除</button>
+            <span id="uploaded-image-name" class="font-medium text-slate-700 dark:text-slate-200 truncate max-w-[240px]">image.png</span>
+            <button type="button" id="btn-remove-image" class="text-rose-600 dark:text-rose-400 hover:text-rose-700 font-medium">移除</button>
           </div>
-          <div class="rounded-md overflow-hidden border border-slate-200 bg-white max-h-40 flex items-center justify-center">
+          <div class="rounded-md overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 max-h-40 flex items-center justify-center">
             <img id="image-preview-element" src="" alt="預覽圖檔" class="max-h-36 w-auto object-contain" />
           </div>
         </div>
 
         <!-- Uploaded Document Badge (only when present) -->
-        <div id="doc-badge-container" class="hidden p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex flex-col gap-2">
+        <div id="doc-badge-container" class="hidden p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex flex-col gap-2">
           <div class="flex items-center justify-between text-xs">
             <div class="flex items-center gap-2 truncate">
-              <i class="ph ph-file-text text-slate-500 text-base shrink-0"></i>
+              <i class="ph ph-file-text text-slate-500 dark:text-slate-400 text-base shrink-0"></i>
               <div class="truncate">
-                <p id="uploaded-doc-name" class="font-medium text-slate-800 truncate">document.docx</p>
-                <p id="uploaded-doc-meta" class="text-[11px] text-slate-500">已作為待檢核本文</p>
+                <p id="uploaded-doc-name" class="font-medium text-slate-800 dark:text-slate-100 truncate">document.docx</p>
+                <p id="uploaded-doc-meta" class="text-[11px] text-slate-500 dark:text-slate-400">已作為待檢核本文</p>
               </div>
             </div>
-            <button type="button" id="btn-clear-doc" class="text-slate-500 hover:text-rose-600 font-medium shrink-0">移除</button>
+            <button type="button" id="btn-clear-doc" class="text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 font-medium shrink-0">移除</button>
           </div>
-          <div id="doc-basis-option-row" class="hidden pt-1.5 border-t border-slate-200/70 flex items-center gap-4 text-[11px] text-slate-600">
+          <div id="doc-basis-option-row" class="hidden pt-1.5 border-t border-slate-200/70 dark:border-slate-700 flex items-center gap-4 text-[11px] text-slate-600 dark:text-slate-300">
             <label class="inline-flex items-center gap-1 cursor-pointer">
               <input type="radio" name="uploaded-file-role" value="source" checked class="text-brand-600 focus:ring-brand-500">
               <span>待檢核本文</span>
@@ -165,18 +191,18 @@
         </div>
 
         <!-- Compact Upload Bar -->
-        <label for="file-upload-input" class="cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-dashed border-slate-300 hover:border-slate-400 hover:bg-slate-50 transition text-xs text-slate-600">
-          <i class="ph ph-paperclip text-sm text-slate-500"></i>
+        <label for="file-upload-input" class="cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition text-xs text-slate-600 dark:text-slate-300">
+          <i class="ph ph-paperclip text-sm text-slate-500 dark:text-slate-400"></i>
           <span>上傳 Word (.docx)、簡報 (.pptx) 或圖片</span>
           <input id="file-upload-input" type="file" accept=".docx,.pptx,.txt,image/*" class="hidden" />
         </label>
 
         <!-- Collapsible Reference Basis & Attachments (Letter / Memo / Minutes only) -->
         <div id="official-extras-group" class="hidden space-y-2">
-          <details id="reference-basis-section" class="rounded-lg border border-slate-200 bg-slate-50/50">
-            <summary class="px-3 py-2 cursor-pointer flex items-center justify-between text-xs font-medium text-slate-700 select-none">
+          <details id="reference-basis-section" class="rounded-lg border border-slate-200 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-800/40">
+            <summary class="px-3 py-2 cursor-pointer flex items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-200 select-none">
               <span class="flex items-center gap-1.5">
-                <i class="ph ph-book-bookmark text-slate-500"></i>
+                <i class="ph ph-book-bookmark text-slate-500 dark:text-slate-400"></i>
                 檢核依據／法規條文（選填）
               </span>
               <i class="ph ph-caret-down chevron-rotate text-slate-400 transition-transform"></i>
@@ -187,9 +213,9 @@
                   type="text"
                   id="reference-link-input"
                   placeholder="法規網址或條文（多筆用 ; 區隔）"
-                  class="flex-1 px-2.5 py-1.5 rounded-md border border-slate-200 bg-white text-xs text-slate-700 focus:outline-none focus:border-brand-500"
+                  class="flex-1 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:border-brand-500"
                 />
-                <label for="basis-files-input" class="cursor-pointer px-2.5 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-xs text-slate-700 shrink-0 transition">
+                <label for="basis-files-input" class="cursor-pointer px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs text-slate-700 dark:text-slate-200 shrink-0 transition">
                   上傳依據檔
                   <input id="basis-files-input" type="file" accept=".docx,.pptx,.txt" multiple class="hidden" />
                 </label>
@@ -198,16 +224,16 @@
             </div>
           </details>
 
-          <details id="attachment-upload-section" class="rounded-lg border border-slate-200 bg-slate-50/50">
-            <summary class="px-3 py-2 cursor-pointer flex items-center justify-between text-xs font-medium text-slate-700 select-none">
+          <details id="attachment-upload-section" class="rounded-lg border border-slate-200 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-800/40">
+            <summary class="px-3 py-2 cursor-pointer flex items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-200 select-none">
               <span class="flex items-center gap-1.5">
-                <i class="ph ph-files text-slate-500"></i>
+                <i class="ph ph-files text-slate-500 dark:text-slate-400"></i>
                 隨文附件（選填，支援漏傳偵測）
               </span>
               <i class="ph ph-caret-down chevron-rotate text-slate-400 transition-transform"></i>
             </summary>
             <div class="px-3 pb-3 pt-1 space-y-2">
-              <label for="attachment-file-input" class="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-xs text-slate-700 transition">
+              <label for="attachment-file-input" class="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs text-slate-700 dark:text-slate-200 transition">
                 <i class="ph ph-plus"></i> 新增附件
                 <input id="attachment-file-input" type="file" accept=".docx,.pptx,.txt,image/*" multiple class="hidden" />
               </label>
@@ -218,11 +244,11 @@
 
         <!-- Bottom Action Row -->
         <div class="pt-1 flex items-center justify-between gap-3">
-          <label class="inline-flex items-center gap-1.5 text-xs text-slate-500 cursor-pointer select-none">
-            <input type="checkbox" id="auto-save-history-checkbox" checked class="rounded border-slate-300 text-brand-600 focus:ring-brand-500">
+          <label class="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 cursor-pointer select-none">
+            <input type="checkbox" id="auto-save-history-checkbox" checked class="rounded border-slate-300 dark:border-slate-600 text-brand-600 focus:ring-brand-500">
             <span>自動存紀錄</span>
           </label>
-          <button type="button" id="run-audit-btn" class="flex-1 py-2.5 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-semibold text-sm flex items-center justify-center gap-2 transition">
+          <button type="button" id="run-audit-btn" class="flex-1 py-2.5 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 active:scale-[0.99] text-white font-semibold text-sm flex items-center justify-center gap-2 transition">
             <i class="ph-bold ph-sparkle text-base"></i>
             <span id="run-audit-btn-text">執行深度排查</span>
           </button>
@@ -235,23 +261,23 @@
 
       <!-- Loading State -->
       <div id="audit-loading" class="hidden surface-card p-12 flex flex-col items-center justify-center text-center gap-3">
-        <div class="w-9 h-9 rounded-full border-2 border-slate-200 border-t-slate-900 animate-spin"></div>
+        <div class="w-9 h-9 rounded-full border-2 border-slate-200 dark:border-slate-700 border-t-slate-900 dark:border-t-indigo-400 animate-spin"></div>
         <div>
-          <p class="text-sm font-semibold text-slate-800">正在檢核內容...</p>
-          <p class="text-xs text-slate-500 mt-0.5">比對語意錯字、用語規範與敏感特徵中</p>
+          <p class="text-sm font-semibold text-slate-800 dark:text-slate-100">正在檢核內容...</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">比對語意錯字、用語規範與敏感特徵中</p>
         </div>
       </div>
 
       <!-- Connection Error Banner -->
-      <div id="ai-error-banner" class="hidden surface-card p-4 bg-rose-50/70 border-rose-200 text-rose-900 flex flex-col gap-2">
+      <div id="ai-error-banner" class="hidden surface-card p-4 bg-rose-50/70 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200 flex flex-col gap-2">
         <div class="flex items-center justify-between">
-          <span class="font-semibold text-xs text-rose-700 flex items-center gap-1.5">
+          <span class="font-semibold text-xs text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
             <i class="ph-fill ph-warning-octagon text-base"></i>
             連線異常
           </span>
           <button type="button" id="btn-retry-audit" class="px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-xs font-medium transition">重試</button>
         </div>
-        <p id="ai-error-detail" class="text-xs text-rose-800 leading-relaxed"></p>
+        <p id="ai-error-detail" class="text-xs text-rose-800 dark:text-rose-200 leading-relaxed"></p>
       </div>
 
       <!-- Main Results Surface -->
@@ -264,18 +290,18 @@
         <!-- Unified Tabbed Result Card -->
         <div class="surface-card overflow-hidden flex flex-col">
           <!-- Compact Summary Header -->
-          <div class="p-4 border-b border-slate-200/80 flex flex-wrap items-start justify-between gap-3 bg-slate-50/40">
+          <div class="p-4 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-start justify-between gap-3 bg-slate-50/40 dark:bg-slate-800/30">
             <div class="flex items-start gap-3 min-w-0 flex-1">
-              <div class="shrink-0 w-12 h-12 rounded-xl bg-white border border-slate-200 flex flex-col items-center justify-center">
-                <span id="audit-score" class="text-lg font-bold text-slate-900 leading-none">--</span>
+              <div class="shrink-0 w-12 h-12 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center">
+                <span id="audit-score" class="text-lg font-bold text-slate-900 dark:text-slate-100 leading-none">--</span>
                 <span class="text-[10px] text-slate-400 mt-0.5">分</span>
               </div>
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-2 flex-wrap">
-                  <span id="audit-status-badge" class="px-2 py-0.5 text-[11px] font-semibold rounded-md bg-slate-100 text-slate-600">待檢核</span>
-                  <span id="audit-timestamp" class="text-[11px] text-slate-400">尚未執行</span>
+                  <span id="audit-status-badge" class="px-2 py-0.5 text-[11px] font-semibold rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">待檢核</span>
+                  <span id="audit-timestamp" class="text-[11px] text-slate-400 dark:text-slate-500">尚未執行</span>
                 </div>
-                <p id="audit-summary" class="text-xs text-slate-600 mt-1.5 leading-relaxed">
+                <p id="audit-summary" class="text-xs text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed">
                   於左側輸入文字、貼上截圖或上傳檔案，點擊「執行深度排查」即可查看結果。
                 </p>
               </div>
@@ -283,11 +309,11 @@
 
             <!-- Export Actions -->
             <div class="flex items-center gap-1.5 shrink-0">
-              <button type="button" id="btn-copy-full-top" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-medium flex items-center gap-1 transition">
+              <button type="button" id="btn-copy-full-top" class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-medium flex items-center gap-1 transition">
                 <i class="ph ph-copy text-sm"></i>
                 <span>複製</span>
               </button>
-              <button type="button" id="btn-export-word" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium flex items-center gap-1 transition">
+              <button type="button" id="btn-export-word" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-medium flex items-center gap-1 transition">
                 <i class="ph ph-file-doc text-sm"></i>
                 <span>匯出 Word</span>
               </button>
@@ -295,32 +321,32 @@
           </div>
 
           <!-- 3-Tab Navigation Bar -->
-          <div role="tablist" aria-label="檢核結果分頁" class="px-4 border-b border-slate-200 flex items-center gap-5 bg-white">
-            <button type="button" role="tab" id="tab-btn-improved" data-result-tab="improved" aria-selected="true" class="result-tab-btn py-2.5 text-xs text-slate-600 hover:text-slate-900 flex items-center gap-1.5">
+          <div role="tablist" aria-label="檢核結果分頁" class="px-4 border-b border-slate-200 dark:border-slate-800 flex items-center gap-5 bg-white dark:bg-slate-900">
+            <button type="button" role="tab" id="tab-btn-improved" data-result-tab="improved" aria-selected="true" class="result-tab-btn py-2.5 text-xs text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 flex items-center gap-1.5">
               <span>修正全文</span>
             </button>
-            <button type="button" role="tab" id="tab-btn-typos" data-result-tab="typos" aria-selected="false" class="result-tab-btn py-2.5 text-xs text-slate-600 hover:text-slate-900 flex items-center gap-1.5">
+            <button type="button" role="tab" id="tab-btn-typos" data-result-tab="typos" aria-selected="false" class="result-tab-btn py-2.5 text-xs text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 flex items-center gap-1.5">
               <span>勘誤對照</span>
-              <span id="tab-badge-typos" class="px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold">0</span>
+              <span id="tab-badge-typos" class="px-1.5 py-0.2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-semibold">0</span>
             </button>
-            <button type="button" role="tab" id="tab-btn-issues" data-result-tab="issues" aria-selected="false" class="result-tab-btn py-2.5 text-xs text-slate-600 hover:text-slate-900 flex items-center gap-1.5">
+            <button type="button" role="tab" id="tab-btn-issues" data-result-tab="issues" aria-selected="false" class="result-tab-btn py-2.5 text-xs text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 flex items-center gap-1.5">
               <span>診斷重點</span>
-              <span id="tab-badge-issues" class="px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold">0</span>
+              <span id="tab-badge-issues" class="px-1.5 py-0.2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-semibold">0</span>
             </button>
           </div>
 
           <!-- TAB 1: Improved Full Text -->
           <div id="tab-panel-improved" role="tabpanel" class="p-4 flex flex-col gap-3">
             <div class="flex items-center justify-between gap-2">
-              <span id="improved-text-title" class="text-xs font-semibold text-slate-700">校對修正後全文</span>
-              <button type="button" id="btn-copy-selected" class="text-[11px] text-slate-500 hover:text-slate-900 flex items-center gap-1 transition">
+              <span id="improved-text-title" class="text-xs font-semibold text-slate-700 dark:text-slate-200">校對修正後全文</span>
+              <button type="button" id="btn-copy-selected" class="text-[11px] text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center gap-1 transition">
                 <i class="ph ph-selection-plus"></i> 複製反白文字
               </button>
             </div>
-            <div id="improved-text-box" class="p-4 rounded-lg bg-slate-50/70 border border-slate-200/80 font-sans text-sm text-slate-800 whitespace-pre-wrap leading-7 select-text cursor-text selection:bg-brand-100 selection:text-brand-900 min-h-[260px]">尚未產出修訂內容。</div>
+            <div id="improved-text-box" class="p-4 rounded-lg bg-slate-50/70 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 font-sans text-sm text-slate-800 dark:text-slate-100 whitespace-pre-wrap leading-7 select-text cursor-text selection:bg-brand-100 selection:text-brand-900 dark:selection:bg-indigo-500/30 dark:selection:text-indigo-100 min-h-[260px]">尚未產出修訂內容。</div>
 
-            <div id="procurement-note-box" class="hidden p-3 rounded-lg bg-indigo-50/60 border border-indigo-200/80 text-xs text-indigo-900 flex items-start gap-2">
-              <i class="ph ph-scales text-indigo-600 text-base shrink-0"></i>
+            <div id="procurement-note-box" class="hidden p-3 rounded-lg bg-indigo-50/60 dark:bg-indigo-950/50 border border-indigo-200/80 dark:border-indigo-800/80 text-xs text-indigo-900 dark:text-indigo-200 flex items-start gap-2">
+              <i class="ph ph-scales text-indigo-600 dark:text-indigo-400 text-base shrink-0"></i>
               <span id="procurement-note-text"></span>
             </div>
           </div>
@@ -328,35 +354,35 @@
           <!-- TAB 2: Typos & Image Anomalies -->
           <div id="tab-panel-typos" role="tabpanel" class="hidden p-4 flex flex-col gap-4">
             <div id="image-anomaly-card" class="hidden flex flex-col gap-2">
-              <h3 class="text-xs font-semibold text-rose-700">圖片／圖說異常</h3>
-              <div class="overflow-x-auto rounded-lg border border-rose-200/80">
+              <h3 class="text-xs font-semibold text-rose-700 dark:text-rose-400">圖片／圖說異常</h3>
+              <div class="overflow-x-auto rounded-lg border border-rose-200/80 dark:border-rose-900/80">
                 <table class="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr class="border-b border-rose-200/70 bg-rose-50/50 text-rose-900">
+                    <tr class="border-b border-rose-200/70 dark:border-rose-900/70 bg-rose-50/50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200">
                       <th class="py-2 px-3 font-semibold">位置/欄位</th>
                       <th class="py-2 px-3 font-semibold">異常描述</th>
                       <th class="py-2 px-3 font-semibold">等級</th>
                       <th class="py-2 px-3 font-semibold">建議</th>
                     </tr>
                   </thead>
-                  <tbody id="image-anomaly-tbody" class="divide-y divide-rose-100"></tbody>
+                  <tbody id="image-anomaly-tbody" class="divide-y divide-rose-100 dark:divide-rose-900/50"></tbody>
                 </table>
               </div>
             </div>
 
-            <div class="overflow-x-auto rounded-lg border border-slate-200">
+            <div class="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
               <table class="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr class="border-b border-slate-200 bg-slate-50 text-slate-600">
+                  <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300">
                     <th class="py-2 px-3 font-semibold">位置</th>
                     <th class="py-2 px-3 font-semibold">原字/詞</th>
                     <th class="py-2 px-3 font-semibold">建議修正</th>
                     <th class="py-2 px-3 font-semibold">分類說明</th>
                   </tr>
                 </thead>
-                <tbody id="typo-tbody" class="divide-y divide-slate-100">
+                <tbody id="typo-tbody" class="divide-y divide-slate-100 dark:divide-slate-800">
                   <tr>
-                    <td colspan="4" class="py-8 text-center text-slate-400">尚無勘誤項目</td>
+                    <td colspan="4" class="py-8 text-center text-slate-400 dark:text-slate-500">尚無勘誤項目</td>
                   </tr>
                 </tbody>
               </table>
@@ -366,33 +392,33 @@
           <!-- TAB 3: Diagnosis & Compact Metrics -->
           <div id="tab-panel-issues" role="tabpanel" class="hidden p-4 flex flex-col gap-4">
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200/70">
-                <div id="label-metric-1" class="text-[11px] text-slate-500">通順與結構</div>
-                <div id="metric-structure" class="text-xs font-semibold text-slate-800 mt-0.5">待檢核</div>
+              <div class="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800">
+                <div id="label-metric-1" class="text-[11px] text-slate-500 dark:text-slate-400">通順與結構</div>
+                <div id="metric-structure" class="text-xs font-semibold text-slate-800 dark:text-slate-100 mt-0.5">待檢核</div>
               </div>
-              <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200/70">
-                <div id="label-metric-2" class="text-[11px] text-slate-500">簡體與用語</div>
-                <div id="metric-tone" class="text-xs font-semibold text-slate-800 mt-0.5">待檢核</div>
+              <div class="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800">
+                <div id="label-metric-2" class="text-[11px] text-slate-500 dark:text-slate-400">簡體與用語</div>
+                <div id="metric-tone" class="text-xs font-semibold text-slate-800 dark:text-slate-100 mt-0.5">待檢核</div>
               </div>
-              <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200/70">
-                <div class="text-[11px] text-slate-500">勘誤與用字</div>
-                <div id="metric-typos" class="text-xs font-semibold text-slate-800 mt-0.5">待檢核</div>
+              <div class="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800">
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">勘誤與用字</div>
+                <div id="metric-typos" class="text-xs font-semibold text-slate-800 dark:text-slate-100 mt-0.5">待檢核</div>
               </div>
-              <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200/70">
-                <div class="text-[11px] text-slate-500">機敏與國安</div>
-                <div id="metric-privacy" class="text-xs font-semibold text-slate-800 mt-0.5">待檢核</div>
+              <div class="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800">
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">機敏與國安</div>
+                <div id="metric-privacy" class="text-xs font-semibold text-slate-800 dark:text-slate-100 mt-0.5">待檢核</div>
               </div>
             </div>
 
             <div id="issues-list" class="space-y-2.5 text-xs">
-              <div class="p-6 rounded-lg bg-slate-50 text-slate-400 text-center">尚無診斷項目</div>
+              <div class="p-6 rounded-lg bg-slate-50 dark:bg-slate-800/40 text-slate-400 dark:text-slate-500 text-center">尚無診斷項目</div>
             </div>
           </div>
 
           <!-- Minimal Single-Line Disclaimer Footer -->
-          <div class="px-4 py-2.5 bg-slate-50/70 border-t border-slate-200/70 flex items-center justify-between text-[11px] text-slate-500">
+          <div class="px-4 py-2.5 bg-slate-50/70 dark:bg-slate-800/30 border-t border-slate-200/70 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
             <span>※ 此成果為 AI 檢核，提送前請務必再次檢視確認</span>
-            <span id="ai-status-text" class="text-slate-400 hidden sm:inline">Gemini 3.5 Flash Lite</span>
+            <span id="ai-status-text" class="text-slate-400 dark:text-slate-500 hidden sm:inline">Gemini 3.5 Flash Lite</span>
           </div>
         </div>
       </div>
@@ -401,37 +427,37 @@
 
   <!-- History Drawer -->
   <div id="history-drawer" class="hidden fixed inset-0 z-50 flex justify-end">
-    <div id="history-drawer-backdrop" class="fixed inset-0 bg-slate-900/30 backdrop-blur-xs"></div>
-    <aside class="relative z-10 w-full max-w-md bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col">
-      <div class="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between">
+    <div id="history-drawer-backdrop" class="fixed inset-0 bg-slate-900/40 dark:bg-black/60 backdrop-blur-xs"></div>
+    <aside class="relative z-10 w-full max-w-md bg-white dark:bg-slate-900 h-full shadow-2xl border-l border-slate-200 dark:border-slate-800 flex flex-col">
+      <div class="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
         <div>
-          <h3 class="font-semibold text-sm text-slate-900">歷史紀錄</h3>
-          <span id="history-storage-badge" class="text-[11px] text-slate-500">本機暫存模式</span>
+          <h3 class="font-semibold text-sm text-slate-900 dark:text-slate-100">歷史紀錄</h3>
+          <span id="history-storage-badge" class="text-[11px] text-slate-500 dark:text-slate-400">本機暫存模式</span>
         </div>
-        <button type="button" id="btn-close-history" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+        <button type="button" id="btn-close-history" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
           <i class="ph ph-x text-lg"></i>
         </button>
       </div>
 
-      <div class="p-3 border-b border-slate-200/80 space-y-2 text-xs bg-slate-50/50">
+      <div class="p-3 border-b border-slate-200/80 dark:border-slate-800 space-y-2 text-xs bg-slate-50/50 dark:bg-slate-800/40">
         <div class="relative">
           <i class="ph ph-magnifying-glass absolute left-3 top-2.5 text-slate-400"></i>
           <input
             type="text"
             id="history-search-input"
             placeholder="搜尋標題、關鍵字或錯字..."
-            class="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-brand-500"
+            class="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-brand-500"
           />
         </div>
         <div class="grid grid-cols-2 gap-2">
-          <select id="history-filter-mode" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700">
+          <select id="history-filter-mode" class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200">
             <option value="all">全部模式</option>
             <option value="anomaly">挑異常</option>
             <option value="letter">函稿</option>
             <option value="memo">簽辦</option>
             <option value="minutes">紀錄</option>
           </select>
-          <select id="history-filter-category" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700">
+          <select id="history-filter-category" class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200">
             <option value="all">全部異常分類</option>
             <option value="國安與視覺告警">國安與視覺告警</option>
             <option value="簡體與大陸用語">簡體與大陸用語</option>
@@ -444,24 +470,24 @@
         </div>
       </div>
 
-      <div id="history-list-container" class="flex-1 overflow-y-auto p-3 space-y-2 custom-scrollbar bg-slate-50/30"></div>
+      <div id="history-list-container" class="flex-1 overflow-y-auto p-3 space-y-2 custom-scrollbar bg-slate-50/30 dark:bg-slate-950/40"></div>
     </aside>
   </div>
 
   <!-- Minimal Settings Modal -->
-  <div id="modal-api-settings" class="hidden fixed inset-0 bg-slate-900/30 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-    <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-5 border border-slate-200">
+  <div id="modal-api-settings" class="hidden fixed inset-0 bg-slate-900/40 dark:bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+    <div class="bg-white dark:bg-slate-900 rounded-xl shadow-xl max-w-md w-full p-5 border border-slate-200 dark:border-slate-800">
       <div class="flex items-center justify-between mb-4">
-        <h3 class="font-semibold text-sm text-slate-900">模型與 API 設定</h3>
-        <button type="button" id="btn-close-settings" class="text-slate-400 hover:text-slate-700">
+        <h3 class="font-semibold text-sm text-slate-900 dark:text-slate-100">模型與 API 設定</h3>
+        <button type="button" id="btn-close-settings" class="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
           <i class="ph ph-x text-lg"></i>
         </button>
       </div>
 
-      <div class="space-y-3.5 text-xs text-slate-600">
+      <div class="space-y-3.5 text-xs text-slate-600 dark:text-slate-300">
         <div>
-          <label for="selected-model-dropdown" class="block font-medium text-slate-700 mb-1">檢核模型</label>
-          <select id="selected-model-dropdown" class="w-full p-2 border border-slate-300 rounded-lg bg-white text-slate-800 focus:outline-none focus:border-brand-500">
+          <label for="selected-model-dropdown" class="block font-medium text-slate-700 dark:text-slate-200 mb-1">檢核模型</label>
+          <select id="selected-model-dropdown" class="w-full p-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-brand-500">
             <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (預設)</option>
             <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (高精度)</option>
             <option value="custom">自訂模型識別碼...</option>
@@ -469,20 +495,20 @@
         </div>
 
         <div id="custom-model-container" class="hidden">
-          <label for="custom-model-input" class="block font-medium text-slate-700 mb-1">自訂模型識別碼</label>
-          <input type="text" id="custom-model-input" placeholder="例如：gemini-4-hydrogen" class="w-full p-2 border border-slate-300 rounded-lg font-mono text-xs focus:outline-none focus:border-brand-500">
+          <label for="custom-model-input" class="block font-medium text-slate-700 dark:text-slate-200 mb-1">自訂模型識別碼</label>
+          <input type="text" id="custom-model-input" placeholder="例如：gemini-4-hydrogen" class="w-full p-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-mono text-xs focus:outline-none focus:border-brand-500">
         </div>
 
         <div>
-          <label for="custom-api-key-input" class="block font-medium text-slate-700 mb-1">個人 API Key（選填，留空使用系統代理）</label>
-          <input type="password" id="custom-api-key-input" placeholder="留空即透過雲端代理連線" class="w-full p-2 border border-slate-300 rounded-lg font-mono text-xs focus:outline-none focus:border-brand-500">
-          <p class="text-[11px] text-slate-400 mt-1">僅保存在個人瀏覽器本機 localStorage。</p>
+          <label for="custom-api-key-input" class="block font-medium text-slate-700 dark:text-slate-200 mb-1">個人 API Key（選填，留空使用系統代理）</label>
+          <input type="password" id="custom-api-key-input" placeholder="留空即透過雲端代理連線" class="w-full p-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-mono text-xs focus:outline-none focus:border-brand-500">
+          <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1">僅保存在個人瀏覽器本機 localStorage。</p>
         </div>
       </div>
 
       <div class="flex justify-end gap-2 text-xs mt-5">
-        <button type="button" id="btn-cancel-settings" class="px-3.5 py-1.5 border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-600 font-medium">取消</button>
-        <button type="button" id="btn-save-settings" class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-medium">儲存</button>
+        <button type="button" id="btn-cancel-settings" class="px-3.5 py-1.5 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium">取消</button>
+        <button type="button" id="btn-save-settings" class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white rounded-lg font-medium">儲存</button>
       </div>
     </div>
   </div>

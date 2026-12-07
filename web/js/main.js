@@ -36,6 +36,7 @@ import {
   switchResultTab
 } from './ui-renderer.js';
 import { copyImprovedVersion, copySelectedPortion, exportAuditToWord } from './exporter.js';
+import { cycleThemePreference, initThemeWatcher } from './theme.js';
 
 function updateHeaderModelIndicator() {
   const model = getActiveModelName();
@@ -126,16 +127,16 @@ function switchMode(modeKey, { skipToast = false, preserveInput = false } = {}) 
     if (!btn) return;
     btn.className =
       k === modeKey
-        ? 'mode-btn px-3.5 py-1 rounded-md text-xs font-semibold bg-white text-slate-900 shadow-2xs transition'
-        : 'mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition';
+        ? 'mode-btn px-3.5 py-1 rounded-md text-xs font-semibold bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs transition'
+        : 'mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition';
   });
 
   // Mobile segmented switcher
   document.querySelectorAll('[data-mobile-mode]').forEach(btn => {
     const isActive = btn.dataset.mobileMode === modeKey;
     btn.className = isActive
-      ? 'mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-semibold bg-slate-900 text-white'
-      : 'mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600';
+      ? 'mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-semibold bg-slate-900 dark:bg-indigo-600 text-white'
+      : 'mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
   });
 
   const descEl = document.getElementById('mode-description');
@@ -483,6 +484,11 @@ function bindEvents() {
   document.getElementById('btn-close-history')?.addEventListener('click', () => toggleHistoryDrawer(false));
   document.getElementById('history-drawer-backdrop')?.addEventListener('click', () => toggleHistoryDrawer(false));
 
+  document.getElementById('btn-toggle-theme')?.addEventListener('click', () => {
+    const { desc } = cycleThemePreference();
+    showToast(`已切換為：${desc}`);
+  });
+
   document.getElementById('btn-open-settings')?.addEventListener('click', toggleApiKeyModal);
   document.getElementById('btn-close-settings')?.addEventListener('click', toggleApiKeyModal);
   document.getElementById('btn-cancel-settings')?.addEventListener('click', toggleApiKeyModal);
@@ -600,6 +606,7 @@ function bindEvents() {
 }
 
 window.addEventListener('DOMContentLoaded', () => {
+  initThemeWatcher();
   const current = getActiveModelName();
   syncModelSelectors(current);
   bindEvents();

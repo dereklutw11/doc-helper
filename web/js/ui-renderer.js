@@ -1,5 +1,5 @@
 /**
- * UI 渲染與畫面更新模組（極簡分頁工作台版）
+ * UI 渲染與畫面更新模組（極簡分頁工作台 + 日夜雙主題高對比版）
  * 所有動態文字皆經由 escapeHtml 轉義，防止 XSS 注入。
  */
 
@@ -29,25 +29,14 @@ export function formatImprovedText(rawText, mode = appState.currentMode) {
     .trim();
 
   if (mode === 'letter' || mode === 'memo' || mode === 'minutes') {
-    // 1. 主要公文/會議紀錄表頭與大段落獨立換行
     text = text.replace(
       /([^\n])\s*((?:受文者|發文日期|發文字號|速別|密等及解密條件或保密期限|附件|主旨|說明|擬辦|正本|副本|會議名稱|時間|地點|主席|紀錄|出列席人員|出席人員|列席人員)[：:])/g,
       '$1\n\n$2'
     );
-
-    // 2. 會議紀錄大項（壹、貳、參、肆、伍、陸、柒）獨立換行
     text = text.replace(/([^\n])\s*([壹貳參肆伍陸柒捌玖拾]、)/g, '$1\n\n$2');
-
-    // 3. 說明／擬辦／決議後緊接「一、」時換行
     text = text.replace(/(說明|擬辦|決議|討論事項|報告事項|結論)[：:]\s*(一、)/g, '$1：\n$2');
-
-    // 4. 條列項次「一、」「二、」... 前有句號、分號、冒號或括號時自動換行
     text = text.replace(/([。；：）」』])\s*([一二三四五六七八九十]+、)/g, '$1\n$2');
-
-    // 5. 次項次「(一)」「（一）」前有句號、分號、冒號時自動換行縮排
     text = text.replace(/([。；：])\s*([（(][一二三四五六七八九十]+[）)])/g, '$1\n  $2');
-
-    // 6. 會議紀錄「1.主辦單位」「2.協辦單位」「3.辦理期限」前有句號或冒號時換行縮排
     text = text.replace(/([。；：])\s*(\d+\.\s*(?:主辦單位|協辦單位|辦理期限)[：:])/g, '$1\n    $2');
   }
 
@@ -101,7 +90,7 @@ function updateTabBadge(elId, count, highlightClass) {
   el.className =
     count > 0
       ? `px-1.5 py-0.2 rounded-full text-[10px] font-semibold ${highlightClass}`
-      : 'px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-500 text-[10px] font-semibold';
+      : 'px-1.5 py-0.2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[10px] font-semibold';
 }
 
 export function resetAuditDashboardUI() {
@@ -111,7 +100,7 @@ export function resetAuditDashboardUI() {
 
   const statusBadge = document.getElementById('audit-status-badge');
   statusBadge.textContent = '待檢核';
-  statusBadge.className = 'px-2 py-0.5 text-[11px] font-semibold rounded-md bg-slate-100 text-slate-600';
+  statusBadge.className = 'px-2 py-0.5 text-[11px] font-semibold rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
 
   const spec = MODE_SPECS[appState.currentMode];
   document.getElementById('audit-summary').textContent = `於左側輸入內容或上傳檔案，點擊「${spec.buttonText}」即可查看結果。`;
@@ -129,13 +118,13 @@ export function resetAuditDashboardUI() {
   document.getElementById('metric-typos').textContent = '待檢核';
   const privEl = document.getElementById('metric-privacy');
   privEl.textContent = '待檢核';
-  privEl.className = 'text-xs font-semibold text-slate-800 mt-0.5';
+  privEl.className = 'text-xs font-semibold text-slate-800 dark:text-slate-100 mt-0.5';
 
-  updateTabBadge('tab-badge-typos', 0, 'bg-amber-100 text-amber-800');
-  updateTabBadge('tab-badge-issues', 0, 'bg-brand-50 text-brand-700');
+  updateTabBadge('tab-badge-typos', 0, 'bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200');
+  updateTabBadge('tab-badge-issues', 0, 'bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-200');
 
-  document.getElementById('typo-tbody').innerHTML = `<tr><td colspan="4" class="py-8 text-center text-slate-400">尚無勘誤項目</td></tr>`;
-  document.getElementById('issues-list').innerHTML = `<div class="p-6 rounded-lg bg-slate-50 text-slate-400 text-center">尚無診斷項目</div>`;
+  document.getElementById('typo-tbody').innerHTML = `<tr><td colspan="4" class="py-8 text-center text-slate-400 dark:text-slate-500">尚無勘誤項目</td></tr>`;
+  document.getElementById('issues-list').innerHTML = `<div class="p-6 rounded-lg bg-slate-50 dark:bg-slate-800/40 text-slate-400 dark:text-slate-500 text-center">尚無診斷項目</div>`;
   document.getElementById('improved-text-box').textContent = '尚未產出修訂內容。';
   document.getElementById('procurement-note-box').classList.add('hidden');
   switchResultTab('improved');
@@ -156,13 +145,13 @@ export function renderAuditDashboard(result, customTimestamp = null) {
 
   if (result.securityAlerts && result.securityAlerts.length > 0) {
     statusBadge.textContent = '國安／機敏告警';
-    statusBadge.className = 'px-2 py-0.5 text-[11px] font-semibold rounded-md bg-rose-100 text-rose-700';
+    statusBadge.className = 'px-2 py-0.5 text-[11px] font-semibold rounded-md bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300';
   } else if (typoCount + imgAnomalyCount > 0) {
     statusBadge.textContent = `發現 ${typoCount + imgAnomalyCount} 處異常`;
-    statusBadge.className = 'px-2 py-0.5 text-[11px] font-semibold rounded-md bg-amber-100 text-amber-800';
+    statusBadge.className = 'px-2 py-0.5 text-[11px] font-semibold rounded-md bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300';
   } else {
     statusBadge.textContent = result.status || '合規通過';
-    statusBadge.className = 'px-2 py-0.5 text-[11px] font-semibold rounded-md bg-emerald-100 text-emerald-700';
+    statusBadge.className = 'px-2 py-0.5 text-[11px] font-semibold rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300';
   }
 
   // 2. Summary & Timestamp
@@ -176,8 +165,8 @@ export function renderAuditDashboard(result, customTimestamp = null) {
   if (result._missingAttachment) {
     attAlertSec.classList.remove('hidden');
     attAlertSec.innerHTML = `
-      <div class="px-3.5 py-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2">
-        <i class="ph-fill ph-paperclip text-amber-600 text-base shrink-0"></i>
+      <div class="px-3.5 py-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/80 text-amber-900 dark:text-amber-200 text-xs flex items-center gap-2">
+        <i class="ph-fill ph-paperclip text-amber-600 dark:text-amber-400 text-base shrink-0"></i>
         <span><strong>附件漏傳提醒：</strong>內文提及附件，但左側尚未上傳附件檔案。</span>
       </div>
     `;
@@ -192,10 +181,10 @@ export function renderAuditDashboard(result, customTimestamp = null) {
     secAlertsEl.innerHTML = result.securityAlerts
       .map(
         a => `
-      <div class="px-3.5 py-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-900 text-xs flex items-start gap-2.5">
-        <i class="ph-fill ph-shield-warning text-rose-600 text-lg shrink-0"></i>
+      <div class="px-3.5 py-3 rounded-lg bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800/80 text-rose-900 dark:text-rose-200 text-xs flex items-start gap-2.5">
+        <i class="ph-fill ph-shield-warning text-rose-600 dark:text-rose-400 text-lg shrink-0"></i>
         <div>
-          <span class="font-semibold text-rose-700 block">${escapeHtml(a.alertType)}</span>
+          <span class="font-semibold text-rose-700 dark:text-rose-300 block">${escapeHtml(a.alertType)}</span>
           <p class="leading-relaxed mt-0.5">${escapeHtml(a.message)}</p>
         </div>
       </div>
@@ -208,8 +197,8 @@ export function renderAuditDashboard(result, customTimestamp = null) {
   }
 
   // 4. Tab Count Badges
-  updateTabBadge('tab-badge-typos', typoCount + imgAnomalyCount, 'bg-amber-100 text-amber-800');
-  updateTabBadge('tab-badge-issues', issueCount, 'bg-indigo-100 text-indigo-700');
+  updateTabBadge('tab-badge-typos', typoCount + imgAnomalyCount, 'bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200');
+  updateTabBadge('tab-badge-issues', issueCount, 'bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-200');
 
   // 5. Tab 1: Improved Text
   const formattedImproved = formatImprovedText(result.improvedText, appState.currentMode);
@@ -232,11 +221,11 @@ export function renderAuditDashboard(result, customTimestamp = null) {
     imgTbody.innerHTML = result.imageAnomalies
       .map(
         item => `
-      <tr class="hover:bg-rose-50/30">
-        <td class="py-2 px-3 font-medium text-slate-800">${escapeHtml(item.location)}</td>
-        <td class="py-2 px-3 text-rose-700">${escapeHtml(item.description)}</td>
-        <td class="py-2 px-3"><span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-semibold text-[11px]">${escapeHtml(item.severity)}</span></td>
-        <td class="py-2 px-3 text-slate-700">${escapeHtml(item.suggestion)}</td>
+      <tr class="hover:bg-rose-50/30 dark:hover:bg-rose-950/30">
+        <td class="py-2 px-3 font-medium text-slate-800 dark:text-slate-200">${escapeHtml(item.location)}</td>
+        <td class="py-2 px-3 text-rose-700 dark:text-rose-300">${escapeHtml(item.description)}</td>
+        <td class="py-2 px-3"><span class="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/70 text-rose-700 dark:text-rose-200 font-semibold text-[11px]">${escapeHtml(item.severity)}</span></td>
+        <td class="py-2 px-3 text-slate-700 dark:text-slate-300">${escapeHtml(item.suggestion)}</td>
       </tr>
     `
       )
@@ -251,17 +240,17 @@ export function renderAuditDashboard(result, customTimestamp = null) {
     typoTbody.innerHTML = result.typos
       .map(
         t => `
-      <tr class="hover:bg-slate-50/80">
-        <td class="py-2 px-3 text-slate-500">${escapeHtml(t.location)}</td>
-        <td class="py-2 px-3 text-rose-600 font-semibold line-through">${escapeHtml(t.original)}</td>
-        <td class="py-2 px-3 text-emerald-700 font-semibold">${escapeHtml(t.suggested)}</td>
-        <td class="py-2 px-3 text-slate-600">${escapeHtml(t.errorCategory)}</td>
+      <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/50">
+        <td class="py-2 px-3 text-slate-500 dark:text-slate-400">${escapeHtml(t.location)}</td>
+        <td class="py-2 px-3 text-rose-600 dark:text-rose-400 font-semibold line-through">${escapeHtml(t.original)}</td>
+        <td class="py-2 px-3 text-emerald-700 dark:text-emerald-400 font-semibold">${escapeHtml(t.suggested)}</td>
+        <td class="py-2 px-3 text-slate-600 dark:text-slate-300">${escapeHtml(t.errorCategory)}</td>
       </tr>
     `
       )
       .join('');
   } else {
-    typoTbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-emerald-600 font-medium">✓ 未發現錯別字、語境誤用、簡體字或大陸用語</td></tr>`;
+    typoTbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-emerald-600 dark:text-emerald-400 font-medium">✓ 未發現錯別字、語境誤用、簡體字或大陸用語</td></tr>`;
   }
 
   // 7. Tab 3: Metrics & Issues List
@@ -273,28 +262,28 @@ export function renderAuditDashboard(result, customTimestamp = null) {
   privEl.textContent = m.privacy || '合規無風險';
   privEl.className =
     result.securityAlerts && result.securityAlerts.length > 0
-      ? 'text-xs font-semibold text-rose-600 mt-0.5'
-      : 'text-xs font-semibold text-emerald-700 mt-0.5';
+      ? 'text-xs font-semibold text-rose-600 dark:text-rose-400 mt-0.5'
+      : 'text-xs font-semibold text-emerald-700 dark:text-emerald-400 mt-0.5';
 
   const issuesList = document.getElementById('issues-list');
   if (issueCount > 0) {
     issuesList.innerHTML = result.issues
       .map(
         iss => `
-      <div class="p-3 rounded-lg bg-slate-50/70 border border-slate-200/80 flex flex-col gap-1.5">
+      <div class="p-3 rounded-lg bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 flex flex-col gap-1.5">
         <div class="flex items-center justify-between">
-          <span class="font-semibold text-slate-800">${escapeHtml(iss.category)}</span>
-          <span class="text-[11px] px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-700 font-medium">${escapeHtml(iss.severity)}</span>
+          <span class="font-semibold text-slate-800 dark:text-slate-100">${escapeHtml(iss.category)}</span>
+          <span class="text-[11px] px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium">${escapeHtml(iss.severity)}</span>
         </div>
-        ${iss.originalText ? `<div class="text-[11px] text-slate-500 bg-white px-2.5 py-1 rounded border border-slate-200/60">原文：「${escapeHtml(iss.originalText)}」</div>` : ''}
-        <p class="text-slate-700 leading-relaxed">${escapeHtml(iss.comment)}</p>
-        <div class="text-brand-700 font-medium">建議：${escapeHtml(iss.recommendation)}</div>
+        ${iss.originalText ? `<div class="text-[11px] text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-900 px-2.5 py-1 rounded border border-slate-200/60 dark:border-slate-700">原文：「${escapeHtml(iss.originalText)}」</div>` : ''}
+        <p class="text-slate-700 dark:text-slate-200 leading-relaxed">${escapeHtml(iss.comment)}</p>
+        <div class="text-brand-700 dark:text-indigo-300 font-medium">建議：${escapeHtml(iss.recommendation)}</div>
       </div>
     `
       )
       .join('');
   } else {
-    issuesList.innerHTML = `<div class="p-6 rounded-lg bg-emerald-50/60 border border-emerald-200/70 text-emerald-800 text-center font-medium">✓ 內容與用語規範均符合標準</div>`;
+    issuesList.innerHTML = `<div class="p-6 rounded-lg bg-emerald-50/60 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-900/70 text-emerald-800 dark:text-emerald-300 text-center font-medium">✓ 內容與用語規範均符合標準</div>`;
   }
 
   switchResultTab('improved');
@@ -310,9 +299,9 @@ export function renderBasisFilesList() {
   container.innerHTML = appState.basisDocuments
     .map(
       (doc, idx) => `
-    <div class="px-2.5 py-1 rounded-md bg-white border border-slate-200 flex items-center justify-between text-xs text-slate-700">
+    <div class="px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs text-slate-700 dark:text-slate-200">
       <span class="truncate">${escapeHtml(doc.name)} <span class="text-[10px] text-slate-400">(${doc.text.length}字)</span></span>
-      <button type="button" data-remove-basis="${idx}" class="text-[11px] text-rose-600 hover:underline ml-2 shrink-0">移除</button>
+      <button type="button" data-remove-basis="${idx}" class="text-[11px] text-rose-600 dark:text-rose-400 hover:underline ml-2 shrink-0">移除</button>
     </div>
   `
     )
@@ -329,9 +318,9 @@ export function renderAttachmentList() {
   container.innerHTML = appState.uploadedAttachments
     .map(
       (att, idx) => `
-    <div class="px-2.5 py-1 rounded-md bg-white border border-slate-200 flex items-center justify-between text-xs text-slate-700">
+    <div class="px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs text-slate-700 dark:text-slate-200">
       <span class="truncate">${escapeHtml(att.name)} <span class="text-[10px] text-slate-400">(${att.isImage ? '圖檔' : `${att.text.length}字`})</span></span>
-      <button type="button" data-remove-attachment="${idx}" class="text-[11px] text-rose-600 hover:underline ml-2 shrink-0">移除</button>
+      <button type="button" data-remove-attachment="${idx}" class="text-[11px] text-rose-600 dark:text-rose-400 hover:underline ml-2 shrink-0">移除</button>
     </div>
   `
     )
@@ -353,7 +342,7 @@ export function renderHistoryDrawer(items, storage) {
 
   if (!listEl) return;
   if (!items || items.length === 0) {
-    listEl.innerHTML = `<div class="p-8 text-center text-xs text-slate-400">目前尚無歷史紀錄</div>`;
+    listEl.innerHTML = `<div class="p-8 text-center text-xs text-slate-400 dark:text-slate-500">目前尚無歷史紀錄</div>`;
     return;
   }
 
@@ -366,23 +355,23 @@ export function renderHistoryDrawer(items, storage) {
       const categoryPills = (item.categories || [])
         .map(
           cat =>
-            `<span class="px-1.5 py-0.5 rounded text-[10px] bg-slate-100 text-slate-600">${escapeHtml(cat)}</span>`
+            `<span class="px-1.5 py-0.5 rounded text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">${escapeHtml(cat)}</span>`
         )
         .join('');
 
       return `
-        <div class="p-3 rounded-lg bg-white border border-slate-200/90 hover:border-slate-300 transition flex flex-col gap-1.5">
+        <div class="p-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition flex flex-col gap-1.5">
           <div class="flex items-start justify-between gap-2">
             <button type="button" data-restore-history="${escapeHtml(item.id)}" class="text-left flex-1 group">
               <div class="flex items-center gap-1.5 mb-1">
-                <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700">${escapeHtml(modeTitle)}</span>
-                <span class="text-[11px] font-semibold text-slate-700">${escapeHtml(item.score)} 分</span>
-                <span class="text-[10px] text-slate-400 ml-auto">${escapeHtml(formattedTime)}</span>
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">${escapeHtml(modeTitle)}</span>
+                <span class="text-[11px] font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(item.score)} 分</span>
+                <span class="text-[10px] text-slate-400 dark:text-slate-500 ml-auto">${escapeHtml(formattedTime)}</span>
               </div>
-              <p class="text-xs font-semibold text-slate-800 group-hover:text-brand-600 line-clamp-1">${escapeHtml(item.title)}</p>
-              ${item.inputSummary ? `<p class="text-[11px] text-slate-500 mt-0.5 line-clamp-2">${escapeHtml(item.inputSummary)}</p>` : ''}
+              <p class="text-xs font-semibold text-slate-800 dark:text-slate-100 group-hover:text-brand-600 dark:group-hover:text-indigo-400 line-clamp-1">${escapeHtml(item.title)}</p>
+              ${item.inputSummary ? `<p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2">${escapeHtml(item.inputSummary)}</p>` : ''}
             </button>
-            <button type="button" data-delete-history="${escapeHtml(item.id)}" title="刪除" class="p-1 text-slate-400 hover:text-rose-600 transition shrink-0">
+            <button type="button" data-delete-history="${escapeHtml(item.id)}" title="刪除" class="p-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition shrink-0">
               <i class="ph ph-trash text-sm"></i>
             </button>
           </div>

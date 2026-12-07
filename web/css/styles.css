@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   --surface-bg: #f8fafc;
   --surface-card: #ffffff;
   --border-subtle: #e2e8f0;
@@ -7,17 +8,32 @@
   --accent: #3730a3;
 }
 
+html.dark {
+  color-scheme: dark;
+  --surface-bg: #0b1120;
+  --surface-card: #111827;
+  --border-subtle: #1e293b;
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --accent: #818cf8;
+}
+
 body {
   background-color: var(--surface-bg);
   color: var(--text-primary);
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  transition: background-color 180ms ease, color 180ms ease;
 }
 
 .surface-card {
   background: var(--surface-card);
   border: 1px solid var(--border-subtle);
   border-radius: 0.75rem;
-  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.03);
+  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.04);
+}
+
+html.dark .surface-card {
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.35);
 }
 
 .result-tab-btn {
@@ -26,7 +42,7 @@ body {
 }
 
 .result-tab-btn[aria-selected="true"] {
-  color: #3730a3;
+  color: var(--accent);
   font-weight: 600;
 }
 
@@ -39,6 +55,10 @@ body {
   height: 2px;
   background-color: #4f46e5;
   border-radius: 9999px;
+}
+
+html.dark .result-tab-btn[aria-selected="true"]::after {
+  background-color: #818cf8;
 }
 
 details > summary {
@@ -69,4 +89,12 @@ details[open] .chevron-rotate {
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
+}
+
+html.dark .custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+
+html.dark .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #475569;
 }
