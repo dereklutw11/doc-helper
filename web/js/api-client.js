@@ -1,0 +1,230 @@
+/**
+ * 雲端 AI 代理通訊模組
+ * 透過 Cloudflare Worker 代理呼叫 Gemini API，並支援 524/逾時自動降級至 gemini-3.5-flash-lite。
+ */
+
+import { DEFAULT_MODEL, PROXY_BASE_URL } from './config.js';
+
+export function checkAttachmentMentions(text) {
+  if (!text) return false;
+  return /(如附件|詳如附件|檢附|隨文檢附|檢送.*附件|附表|附件\d|詳附件)/i.test(text);
+}
+
+export function parseMultipleUrls(rawStr) {
+  if (!rawStr) return [];
+  return rawStr
+    .split(/[;；]/)
+    .map(s => s.trim())
+    .filter(s => s.length > 0);
+}
+
+export function buildInspectionPayload({
+  currentMode,
+  currentSpec,
+  combinedMainText,
+  combinedBasisText,
+  combinedAttachmentText,
+  isMissingAttachment,
+  hasImage,
+  uploadedImageMime,
+  uploadedImageBase64
+}) {
+  let modeSpecificPrompt = '';
+  if (currentMode === 'anomaly') {
+    modeSpecificPrompt = `【功能：挑異常（通泛性深度文字、圖片 OCR 與檔案內容排查，非公文格式專用）】
+請嚴格遵循以下要求：
+1. 這是通用內容與表單截圖檢核，【嚴禁】強制套用「主旨、說明、擬辦」等公文結構！
+2. 【圖片 OCR 與語境同音錯字強制掃描】：
+   - 若附有圖片（如請假單、表單截圖、簡報、文件照片），請先完整讀取圖片內每一個欄位的文字！
+   - 嚴格檢查「語境同音誤用」：例如請假單的「原因」欄若寫「私事代辦」，因請假是處理自己的私事等待辦理，正確應為「私事待辦」（「代辦」為替他人辦理，屬典型語境錯別字），務必將「私事代辦 ➔ 私事待辦」同時列入 typos、imageAnomalies 與 issues！
+   - 其他常見同音錯字（如：提昇➔提升、檢合➔檢核、僅訂➔謹訂、不刻➔不克、計晝➔計畫）。
+3. 逐字排查：
+   - 簡體字（如开、会、进、质、项等）➔ 標示並改為正體字。
+   - 中國大陸用語（如質量➔品質、項目➔專案、激活➔啟用、落實➔執行）➔ 標示在地化用語。
+   - 法律統一用字（計畫、紀錄、公布）與公路局省道路線維持「台」字（台9線）。
+4. 圖片客觀國安與特徵審核：
+   - 中華民國國旗正常放行。
+   - 中共軍機特徵（如殲-10/20前置鴨翼、腹部進氣道）精準攔截於 securityAlerts 與 imageAnomalies。
+   - 機敏軍事基地（如志航基地設施）標記國安告警。
+5. 在 improvedText 欄位中，輸出「修正所有錯字、語境誤用（如改為私事待辦）、簡體字與大陸用語後的完整文字（若僅上傳圖片，請輸出圖片 OCR 修正後的完整表單文字內容）」。`;
+  } else {
+    modeSpecificPrompt = `【功能：${currentSpec.title}（${currentSpec.tag}）】
+請依照標準公文規範進行檢核：
+1. 抓出所有錯別字、語境同音字（含圖片 OCR 文字）、體例語病，逐一列入 typos 與 issues 陣列。
+2. 簡述需求自動產出標準公文（主旨、說明、擬辦）於 improvedText。
+3. 省道路線維持「台」字（台9線）。
+4. 圖片國安審查（國旗放行、攔截中共殲-10/20鴨翼與基地標示）。`;
+  }
+
+  const userPrompt = `${modeSpecificPrompt}
+${combinedBasisText ? `\n${combinedBasisText}\n` : ''}
+${combinedAttachmentText ? `\n【隨文附件內容】：\n${combinedAttachmentText}\n` : ''}
+${isMissingAttachment ? `\n【系統提醒】：內文提及如附件但未上傳，請於 issues 提醒確認是否漏傳附件。\n` : ''}
+
+待處理之主體內容如下：
+${combinedMainText || '（使用者上傳了圖片/表單截圖，請務必對圖片內所有文字執行 OCR 逐字校對，特別注意欄位語境同音錯字如「私事代辦➔私事待辦」，並同時檢查視覺國安特徵！）'}
+`;
+
+  const parts = [{ text: userPrompt }];
+  if (hasImage) {
+    parts.push({
+      inlineData: {
+        mimeType: uploadedImageMime || 'image/jpeg',
+        data: uploadedImageBase64
+      }
+    });
+  }
+
+  return {
+    contents: [{ role: 'user', parts }],
+    systemInstruction: { parts: [{ text: currentSpec.systemPrompt }] },
+    generationConfig: {
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: 'OBJECT',
+        properties: {
+          score: { type: 'NUMBER' },
+          status: { type: 'STRING' },
+          openingGreeting: { type: 'STRING' },
+          summary: { type: 'STRING' },
+          securityAlerts: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                alertType: { type: 'STRING' },
+                message: { type: 'STRING' }
+              },
+              required: ['alertType', 'message']
+            }
+          },
+          imageAnomalies: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                location: { type: 'STRING' },
+                description: { type: 'STRING' },
+                severity: { type: 'STRING' },
+                suggestion: { type: 'STRING' }
+              },
+              required: ['location', 'description', 'severity', 'suggestion']
+            }
+          },
+          metrics: {
+            type: 'OBJECT',
+            properties: {
+              structure: { type: 'STRING' },
+              tone: { type: 'STRING' },
+              typosCount: { type: 'STRING' },
+              privacy: { type: 'STRING' }
+            },
+            required: ['structure', 'tone', 'typosCount', 'privacy']
+          },
+          issues: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                category: { type: 'STRING' },
+                severity: { type: 'STRING' },
+                originalText: { type: 'STRING' },
+                comment: { type: 'STRING' },
+                recommendation: { type: 'STRING' }
+              },
+              required: ['category', 'severity', 'originalText', 'comment', 'recommendation']
+            }
+          },
+          typos: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                location: { type: 'STRING' },
+                original: { type: 'STRING' },
+                suggested: { type: 'STRING' },
+                errorCategory: { type: 'STRING' }
+              },
+              required: ['location', 'original', 'suggested', 'errorCategory']
+            }
+          },
+          improvedText: { type: 'STRING' },
+          procurementNote: { type: 'STRING' }
+        },
+        required: [
+          'score',
+          'status',
+          'openingGreeting',
+          'summary',
+          'securityAlerts',
+          'imageAnomalies',
+          'metrics',
+          'issues',
+          'typos',
+          'improvedText'
+        ]
+      }
+    }
+  };
+}
+
+export async function requestCloudAiProxy(modelId, payload, userApiKey) {
+  async function executeSingleCall(targetModel) {
+    if (userApiKey) {
+      const directUrl = `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:generateContent?key=${encodeURIComponent(userApiKey)}`;
+      const res = await fetch(directUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`Google API 回傳錯誤 (${res.status}): ${errText.slice(0, 200)}`);
+      }
+      const data = await res.json();
+      const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!rawJson) throw new Error('模型未回傳有效內文，請重試');
+      return { parsed: JSON.parse(rawJson), usedModel: targetModel, fallbackUsed: false };
+    }
+
+    const proxyPayload = { model: targetModel, ...payload };
+    const res = await fetch(`${PROXY_BASE_URL}/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(proxyPayload)
+    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      const err = new Error(`Worker 代理錯誤 (${res.status}): ${errText.slice(0, 200)}`);
+      err.status = res.status;
+      throw err;
+    }
+
+    const data = await res.json();
+    if (data.error) {
+      const err = new Error(data.error.message || JSON.stringify(data.error));
+      err.status = data.error.code || 500;
+      throw err;
+    }
+
+    const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawJson) {
+      throw new Error('模型未回傳有效內文，請重試');
+    }
+    return { parsed: JSON.parse(rawJson), usedModel: targetModel, fallbackUsed: false };
+  }
+
+  try {
+    return await executeSingleCall(modelId);
+  } catch (err) {
+    // 若進階模型發生逾時或異常，無縫切換至預設高速核心
+    if (modelId !== DEFAULT_MODEL) {
+      console.warn(`主模型 ${modelId} 發生異常 (${err.message})，啟動自動容錯切換至 ${DEFAULT_MODEL}...`);
+      const fallbackRes = await executeSingleCall(DEFAULT_MODEL);
+      fallbackRes.fallbackUsed = true;
+      return fallbackRes;
+    }
+    throw err;
+  }
+}

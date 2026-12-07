@@ -1,0 +1,7 @@
+# 本機開發用環境變數範本（請複製為 worker/.dev.vars 並填入真實金鑰，切勿提交 .dev.vars 至 Git）
+# 第 1 組為免費層金鑰、第 2 組為付費層金鑰，以半形逗號分隔
+GEMINI_API_KEY="YOUR_FREE_TIER_KEY,YOUR_PAID_TIER_KEY"
+
+# 選填：本機測試 Google 權限控管時使用
+# AUTH_REQUIRED="false"
+# ALLOWED_EMAILS="colleague@example.com,@agency.gov.tw"

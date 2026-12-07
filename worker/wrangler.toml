@@ -1,0 +1,29 @@
+name = "doc-ai-proxy"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+# 允許存取的前端來源白名單（半形逗號分隔）
+ALLOWED_ORIGINS = "https://doc-checker.pages.dev,https://dereklutw11.github.io,http://localhost:3000,http://127.0.0.1:5500,http://127.0.0.1:3000"
+
+# 預留 Google 權限控管開關：
+# 改為 "true" 後，所有 API 請求皆須通過 Cloudflare Access (Google) 或 Google ID Token 驗證
+AUTH_REQUIRED = "false"
+
+# 當 AUTH_REQUIRED = "true" 時，可填寫允許的 Google Email 或網域（半形逗號分隔，例：user@agency.gov.tw,@agency.gov.tw）
+# 建議正式環境改以 wrangler secret put ALLOWED_EMAILS 注入，避免名單進版控
+ALLOWED_EMAILS = ""
+
+# ------------------------------------------------------------------------------
+# 共享歷史紀錄資料庫 (Cloudflare D1)
+# 建立步驟：
+#   1. npx wrangler d1 create doc-checker-history
+#   2. 將產生的 database_id 填入下方並取消註解
+#   3. npx wrangler d1 migrations apply doc-checker-history --remote --config worker/wrangler.toml
+# 未綁定 D1 前，前端會自動優雅降級為瀏覽器本機暫存模式，不影響檢核功能。
+# ------------------------------------------------------------------------------
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "doc-checker-history"
+# database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+# migrations_dir = "migrations"

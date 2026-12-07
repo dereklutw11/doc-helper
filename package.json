@@ -1,0 +1,24 @@
+{
+  "name": "doc-checker",
+  "version": "2.0.0",
+  "private": true,
+  "description": "公文小老師 AI 檢核系統 — 模組化前端 + Cloudflare Worker 雙金鑰容錯代理 + D1 共享紀錄庫",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint \"web/js/**/*.js\" \"worker/src/**/*.js\"",
+    "lint:fix": "eslint --fix \"web/js/**/*.js\" \"worker/src/**/*.js\"",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "dev:web": "npx serve web -l 3000",
+    "dev:worker": "npx wrangler dev --config worker/wrangler.toml",
+    "deploy:worker": "npx wrangler deploy --config worker/wrangler.toml",
+    "deploy:pages": "npx wrangler pages deploy web --project-name=doc-checker"
+  },
+  "devDependencies": {
+    "eslint": "^9.18.0",
+    "eslint-plugin-security": "^3.0.1",
+    "globals": "^15.14.0",
+    "vitest": "^2.1.8",
+    "wrangler": "^3.103.0"
+  }
+}
