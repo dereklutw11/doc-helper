@@ -15,10 +15,10 @@
     "deploy:pages": "npx wrangler pages deploy web --project-name=doc-checker"
   },
   "devDependencies": {
-    "eslint": "^9.18.0",
+    "@eslint/js": "^9.22.0",
+    "eslint": "^9.22.0",
     "eslint-plugin-security": "^3.0.1",
-    "globals": "^15.14.0",
-    "vitest": "^4.1.12",
-    "wrangler": "^4.86.0"
+    "globals": "^15.15.0",
+    "vitest": "^4.1.12"
   }
 }
