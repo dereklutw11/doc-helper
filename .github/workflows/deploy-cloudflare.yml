@@ -70,14 +70,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Ensure Cloudflare Pages project exists
-        continue-on-error: true
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages project create doc-checker --production-branch=main
-
       - name: Deploy Frontend to Cloudflare Pages
         uses: cloudflare/wrangler-action@v4
         with:

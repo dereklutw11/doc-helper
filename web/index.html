@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>公文小老師 AI 檢核審辦系統</title>
+  <title>公文小老師</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Phosphor Icons -->
@@ -38,587 +38,401 @@
 </head>
 <body class="min-h-screen flex flex-col antialiased selection:bg-brand-100 selection:text-brand-700">
 
-  <!-- Top Navigation Bar -->
-  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 lg:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
-    <div class="flex items-center space-x-3">
-      <div class="w-9 h-9 rounded-xl bg-brand-600 flex items-center justify-center text-white shadow-sm shadow-brand-500/20">
-        <i class="ph-bold ph-seal-check text-xl"></i>
-      </div>
-      <div>
-        <div class="flex items-center gap-2">
-          <h1 class="font-bold text-slate-800 text-base tracking-tight">公文小老師 AI 檢核系統</h1>
-          <span class="px-2 py-0.5 text-[11px] font-semibold bg-brand-50 text-brand-600 rounded-full border border-brand-100 flex items-center gap-1">
-            <i class="ph-fill ph-sparkle text-xs"></i> Pure AI Audit
-          </span>
+  <!-- Minimalist Top Navigation Bar -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80">
+    <div class="max-w-[1440px] mx-auto px-4 lg:px-6 h-14 flex items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div class="w-7 h-7 rounded-lg bg-slate-900 flex items-center justify-center text-white">
+          <i class="ph-bold ph-seal-check text-base"></i>
         </div>
-        <p class="text-[11px] text-slate-500 hidden sm:block">《文書處理手冊》法制用語・公路工程規範・國安與視覺異常把關（100% 雲端 AI 驅動）</p>
+        <h1 class="font-semibold text-slate-900 text-sm tracking-tight">公文小老師</h1>
+      </div>
+
+      <!-- Segmented Mode Switcher (Desktop) -->
+      <nav aria-label="審核模式" class="hidden md:flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200/70">
+        <button type="button" id="mode-btn-anomaly" class="mode-btn px-3.5 py-1 rounded-md text-xs font-semibold bg-white text-slate-900 shadow-2xs transition">挑異常</button>
+        <button type="button" id="mode-btn-letter" class="mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition">函稿</button>
+        <button type="button" id="mode-btn-memo" class="mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition">簽辦</button>
+        <button type="button" id="mode-btn-minutes" class="mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition">紀錄</button>
+      </nav>
+
+      <!-- Right Controls -->
+      <div class="flex items-center gap-2">
+        <div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-3.5 py-2 rounded-lg bg-slate-900 text-white text-xs items-center gap-2 shadow-lg">
+          <i class="ph-bold ph-check text-emerald-400"></i>
+          <span id="toast-msg">操作已就緒</span>
+        </div>
+
+        <button type="button" id="btn-load-sample" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition flex items-center gap-1">
+          <i class="ph ph-sparkle text-sm"></i>
+          <span class="hidden sm:inline">範例</span>
+        </button>
+
+        <button type="button" id="btn-open-history" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition flex items-center gap-1.5">
+          <i class="ph ph-clock-counter-clockwise text-sm"></i>
+          <span class="hidden sm:inline">紀錄</span>
+          <span id="history-count-badge" class="px-1.5 py-0.5 rounded-md bg-slate-200/80 text-slate-700 text-[10px] font-semibold">0</span>
+        </button>
+
+        <div class="h-4 w-px bg-slate-200 mx-0.5 hidden sm:block"></div>
+
+        <!-- Model Selector -->
+        <select id="ai-quick-model" aria-label="選擇 AI 模型" class="bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 py-1.5 px-2.5 outline-none cursor-pointer transition">
+          <option value="gemini-3.5-flash-lite" selected>Gemini 3.5 Flash Lite (預設)</option>
+          <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (高精度)</option>
+        </select>
+
+        <button type="button" id="btn-open-settings" title="進階設定" class="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition">
+          <i class="ph ph-gear-six text-base"></i>
+        </button>
       </div>
     </div>
 
-    <!-- Quick Actions in Dashboard Bar -->
-    <div class="flex items-center flex-wrap gap-2">
-      <!-- Toast Alert Notification -->
-      <div id="toast" class="hidden px-3.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs items-center gap-2 shadow-lg transition-all">
-        <i class="ph-bold ph-check text-emerald-400"></i>
-        <span id="toast-msg">操作已就緒</span>
-      </div>
-
-      <button type="button" id="btn-load-sample" class="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition border border-slate-200/70">
-        <i class="ph-bold ph-magic-wand text-brand-600"></i>
-        <span>帶入測試範例</span>
-      </button>
-
-      <!-- History Drawer Trigger -->
-      <button type="button" id="btn-open-history" class="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-xs font-semibold transition border border-indigo-200/80">
-        <i class="ph-bold ph-clock-counter-clockwise text-indigo-600"></i>
-        <span>歷史紀錄</span>
-        <span id="history-count-badge" class="px-1.5 py-0.2 rounded-full bg-indigo-600 text-white text-[10px] font-bold">0</span>
-      </button>
-
-      <!-- AI Connection Status Badge -->
-      <div id="ai-status-indicator" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all bg-emerald-50 text-emerald-700 border-emerald-200/80">
-        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-        <span id="ai-status-text">AI 雲端連線 (Gemini 3.5 Flash Lite)</span>
-      </div>
-
-      <!-- Model Selector Quick Dropdown -->
-      <div class="flex items-center bg-slate-100 rounded-xl border border-slate-200/80 p-0.5">
-        <label for="ai-quick-model" class="pl-2 pr-1 text-slate-500 text-xs flex items-center gap-1">
-          <i class="ph-bold ph-cpu text-brand-600"></i>
-        </label>
-        <select id="ai-quick-model" class="bg-transparent text-xs font-semibold text-slate-700 py-1 pr-2 pl-0.5 outline-none cursor-pointer">
-          <option value="gemini-3.5-flash-lite" selected>Gemini 3.5 Flash Lite (預設)</option>
-          <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (高精度公文與戰機安檢)</option>
-        </select>
-      </div>
-
-      <button type="button" id="btn-open-settings" title="進階 API 與核心設定" class="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl text-xs font-semibold transition border border-slate-200/70">
-        <i class="ph-bold ph-gear-six text-base"></i>
-      </button>
-
-      <div class="h-5 w-px bg-slate-200 mx-1 hidden sm:block"></div>
-
-      <div class="hidden md:flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 text-emerald-700 rounded-xl text-xs font-semibold border border-emerald-200/60">
-        <i class="ph-bold ph-shield-check text-emerald-600 text-sm"></i>
-        <span>國安與個資防護中</span>
-      </div>
+    <!-- Mobile Mode Switcher -->
+    <div class="md:hidden border-t border-slate-100 px-4 py-2 flex items-center gap-1.5 overflow-x-auto">
+      <button type="button" data-mobile-mode="anomaly" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-semibold bg-slate-900 text-white">挑異常</button>
+      <button type="button" data-mobile-mode="letter" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600">函稿</button>
+      <button type="button" data-mobile-mode="memo" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600">簽辦</button>
+      <button type="button" data-mobile-mode="minutes" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600">紀錄</button>
     </div>
   </header>
 
-  <!-- Main Workspace: Left Source & Right Result -->
-  <main class="flex-1 max-w-[1600px] w-full mx-auto p-4 lg:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+  <!-- Main Workspace: Split Left Input / Right Tabbed Results -->
+  <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 lg:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
 
-    <!-- LEFT COLUMN: Source Panel (5 cols on large screens) -->
-    <section class="lg:col-span-5 flex flex-col gap-4 lg:sticky lg:top-16">
-
-      <!-- 1. Mode Selection Card -->
-      <div class="dashboard-card p-4">
-        <div class="flex items-center justify-between mb-2.5">
-          <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-            <i class="ph-bold ph-sliders-horizontal text-brand-600"></i>
-            1. 審核模式與項目（切換時將自動重置畫面）
-          </span>
-          <span id="current-mode-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-rose-50 text-rose-600 border border-rose-200/60">
-            全方位通泛內容排查
-          </span>
-        </div>
-
-        <!-- 4 Mode Buttons: 挑異常 -> 函稿 -> 簽辦 -> 紀錄 -->
-        <div class="grid grid-cols-4 gap-2">
-          <button type="button" id="mode-btn-anomaly" class="mode-btn group flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-brand-600 bg-brand-50/70 text-brand-700 transition-all">
-            <i class="ph-bold ph-magnifying-glass-plus text-xl mb-1"></i>
-            <span class="text-xs font-bold">挑異常</span>
-            <span class="text-[10px] text-slate-500 mt-0.5">錯字/簡體/國安</span>
-          </button>
-
-          <button type="button" id="mode-btn-letter" class="mode-btn group flex flex-col items-center justify-center p-2.5 rounded-xl border border-slate-200/90 hover:border-slate-300 bg-white text-slate-700 transition-all">
-            <i class="ph-bold ph-envelope-simple-open text-xl mb-1"></i>
-            <span class="text-xs font-bold">函稿</span>
-            <span class="text-[10px] text-slate-500 mt-0.5">簡述生稿/審稿</span>
-          </button>
-
-          <button type="button" id="mode-btn-memo" class="mode-btn group flex flex-col items-center justify-center p-2.5 rounded-xl border border-slate-200/90 hover:border-slate-300 bg-white text-slate-700 transition-all">
-            <i class="ph-bold ph-file-text text-xl mb-1"></i>
-            <span class="text-xs font-bold">簽辦</span>
-            <span class="text-[10px] text-slate-500 mt-0.5">簡述生簽/審簽</span>
-          </button>
-
-          <button type="button" id="mode-btn-minutes" class="mode-btn group flex flex-col items-center justify-center p-2.5 rounded-xl border border-slate-200/90 hover:border-slate-300 bg-white text-slate-700 transition-all">
-            <i class="ph-bold ph-users-three text-xl mb-1"></i>
-            <span class="text-xs font-bold">紀錄</span>
-            <span class="text-[10px] text-slate-500 mt-0.5">裁示/權責列管</span>
-          </button>
-        </div>
-
-        <!-- Mode Hint Description -->
-        <div id="mode-description" class="mt-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200/60 text-xs text-slate-600 leading-relaxed">
-          <strong>【挑異常模式】</strong>：通泛性深度排查文字、截圖表單與各類檔案內容（非強制公文格式）。全面執行圖片 OCR 文字提取，偵測語境同音錯字（如：請假單「私事代辦➔私事待辦」）、簡體字、大陸用語、法律統一用字，並精準識別圖片國安風險與共軍特徵。
-        </div>
-      </div>
-
-      <!-- 2. Unified Multi-Source Input Card -->
-      <div class="dashboard-card p-4 flex flex-col gap-3">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-            <i class="ph-bold ph-file-arrow-up text-brand-600"></i>
-            <span id="input-section-title">2. 來源輸入（可同時貼上文字、Ctrl+V 貼圖及上傳檔案）</span>
-          </span>
-          <div class="flex items-center gap-2">
+    <!-- LEFT COLUMN: Clean Input Workbench (5 cols) -->
+    <section class="lg:col-span-5 flex flex-col gap-3 lg:sticky lg:top-20">
+      <div class="surface-card p-4 flex flex-col gap-3">
+        <!-- Compact Header & 1-Line Mode Hint -->
+        <div class="flex items-center justify-between gap-2">
+          <p id="mode-description" class="text-xs text-slate-500 leading-snug">
+            通泛排查文字與圖片 OCR 錯字、簡體、大陸用語及敏感特徵（不套用公文格式）。
+          </p>
+          <div class="flex items-center gap-2 shrink-0">
             <span id="char-count" class="text-[11px] text-slate-400 font-mono">0 字</span>
-            <button type="button" id="btn-clear-source" class="text-[11px] text-slate-400 hover:text-rose-600 flex items-center gap-0.5 transition">
-              <i class="ph-bold ph-trash"></i> 清空
-            </button>
+            <button type="button" id="btn-clear-source" class="text-[11px] text-slate-400 hover:text-rose-600 transition">清空</button>
           </div>
         </div>
 
-        <!-- Quick Draft Prompt Helper Banner -->
-        <div id="brief-draft-helper" class="hidden p-2.5 rounded-xl bg-brand-50/80 border border-brand-200/80 flex flex-col gap-1.5">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-bold text-brand-700 flex items-center gap-1">
-              <i class="ph-fill ph-magic-wand"></i> 支援「簡述需求直接產出文稿」或「貼上草稿進行檢核」
-            </span>
-            <button type="button" id="btn-load-brief-example" class="text-[11px] font-semibold text-brand-600 hover:text-brand-800 underline">
-              帶入簡述需求範例
-            </button>
-          </div>
-          <p class="text-[11px] text-slate-600">
-            您只需輸入一兩句交辦需求（如：「催促廠商台9線邊坡工程趕工並提報計畫」），AI 將自動為您撰擬完整正式公文！
-          </p>
+        <!-- Subtle Brief Draft Helper (Letter / Memo only) -->
+        <div id="brief-draft-helper" class="hidden flex items-center justify-between px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70 text-[11px] text-slate-600">
+          <span>可直接輸入一兩句需求由 AI 擬稿</span>
+          <button type="button" id="btn-load-brief-example" class="font-medium text-brand-600 hover:text-brand-700 underline underline-offset-2">帶入簡述範例</button>
         </div>
 
-        <!-- Textarea with Direct Image Paste Support -->
-        <div class="relative">
-          <textarea
-            id="document-text"
-            rows="7"
-            placeholder="請在此貼上欲校對的任意文字、報告段落、簡報內容，或直接按 Ctrl+V (Mac 按 Cmd+V) 貼入表單截圖／圖說照片..."
-            class="w-full p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 text-xs sm:text-sm text-slate-800 leading-relaxed resize-y custom-scrollbar"
-          ></textarea>
+        <!-- Spacious Primary Textarea -->
+        <textarea
+          id="document-text"
+          rows="12"
+          placeholder="貼上欲檢核的文字、草稿或簡述需求，也可直接 Ctrl+V 貼入圖片截圖..."
+          class="w-full p-3.5 rounded-lg border border-slate-200 bg-slate-50/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 text-sm text-slate-800 leading-relaxed resize-y custom-scrollbar"
+        ></textarea>
+
+        <!-- Image Preview (only when present) -->
+        <div id="image-preview-container" class="hidden p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex flex-col gap-2">
+          <div class="flex items-center justify-between text-xs">
+            <span id="uploaded-image-name" class="font-medium text-slate-700 truncate max-w-[240px]">image.png</span>
+            <button type="button" id="btn-remove-image" class="text-rose-600 hover:text-rose-700 font-medium">移除</button>
+          </div>
+          <div class="rounded-md overflow-hidden border border-slate-200 bg-white max-h-40 flex items-center justify-center">
+            <img id="image-preview-element" src="" alt="預覽圖檔" class="max-h-36 w-auto object-contain" />
+          </div>
         </div>
 
-        <!-- Active Pasted/Uploaded Image Preview Area -->
-        <div id="image-preview-container" class="hidden p-3 rounded-xl bg-indigo-50/60 border border-indigo-200/80 flex flex-col gap-2">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <span class="px-2 py-0.5 bg-brand-600 text-white rounded text-[10px] font-bold">圖片與內文 OCR 待檢核</span>
-              <span id="uploaded-image-name" class="text-xs font-semibold text-slate-700 truncate max-w-[200px]">image.png</span>
-            </div>
-            <button type="button" id="btn-remove-image" class="text-xs text-rose-600 hover:text-rose-700 font-semibold flex items-center gap-1">
-              <i class="ph-bold ph-x-circle"></i> 移除圖片
-            </button>
-          </div>
-          <div class="relative rounded-lg overflow-hidden border border-slate-200 bg-white max-h-48 flex items-center justify-center">
-            <img id="image-preview-element" src="" alt="預覽圖檔" class="max-h-44 w-auto object-contain" />
-          </div>
-          <p class="text-[11px] text-indigo-700 flex items-center gap-1">
-            <i class="ph-bold ph-scan"></i>
-            AI 將自動執行「圖片內文 OCR 逐字校對（含表單語境錯別字）」與「視覺國安軍備特徵審查」。
-          </p>
-        </div>
-
-        <!-- Active Uploaded Document Badge -->
-        <div id="doc-badge-container" class="hidden p-3 rounded-xl bg-emerald-50/80 border border-emerald-200 flex flex-col gap-2">
-          <div class="flex items-center justify-between">
+        <!-- Uploaded Document Badge (only when present) -->
+        <div id="doc-badge-container" class="hidden p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex flex-col gap-2">
+          <div class="flex items-center justify-between text-xs">
             <div class="flex items-center gap-2 truncate">
-              <i class="ph-bold ph-file-doc text-emerald-600 text-lg shrink-0"></i>
+              <i class="ph ph-file-text text-slate-500 text-base shrink-0"></i>
               <div class="truncate">
-                <p id="uploaded-doc-name" class="text-xs font-bold text-emerald-900 truncate">document.docx</p>
-                <p id="uploaded-doc-meta" class="text-[10px] text-emerald-700">已提取檔案內文（與上方輸入框文字並存）</p>
+                <p id="uploaded-doc-name" class="font-medium text-slate-800 truncate">document.docx</p>
+                <p id="uploaded-doc-meta" class="text-[11px] text-slate-500">已作為待檢核本文</p>
               </div>
             </div>
-            <button type="button" id="btn-clear-doc" class="text-xs text-emerald-700 hover:text-rose-600 font-semibold ml-2 shrink-0">移除檔案</button>
+            <button type="button" id="btn-clear-doc" class="text-slate-500 hover:text-rose-600 font-medium shrink-0">移除</button>
           </div>
-          <div id="doc-basis-option-row" class="hidden pt-1.5 border-t border-emerald-200/70 flex items-center justify-between text-xs text-emerald-900">
-            <span class="font-semibold flex items-center gap-1">
-              <i class="ph-bold ph-scales text-emerald-700"></i> 此上傳檔案用途：
-            </span>
-            <div class="flex items-center gap-3">
-              <label class="inline-flex items-center gap-1 cursor-pointer">
-                <input type="radio" name="uploaded-file-role" value="source" checked class="text-brand-600 focus:ring-brand-500">
-                <span>作為待檢核本文</span>
-              </label>
-              <label class="inline-flex items-center gap-1 cursor-pointer font-bold text-brand-700">
-                <input type="radio" name="uploaded-file-role" value="basis" class="text-brand-600 focus:ring-brand-500">
-                <span>作為檢核依據（如法規/要點）</span>
-              </label>
-            </div>
-          </div>
-        </div>
-
-        <!-- File Upload Dropzone -->
-        <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
-          <label for="file-upload-input" class="flex-1 cursor-pointer flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-dashed border-slate-300 hover:border-brand-500 hover:bg-brand-50/40 bg-slate-50/70 transition text-xs text-slate-600 font-medium">
-            <i class="ph-bold ph-upload-simple text-brand-600 text-base"></i>
-            <span>上傳 Word (.docx)、簡報 (.pptx) 或截圖相片（可與文字並存）</span>
-            <input id="file-upload-input" type="file" accept=".docx,.pptx,.txt,image/*" class="hidden" />
-          </label>
-        </div>
-
-        <!-- Reference Basis Section -->
-        <div id="reference-basis-section" class="hidden p-3.5 rounded-xl bg-slate-50 border border-slate-200/90 flex flex-col gap-2.5">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-              <i class="ph-bold ph-book-bookmark text-brand-600"></i>
-              檢核依據／法規或契約條文（選填，支援多網址與多檔案）
-            </span>
-            <span class="text-[10px] px-2 py-0.5 rounded bg-brand-50 text-brand-700 font-semibold border border-brand-100">法制依據</span>
-          </div>
-          <div class="flex flex-col sm:flex-row gap-2">
-            <input
-              type="text"
-              id="reference-link-input"
-              placeholder="可貼上多個法規網址或條文（多筆請用分號「;」區隔）..."
-              class="flex-1 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500"
-            />
-            <label for="basis-files-input" class="cursor-pointer px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 flex items-center justify-center gap-1 shrink-0 transition">
-              <i class="ph-bold ph-file-plus text-brand-600"></i>
-              <span>上傳依據檔（可多選）</span>
-              <input id="basis-files-input" type="file" accept=".docx,.pptx,.txt" multiple class="hidden" />
+          <div id="doc-basis-option-row" class="hidden pt-1.5 border-t border-slate-200/70 flex items-center gap-4 text-[11px] text-slate-600">
+            <label class="inline-flex items-center gap-1 cursor-pointer">
+              <input type="radio" name="uploaded-file-role" value="source" checked class="text-brand-600 focus:ring-brand-500">
+              <span>待檢核本文</span>
+            </label>
+            <label class="inline-flex items-center gap-1 cursor-pointer">
+              <input type="radio" name="uploaded-file-role" value="basis" class="text-brand-600 focus:ring-brand-500">
+              <span>檢核依據（法規/要點）</span>
             </label>
           </div>
-          <div id="basis-files-list-container" class="space-y-1.5"></div>
         </div>
 
-        <!-- Attachment Upload & Inspection Area -->
-        <div id="attachment-upload-section" class="hidden p-3 rounded-xl bg-slate-50 border border-slate-200/90 flex flex-col gap-2">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-              <i class="ph-bold ph-paperclip text-brand-600"></i>
-              公文附件上傳與檢核（支援多檔檢核與漏傳偵測）
-            </span>
-            <label for="attachment-file-input" class="cursor-pointer px-2.5 py-1 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-bold flex items-center gap-1 border border-brand-200/70 transition">
-              <i class="ph-bold ph-plus"></i>
-              <span>新增附件</span>
-              <input id="attachment-file-input" type="file" accept=".docx,.pptx,.txt,image/*" multiple class="hidden" />
-            </label>
-          </div>
-          <div id="attachment-list-container" class="space-y-1.5"></div>
-        </div>
-
-        <!-- Auto-save to history toggle -->
-        <label class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/70 text-[11px] text-slate-600 cursor-pointer">
-          <span class="flex items-center gap-1.5">
-            <input type="checkbox" id="auto-save-history-checkbox" checked class="rounded text-brand-600 focus:ring-brand-500">
-            <span class="font-semibold text-slate-700">自動歸檔至分類歷史紀錄</span>
-            <span class="text-slate-400">（機敏公文建議取消勾選）</span>
-          </span>
+        <!-- Compact Upload Bar -->
+        <label for="file-upload-input" class="cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-dashed border-slate-300 hover:border-slate-400 hover:bg-slate-50 transition text-xs text-slate-600">
+          <i class="ph ph-paperclip text-sm text-slate-500"></i>
+          <span>上傳 Word (.docx)、簡報 (.pptx) 或圖片</span>
+          <input id="file-upload-input" type="file" accept=".docx,.pptx,.txt,image/*" class="hidden" />
         </label>
 
-        <!-- Primary Action Button -->
-        <button type="button" id="run-audit-btn" class="w-full py-3 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 active:scale-[0.99] text-white font-bold text-sm shadow-md shadow-brand-600/20 flex items-center justify-center gap-2 transition">
-          <i class="ph-bold ph-sparkle text-lg"></i>
-          <span id="run-audit-btn-text">執行深度排查</span>
-        </button>
-      </div>
+        <!-- Collapsible Reference Basis & Attachments (Letter / Memo / Minutes only) -->
+        <div id="official-extras-group" class="hidden space-y-2">
+          <details id="reference-basis-section" class="rounded-lg border border-slate-200 bg-slate-50/50">
+            <summary class="px-3 py-2 cursor-pointer flex items-center justify-between text-xs font-medium text-slate-700 select-none">
+              <span class="flex items-center gap-1.5">
+                <i class="ph ph-book-bookmark text-slate-500"></i>
+                檢核依據／法規條文（選填）
+              </span>
+              <i class="ph ph-caret-down chevron-rotate text-slate-400 transition-transform"></i>
+            </summary>
+            <div class="px-3 pb-3 pt-1 space-y-2">
+              <div class="flex gap-2">
+                <input
+                  type="text"
+                  id="reference-link-input"
+                  placeholder="法規網址或條文（多筆用 ; 區隔）"
+                  class="flex-1 px-2.5 py-1.5 rounded-md border border-slate-200 bg-white text-xs text-slate-700 focus:outline-none focus:border-brand-500"
+                />
+                <label for="basis-files-input" class="cursor-pointer px-2.5 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-xs text-slate-700 shrink-0 transition">
+                  上傳依據檔
+                  <input id="basis-files-input" type="file" accept=".docx,.pptx,.txt" multiple class="hidden" />
+                </label>
+              </div>
+              <div id="basis-files-list-container" class="space-y-1"></div>
+            </div>
+          </details>
 
-      <!-- 3. Non-Selectable Mandatory Audit Standards Panel -->
-      <div class="dashboard-card p-4">
-        <div class="flex items-center justify-between mb-2.5">
-          <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-            <i class="ph-bold ph-shield-checkered text-brand-600"></i>
-            全維度強制把關標準（100% 雲端 AI 深度語意與 OCR 檢核）
-          </span>
-          <span class="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">強制全檢</span>
+          <details id="attachment-upload-section" class="rounded-lg border border-slate-200 bg-slate-50/50">
+            <summary class="px-3 py-2 cursor-pointer flex items-center justify-between text-xs font-medium text-slate-700 select-none">
+              <span class="flex items-center gap-1.5">
+                <i class="ph ph-files text-slate-500"></i>
+                隨文附件（選填，支援漏傳偵測）
+              </span>
+              <i class="ph ph-caret-down chevron-rotate text-slate-400 transition-transform"></i>
+            </summary>
+            <div class="px-3 pb-3 pt-1 space-y-2">
+              <label for="attachment-file-input" class="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-xs text-slate-700 transition">
+                <i class="ph ph-plus"></i> 新增附件
+                <input id="attachment-file-input" type="file" accept=".docx,.pptx,.txt,image/*" multiple class="hidden" />
+              </label>
+              <div id="attachment-list-container" class="space-y-1"></div>
+            </div>
+          </details>
         </div>
-        <div class="grid grid-cols-2 gap-2 text-[11px]">
-          <div class="p-2 rounded-lg bg-slate-50 border border-slate-200/70 flex items-start gap-2">
-            <i class="ph-fill ph-check-circle text-brand-600 text-sm mt-0.5 shrink-0"></i>
-            <div>
-              <span class="font-bold text-slate-700 block">圖片 OCR 與語境同音錯字</span>
-              <span class="text-slate-500">自動提取圖中文字，精準抓出「私事代辦➔私事待辦」、僅訂/謹訂等語境誤用</span>
-            </div>
-          </div>
-          <div class="p-2 rounded-lg bg-slate-50 border border-slate-200/70 flex items-start gap-2">
-            <i class="ph-fill ph-check-circle text-brand-600 text-sm mt-0.5 shrink-0"></i>
-            <div>
-              <span class="font-bold text-slate-700 block">大陸用語・簡體・統一用字</span>
-              <span class="text-slate-500">轉換簡體與大陸用語（激活/啟用）；統一用字（提升/計畫/台9線）</span>
-            </div>
-          </div>
-          <div class="p-2 rounded-lg bg-slate-50 border border-slate-200/70 flex items-start gap-2">
-            <i class="ph-fill ph-check-circle text-brand-600 text-sm mt-0.5 shrink-0"></i>
-            <div>
-              <span class="font-bold text-slate-700 block">客觀視覺與共軍軍備</span>
-              <span class="text-slate-500">國旗與街景正常放行；攔截中共殲-10/20（鴨翼）、軍事管制設施</span>
-            </div>
-          </div>
-          <div class="p-2 rounded-lg bg-slate-50 border border-slate-200/70 flex items-start gap-2">
-            <i class="ph-fill ph-check-circle text-brand-600 text-sm mt-0.5 shrink-0"></i>
-            <div>
-              <span class="font-bold text-slate-700 block">防逾時壓縮與自動備援</span>
-              <span class="text-slate-500">圖片智慧輕量化，遇 524 逾時自動切換備援核心確保連線不中斷</span>
-            </div>
-          </div>
+
+        <!-- Bottom Action Row -->
+        <div class="pt-1 flex items-center justify-between gap-3">
+          <label class="inline-flex items-center gap-1.5 text-xs text-slate-500 cursor-pointer select-none">
+            <input type="checkbox" id="auto-save-history-checkbox" checked class="rounded border-slate-300 text-brand-600 focus:ring-brand-500">
+            <span>自動存紀錄</span>
+          </label>
+          <button type="button" id="run-audit-btn" class="flex-1 py-2.5 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-semibold text-sm flex items-center justify-center gap-2 transition">
+            <i class="ph-bold ph-sparkle text-base"></i>
+            <span id="run-audit-btn-text">執行深度排查</span>
+          </button>
         </div>
       </div>
-
     </section>
 
-    <!-- RIGHT COLUMN: Audit Results Dashboard (7 cols on large screens) -->
-    <section class="lg:col-span-7 flex flex-col gap-4">
+    <!-- RIGHT COLUMN: Tabbed Audit Result Workbench (7 cols) -->
+    <section class="lg:col-span-7 flex flex-col gap-3">
 
-      <!-- Mandatory AI Disclaimer Banner -->
-      <div class="dashboard-card px-4 py-3 bg-amber-50/90 border-amber-300/90 flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2 text-amber-900 text-xs sm:text-sm font-bold">
-          <i class="ph-fill ph-warning-circle text-amber-600 text-lg shrink-0"></i>
-          <span>此成果為AI檢核，提送前請務必再次檢視確認</span>
-        </div>
-        <div class="flex items-center gap-2">
-          <button type="button" id="btn-copy-full-top" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-amber-300 text-xs font-semibold flex items-center gap-1 shadow-2xs transition">
-            <i class="ph-bold ph-copy text-brand-600"></i>
-            <span>複製全文</span>
-          </button>
-          <button type="button" id="btn-export-word" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1 shadow-2xs transition">
-            <i class="ph-bold ph-file-doc"></i>
-            <span>下載 Word 檔</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Loading Skeleton State -->
-      <div id="audit-loading" class="hidden dashboard-card p-10 flex flex-col items-center justify-center text-center gap-3">
-        <div class="w-12 h-12 rounded-2xl bg-brand-50 border border-brand-100 flex items-center justify-center text-brand-600 animate-spin">
-          <i class="ph-bold ph-spinner-gap text-2xl"></i>
-        </div>
+      <!-- Loading State -->
+      <div id="audit-loading" class="hidden surface-card p-12 flex flex-col items-center justify-center text-center gap-3">
+        <div class="w-9 h-9 rounded-full border-2 border-slate-200 border-t-slate-900 animate-spin"></div>
         <div>
-          <h3 class="text-sm font-bold text-slate-800">雲端 AI 模型正在進行深度語意、圖片 OCR 文字與內容異常排查...</h3>
-          <p class="text-xs text-slate-500 mt-1">正在透過 Gemini AI 逐字掃描表單語境同音錯字（如：待辦/代辦）、簡體字、大陸用語與敏感特徵</p>
+          <p class="text-sm font-semibold text-slate-800">正在檢核內容...</p>
+          <p class="text-xs text-slate-500 mt-0.5">比對語意錯字、用語規範與敏感特徵中</p>
         </div>
       </div>
 
-      <!-- AI Connection Error Alert Box -->
-      <div id="ai-error-banner" class="hidden dashboard-card p-4 bg-rose-50 border-2 border-rose-300 text-rose-900 flex flex-col gap-2">
+      <!-- Connection Error Banner -->
+      <div id="ai-error-banner" class="hidden surface-card p-4 bg-rose-50/70 border-rose-200 text-rose-900 flex flex-col gap-2">
         <div class="flex items-center justify-between">
-          <span class="font-extrabold text-sm text-rose-700 flex items-center gap-2">
-            <i class="ph-fill ph-warning-octagon text-lg"></i>
-            <span>雲端 AI 模型連線異常</span>
+          <span class="font-semibold text-xs text-rose-700 flex items-center gap-1.5">
+            <i class="ph-fill ph-warning-octagon text-base"></i>
+            連線異常
           </span>
-          <button type="button" id="btn-retry-audit" class="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition">
-            立即重試連線
-          </button>
+          <button type="button" id="btn-retry-audit" class="px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-xs font-medium transition">重試</button>
         </div>
         <p id="ai-error-detail" class="text-xs text-rose-800 leading-relaxed"></p>
       </div>
 
-      <!-- Results Container -->
-      <div id="audit-result-container" class="flex flex-col gap-4">
+      <!-- Main Results Surface -->
+      <div id="audit-result-container" class="flex flex-col gap-3">
 
-        <!-- Attachment Missing / Inspection Reminder Banner -->
+        <!-- Priority Alerts (Hidden unless triggered) -->
         <div id="attachment-alert-section" class="hidden flex flex-col gap-2"></div>
+        <div id="security-alerts-section" class="hidden flex flex-col gap-2"></div>
 
-        <!-- STEP 1: Security & Visual Anomaly Alerts -->
-        <div id="security-alerts-section" class="hidden flex flex-col gap-2.5"></div>
+        <!-- Unified Tabbed Result Card -->
+        <div class="surface-card overflow-hidden flex flex-col">
+          <!-- Compact Summary Header -->
+          <div class="p-4 border-b border-slate-200/80 flex flex-wrap items-start justify-between gap-3 bg-slate-50/40">
+            <div class="flex items-start gap-3 min-w-0 flex-1">
+              <div class="shrink-0 w-12 h-12 rounded-xl bg-white border border-slate-200 flex flex-col items-center justify-center">
+                <span id="audit-score" class="text-lg font-bold text-slate-900 leading-none">--</span>
+                <span class="text-[10px] text-slate-400 mt-0.5">分</span>
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span id="audit-status-badge" class="px-2 py-0.5 text-[11px] font-semibold rounded-md bg-slate-100 text-slate-600">待檢核</span>
+                  <span id="audit-timestamp" class="text-[11px] text-slate-400">尚未執行</span>
+                </div>
+                <p id="audit-summary" class="text-xs text-slate-600 mt-1.5 leading-relaxed">
+                  於左側輸入文字、貼上截圖或上傳檔案，點擊「執行深度排查」即可查看結果。
+                </p>
+              </div>
+            </div>
 
-        <!-- Senior Civil Servant Greeting & Score Summary Row -->
-        <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
-          <!-- Score Card -->
-          <div class="md:col-span-4 dashboard-card p-4 flex flex-col justify-between">
-            <div class="flex items-center justify-between">
-              <span id="score-card-label" class="text-xs font-semibold text-slate-500">內容品質健全度</span>
-              <span id="audit-status-badge" class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-slate-100 text-slate-600 border border-slate-200">待檢核</span>
-            </div>
-            <div class="my-3 flex items-baseline gap-2">
-              <span id="audit-score" class="text-4xl font-extrabold tracking-tight text-slate-800">--</span>
-              <span class="text-xs text-slate-400 font-semibold">/ 100 分</span>
-            </div>
-            <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-              <div id="audit-score-bar" class="bg-brand-500 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
-            </div>
-          </div>
-
-          <!-- Senior Colleague Opening & Executive Summary -->
-          <div class="md:col-span-8 dashboard-card p-4 flex flex-col justify-between bg-gradient-to-br from-white to-slate-50/80">
-            <div class="flex items-center gap-2 mb-1.5">
-              <span id="audit-role-icon" class="w-6 h-6 rounded-full bg-brand-600 text-white flex items-center justify-center text-xs font-bold">校</span>
-              <span id="audit-greeting" class="text-xs font-bold text-brand-700">請於左側輸入文字或上傳檔案/圖片，點擊「執行深度排查」。</span>
-            </div>
-            <p id="audit-summary" class="text-xs sm:text-sm text-slate-700 leading-relaxed">
-              系統全面採用雲端 Gemini AI 模型進行通泛性檢核，支援圖片 OCR 文字提取，針對任何表單截圖、文章、報告與簡報進行語境同音錯字、簡體字、大陸用語與敏感特徵精準排查。
-            </p>
-            <div class="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
-              <span id="audit-criteria-desc">審查基準：正體字與語境邏輯・法律統一用字表・大陸用語對照・機敏防護</span>
-              <span id="audit-timestamp">尚未執行檢核</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- 4 Key Dimension Metric Mini-Cards -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div class="dashboard-card p-3.5">
-            <div class="text-[11px] text-slate-400 font-medium flex items-center justify-between">
-              <span id="label-metric-1">文字通順與結構</span>
-              <i class="ph-bold ph-tree-structure text-brand-500"></i>
-            </div>
-            <div id="metric-structure" class="text-sm font-bold text-slate-800 mt-1">待檢核</div>
-          </div>
-          <div class="dashboard-card p-3.5">
-            <div class="text-[11px] text-slate-400 font-medium flex items-center justify-between">
-              <span id="label-metric-2">簡體字與大陸用語</span>
-              <i class="ph-bold ph-translate text-brand-500"></i>
-            </div>
-            <div id="metric-tone" class="text-sm font-bold text-slate-800 mt-1">待檢核</div>
-          </div>
-          <div class="dashboard-card p-3.5">
-            <div class="text-[11px] text-slate-400 font-medium flex items-center justify-between">
-              <span id="label-metric-3">勘誤與統一用字</span>
-              <i class="ph-bold ph-text-aa text-brand-500"></i>
-            </div>
-            <div id="metric-typos" class="text-sm font-bold text-slate-800 mt-1">待檢核</div>
-          </div>
-          <div class="dashboard-card p-3.5">
-            <div class="text-[11px] text-slate-400 font-medium flex items-center justify-between">
-              <span id="label-metric-4">敏感設施與國安</span>
-              <i class="ph-bold ph-shield-warning text-brand-500"></i>
-            </div>
-            <div id="metric-privacy" class="text-sm font-bold text-slate-800 mt-1">待檢核</div>
-          </div>
-        </div>
-
-        <!-- STEP 2: Image / Engineering Drawing Anomaly Table -->
-        <div id="image-anomaly-card" class="hidden dashboard-card p-4 border-rose-200">
-          <div class="flex items-center justify-between mb-3">
-            <h3 class="text-xs sm:text-sm font-bold text-rose-700 flex items-center gap-1.5">
-              <i class="ph-bold ph-image-broken text-base"></i>
-              【圖片／圖說異常檢核表】
-            </h3>
-            <span class="text-[11px] px-2 py-0.5 rounded bg-rose-50 text-rose-600 font-semibold">視覺與表單截圖審查</span>
-          </div>
-          <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr class="border-b border-slate-200 bg-slate-50 text-slate-600">
-                  <th class="py-2 px-3 font-bold">圖片位置/欄位</th>
-                  <th class="py-2 px-3 font-bold">異常內容描述</th>
-                  <th class="py-2 px-3 font-bold">嚴重等級</th>
-                  <th class="py-2 px-3 font-bold">修正與替換建議</th>
-                </tr>
-              </thead>
-              <tbody id="image-anomaly-tbody" class="divide-y divide-slate-200/70"></tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- STEP 3: Typo & Unified Legal Vocabulary Table -->
-        <div class="dashboard-card p-4">
-          <div class="flex items-center justify-between mb-3">
-            <h3 class="text-xs sm:text-sm font-bold text-slate-800 flex items-center gap-1.5">
-              <i class="ph-bold ph-table text-brand-600 text-base"></i>
-              【文字與圖片 OCR 勘誤對照表】（含語境同音誤用／錯別字／簡體字／大陸用語／統一用字）
-            </h3>
-            <span id="typo-table-badge" class="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold">AI 深度比對</span>
-          </div>
-          <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr class="border-b border-slate-200 bg-slate-50 text-slate-600">
-                  <th class="py-2 px-3 font-bold">位置/欄位</th>
-                  <th class="py-2 px-3 font-bold">原字/詞</th>
-                  <th class="py-2 px-3 font-bold">建議修正字/詞</th>
-                  <th class="py-2 px-3 font-bold">錯誤分類與語境說明</th>
-                </tr>
-              </thead>
-              <tbody id="typo-tbody" class="divide-y divide-slate-200/70">
-                <tr>
-                  <td colspan="4" class="py-4 text-center text-slate-400">尚無勘誤項目，請點擊左側「執行深度排查」</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- Diagnosis & Key Improvements List -->
-        <div id="issues-card" class="dashboard-card p-4">
-          <div class="flex items-center justify-between mb-3">
-            <h3 id="issues-card-title" class="text-xs sm:text-sm font-bold text-slate-800 flex items-center gap-1.5">
-              <i class="ph-bold ph-list-checks text-brand-600 text-base"></i>
-              【內容異常與修正重點清單】
-            </h3>
-          </div>
-          <div id="issues-list" class="space-y-2.5 text-xs">
-            <div class="p-3 rounded-xl bg-slate-50 text-slate-400 text-center">請點擊左側「執行深度排查」產生分析細節</div>
-          </div>
-        </div>
-
-        <!-- STEP 4: Final Proofread / Improved Full Text -->
-        <div class="dashboard-card p-4">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div>
-              <h3 id="improved-text-title" class="text-xs sm:text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                <i class="ph-bold ph-file-check text-emerald-600 text-base"></i>
-                【校對修正後全文（含圖片 OCR 提取修正文字）】
-              </h3>
-              <p id="improved-text-subtitle" class="text-[11px] text-slate-500 mt-0.5">已將所有文字或圖片中之錯字、語境誤用、簡體字直接修正，可直接選取複製</p>
-            </div>
-            <div class="flex items-center gap-1.5">
-              <button type="button" id="btn-copy-selected" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1 transition border border-slate-200">
-                <i class="ph-bold ph-selection-plus text-brand-600"></i> 複製選取文字
+            <!-- Export Actions -->
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" id="btn-copy-full-top" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-medium flex items-center gap-1 transition">
+                <i class="ph ph-copy text-sm"></i>
+                <span>複製</span>
               </button>
-              <button type="button" id="btn-copy-full-bottom" class="px-2.5 py-1 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-semibold flex items-center gap-1 transition">
-                <i class="ph-bold ph-copy"></i> 複製全文
+              <button type="button" id="btn-export-word" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium flex items-center gap-1 transition">
+                <i class="ph ph-file-doc text-sm"></i>
+                <span>匯出 Word</span>
               </button>
             </div>
           </div>
-          <div id="improved-text-box" class="p-4 rounded-xl bg-white border border-slate-200/90 font-sans text-xs sm:text-sm text-slate-800 whitespace-pre-wrap leading-relaxed select-text cursor-text selection:bg-brand-100 selection:text-brand-900">尚未產出修訂內容。</div>
 
-          <!-- Procurement Law Reminder Box -->
-          <div id="procurement-note-box" class="hidden mt-3 p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 text-xs text-indigo-900 font-medium flex items-start gap-2">
-            <i class="ph-fill ph-scales text-indigo-600 text-base mt-0.5 shrink-0"></i>
-            <span id="procurement-note-text"></span>
+          <!-- 3-Tab Navigation Bar -->
+          <div role="tablist" aria-label="檢核結果分頁" class="px-4 border-b border-slate-200 flex items-center gap-5 bg-white">
+            <button type="button" role="tab" id="tab-btn-improved" data-result-tab="improved" aria-selected="true" class="result-tab-btn py-2.5 text-xs text-slate-600 hover:text-slate-900 flex items-center gap-1.5">
+              <span>修正全文</span>
+            </button>
+            <button type="button" role="tab" id="tab-btn-typos" data-result-tab="typos" aria-selected="false" class="result-tab-btn py-2.5 text-xs text-slate-600 hover:text-slate-900 flex items-center gap-1.5">
+              <span>勘誤對照</span>
+              <span id="tab-badge-typos" class="px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold">0</span>
+            </button>
+            <button type="button" role="tab" id="tab-btn-issues" data-result-tab="issues" aria-selected="false" class="result-tab-btn py-2.5 text-xs text-slate-600 hover:text-slate-900 flex items-center gap-1.5">
+              <span>診斷重點</span>
+              <span id="tab-badge-issues" class="px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold">0</span>
+            </button>
           </div>
 
-          <!-- Mandatory Bottom Reminder -->
-          <div class="mt-3 pt-3 border-t border-slate-200/80 flex items-center justify-between text-xs text-amber-800 font-bold">
-            <span>※ 此成果為AI檢核，提送前請務必再次檢視確認</span>
-            <span class="text-[11px] text-slate-400 font-normal">公文小老師 AI 輔助系統</span>
+          <!-- TAB 1: Improved Full Text -->
+          <div id="tab-panel-improved" role="tabpanel" class="p-4 flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-2">
+              <span id="improved-text-title" class="text-xs font-semibold text-slate-700">校對修正後全文</span>
+              <button type="button" id="btn-copy-selected" class="text-[11px] text-slate-500 hover:text-slate-900 flex items-center gap-1 transition">
+                <i class="ph ph-selection-plus"></i> 複製反白文字
+              </button>
+            </div>
+            <div id="improved-text-box" class="p-4 rounded-lg bg-slate-50/70 border border-slate-200/80 font-sans text-sm text-slate-800 whitespace-pre-wrap leading-7 select-text cursor-text selection:bg-brand-100 selection:text-brand-900 min-h-[260px]">尚未產出修訂內容。</div>
+
+            <div id="procurement-note-box" class="hidden p-3 rounded-lg bg-indigo-50/60 border border-indigo-200/80 text-xs text-indigo-900 flex items-start gap-2">
+              <i class="ph ph-scales text-indigo-600 text-base shrink-0"></i>
+              <span id="procurement-note-text"></span>
+            </div>
+          </div>
+
+          <!-- TAB 2: Typos & Image Anomalies -->
+          <div id="tab-panel-typos" role="tabpanel" class="hidden p-4 flex flex-col gap-4">
+            <div id="image-anomaly-card" class="hidden flex flex-col gap-2">
+              <h3 class="text-xs font-semibold text-rose-700">圖片／圖說異常</h3>
+              <div class="overflow-x-auto rounded-lg border border-rose-200/80">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr class="border-b border-rose-200/70 bg-rose-50/50 text-rose-900">
+                      <th class="py-2 px-3 font-semibold">位置/欄位</th>
+                      <th class="py-2 px-3 font-semibold">異常描述</th>
+                      <th class="py-2 px-3 font-semibold">等級</th>
+                      <th class="py-2 px-3 font-semibold">建議</th>
+                    </tr>
+                  </thead>
+                  <tbody id="image-anomaly-tbody" class="divide-y divide-rose-100"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="overflow-x-auto rounded-lg border border-slate-200">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="border-b border-slate-200 bg-slate-50 text-slate-600">
+                    <th class="py-2 px-3 font-semibold">位置</th>
+                    <th class="py-2 px-3 font-semibold">原字/詞</th>
+                    <th class="py-2 px-3 font-semibold">建議修正</th>
+                    <th class="py-2 px-3 font-semibold">分類說明</th>
+                  </tr>
+                </thead>
+                <tbody id="typo-tbody" class="divide-y divide-slate-100">
+                  <tr>
+                    <td colspan="4" class="py-8 text-center text-slate-400">尚無勘誤項目</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- TAB 3: Diagnosis & Compact Metrics -->
+          <div id="tab-panel-issues" role="tabpanel" class="hidden p-4 flex flex-col gap-4">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200/70">
+                <div id="label-metric-1" class="text-[11px] text-slate-500">通順與結構</div>
+                <div id="metric-structure" class="text-xs font-semibold text-slate-800 mt-0.5">待檢核</div>
+              </div>
+              <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200/70">
+                <div id="label-metric-2" class="text-[11px] text-slate-500">簡體與用語</div>
+                <div id="metric-tone" class="text-xs font-semibold text-slate-800 mt-0.5">待檢核</div>
+              </div>
+              <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200/70">
+                <div class="text-[11px] text-slate-500">勘誤與用字</div>
+                <div id="metric-typos" class="text-xs font-semibold text-slate-800 mt-0.5">待檢核</div>
+              </div>
+              <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200/70">
+                <div class="text-[11px] text-slate-500">機敏與國安</div>
+                <div id="metric-privacy" class="text-xs font-semibold text-slate-800 mt-0.5">待檢核</div>
+              </div>
+            </div>
+
+            <div id="issues-list" class="space-y-2.5 text-xs">
+              <div class="p-6 rounded-lg bg-slate-50 text-slate-400 text-center">尚無診斷項目</div>
+            </div>
+          </div>
+
+          <!-- Minimal Single-Line Disclaimer Footer -->
+          <div class="px-4 py-2.5 bg-slate-50/70 border-t border-slate-200/70 flex items-center justify-between text-[11px] text-slate-500">
+            <span>※ 此成果為 AI 檢核，提送前請務必再次檢視確認</span>
+            <span id="ai-status-text" class="text-slate-400 hidden sm:inline">Gemini 3.5 Flash Lite</span>
           </div>
         </div>
-
       </div>
     </section>
   </main>
 
-  <!-- History Drawer (Categorized Shared / Local Records) -->
+  <!-- History Drawer -->
   <div id="history-drawer" class="hidden fixed inset-0 z-50 flex justify-end">
-    <div id="history-drawer-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-xs"></div>
-    <aside class="relative z-10 w-full max-w-md bg-slate-50 h-full shadow-2xl border-l border-slate-200 flex flex-col">
-      <div class="p-4 bg-white border-b border-slate-200 flex items-center justify-between">
+    <div id="history-drawer-backdrop" class="fixed inset-0 bg-slate-900/30 backdrop-blur-xs"></div>
+    <aside class="relative z-10 w-full max-w-md bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col">
+      <div class="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between">
         <div>
-          <h3 class="font-bold text-sm text-slate-800 flex items-center gap-1.5">
-            <i class="ph-bold ph-clock-counter-clockwise text-brand-600 text-lg"></i>
-            <span>同仁檢核歷史紀錄與分類</span>
-          </h3>
-          <div class="mt-1">
-            <span id="history-storage-badge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
-              本機暫存模式
-            </span>
-          </div>
+          <h3 class="font-semibold text-sm text-slate-900">歷史紀錄</h3>
+          <span id="history-storage-badge" class="text-[11px] text-slate-500">本機暫存模式</span>
         </div>
-        <button type="button" id="btn-close-history" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">
-          <i class="ph-bold ph-x text-lg"></i>
+        <button type="button" id="btn-close-history" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+          <i class="ph ph-x text-lg"></i>
         </button>
       </div>
 
-      <!-- Filter Controls -->
-      <div class="p-3 bg-white border-b border-slate-200/80 space-y-2 text-xs">
+      <div class="p-3 border-b border-slate-200/80 space-y-2 text-xs bg-slate-50/50">
         <div class="relative">
-          <i class="ph-bold ph-magnifying-glass absolute left-3 top-2.5 text-slate-400"></i>
+          <i class="ph ph-magnifying-glass absolute left-3 top-2.5 text-slate-400"></i>
           <input
             type="text"
             id="history-search-input"
-            placeholder="搜尋過往問題關鍵字、錯字或標題..."
-            class="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/30"
+            placeholder="搜尋標題、關鍵字或錯字..."
+            class="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-brand-500"
           />
         </div>
         <div class="grid grid-cols-2 gap-2">
-          <select id="history-filter-mode" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-medium">
-            <option value="all">所有審核模式</option>
+          <select id="history-filter-mode" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700">
+            <option value="all">全部模式</option>
             <option value="anomaly">挑異常</option>
             <option value="letter">函稿</option>
             <option value="memo">簽辦</option>
             <option value="minutes">紀錄</option>
           </select>
-          <select id="history-filter-category" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-medium">
-            <option value="all">所有異常分類</option>
+          <select id="history-filter-category" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700">
+            <option value="all">全部異常分類</option>
             <option value="國安與視覺告警">國安與視覺告警</option>
             <option value="簡體與大陸用語">簡體與大陸用語</option>
             <option value="錯別字與語境誤用">錯別字與語境誤用</option>
@@ -630,65 +444,45 @@
         </div>
       </div>
 
-      <!-- History Items List -->
-      <div id="history-list-container" class="flex-1 overflow-y-auto p-3 space-y-2.5 custom-scrollbar"></div>
+      <div id="history-list-container" class="flex-1 overflow-y-auto p-3 space-y-2 custom-scrollbar bg-slate-50/30"></div>
     </aside>
   </div>
 
-  <!-- API & Model Settings Modal -->
-  <div id="modal-api-settings" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 border border-slate-200">
-      <div class="flex items-center justify-between mb-3">
-        <h3 class="font-bold text-sm text-slate-800 flex items-center gap-2">
-          <i class="ph-bold ph-cpu text-brand-600 text-lg"></i>
-          <span>AI 檢核核心與模型選擇</span>
-        </h3>
-        <button type="button" id="btn-close-settings" class="text-slate-400 hover:text-slate-600">
-          <i class="ph-bold ph-x text-lg"></i>
+  <!-- Minimal Settings Modal -->
+  <div id="modal-api-settings" class="hidden fixed inset-0 bg-slate-900/30 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-5 border border-slate-200">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-semibold text-sm text-slate-900">模型與 API 設定</h3>
+        <button type="button" id="btn-close-settings" class="text-slate-400 hover:text-slate-700">
+          <i class="ph ph-x text-lg"></i>
         </button>
       </div>
 
       <div class="space-y-3.5 text-xs text-slate-600">
         <div>
-          <label for="selected-model-dropdown" class="block font-bold text-slate-700 mb-1 flex items-center justify-between">
-            <span>選擇檢核模型（Model）</span>
-            <span class="text-[10px] text-brand-600 bg-brand-50 px-2 py-0.5 rounded font-mono">雙軌智能配置 + 自動防逾時</span>
-          </label>
-          <select id="selected-model-dropdown" class="w-full p-2.5 border border-slate-300 rounded-xl bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500">
+          <label for="selected-model-dropdown" class="block font-medium text-slate-700 mb-1">檢核模型</label>
+          <select id="selected-model-dropdown" class="w-full p-2 border border-slate-300 rounded-lg bg-white text-slate-800 focus:outline-none focus:border-brand-500">
             <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (預設)</option>
-            <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (高精度公文與戰機安檢)</option>
-            <option value="custom">自訂模型識別碼 (Custom Model ID)...</option>
+            <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (高精度)</option>
+            <option value="custom">自訂模型識別碼...</option>
           </select>
         </div>
 
         <div id="custom-model-container" class="hidden">
-          <label for="custom-model-input" class="block font-semibold text-slate-700 mb-1">自訂模型識別碼 (Model ID)</label>
-          <input type="text" id="custom-model-input" placeholder="例如：gemini-4-hydrogen 或 gemini-3.5-flash-lite" class="w-full p-2.5 border border-slate-300 rounded-xl font-mono text-xs focus:outline-none focus:ring-2 focus:ring-brand-500">
-        </div>
-
-        <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
-          <div class="font-bold text-slate-700 flex items-center gap-1.5 text-[11px]">
-            <i class="ph-bold ph-info text-brand-600"></i> 智慧防逾時與容錯說明：
-          </div>
-          <p class="text-[11px] text-slate-500 leading-relaxed">
-            • <strong>Gemini 3.5 Flash Lite (預設)</strong>：高速低延遲，支援圖片 OCR 逐字抓錯與敏感圖像排查。<br>
-            • <strong>Gemini 4 Hydrogen</strong>：新一代高精準模型（預設 medium 思考深度兼顧速度與準確度）。若因雲端負載或大型圖檔觸發 Cloudflare 524 逾時，系統將<strong>自動無縫切換備援核心完成檢核</strong>，確保不中斷。
-          </p>
+          <label for="custom-model-input" class="block font-medium text-slate-700 mb-1">自訂模型識別碼</label>
+          <input type="text" id="custom-model-input" placeholder="例如：gemini-4-hydrogen" class="w-full p-2 border border-slate-300 rounded-lg font-mono text-xs focus:outline-none focus:border-brand-500">
         </div>
 
         <div>
-          <label for="custom-api-key-input" class="block font-semibold text-slate-700 mb-1">個別使用者自訂 API Key（選填，預設經 Cloudflare Worker 直連）</label>
-          <input type="password" id="custom-api-key-input" placeholder="預設已連通雲端 AI Worker，此欄留空即可..." class="w-full p-2.5 border border-slate-300 rounded-xl font-mono text-xs focus:outline-none focus:ring-2 focus:ring-brand-500">
-          <p class="text-[10px] text-slate-400 mt-1">若同仁有個人 Google AI Studio API Key 可填於此（僅保存在個人瀏覽器本機 localStorage）。</p>
+          <label for="custom-api-key-input" class="block font-medium text-slate-700 mb-1">個人 API Key（選填，留空使用系統代理）</label>
+          <input type="password" id="custom-api-key-input" placeholder="留空即透過雲端代理連線" class="w-full p-2 border border-slate-300 rounded-lg font-mono text-xs focus:outline-none focus:border-brand-500">
+          <p class="text-[11px] text-slate-400 mt-1">僅保存在個人瀏覽器本機 localStorage。</p>
         </div>
       </div>
 
       <div class="flex justify-end gap-2 text-xs mt-5">
-        <button type="button" id="btn-cancel-settings" class="px-3.5 py-2 border border-slate-200 rounded-xl hover:bg-slate-100 text-slate-600 font-medium">取消</button>
-        <button type="button" id="btn-save-settings" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl font-bold flex items-center gap-1">
-          <i class="ph-bold ph-check"></i>
-          <span>儲存並套用設定</span>
-        </button>
+        <button type="button" id="btn-cancel-settings" class="px-3.5 py-1.5 border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-600 font-medium">取消</button>
+        <button type="button" id="btn-save-settings" class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-medium">儲存</button>
       </div>
     </div>
   </div>

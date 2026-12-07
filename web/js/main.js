@@ -32,7 +32,8 @@ import {
   renderHistoryDrawer,
   resetAuditDashboardUI,
   setAuditLoading,
-  showToast
+  showToast,
+  switchResultTab
 } from './ui-renderer.js';
 import { copyImprovedVersion, copySelectedPortion, exportAuditToWord } from './exporter.js';
 
@@ -40,7 +41,7 @@ function updateHeaderModelIndicator() {
   const model = getActiveModelName();
   const statusText = document.getElementById('ai-status-text');
   if (statusText) {
-    statusText.textContent = `AI 雲端連線 (${getModelDisplayName(model)})`;
+    statusText.textContent = getModelDisplayName(model);
   }
 }
 
@@ -119,45 +120,38 @@ function switchMode(modeKey, { skipToast = false, preserveInput = false } = {}) 
   appState.currentMode = modeKey;
   const spec = MODE_SPECS[modeKey];
 
+  // Desktop segmented switcher
   ['anomaly', 'letter', 'memo', 'minutes'].forEach(k => {
     const btn = document.getElementById(`mode-btn-${k}`);
     if (!btn) return;
     btn.className =
       k === modeKey
-        ? 'mode-btn group flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-brand-600 bg-brand-50/70 text-brand-700 transition-all'
-        : 'mode-btn group flex flex-col items-center justify-center p-2.5 rounded-xl border border-slate-200/90 hover:border-slate-300 bg-white text-slate-700 transition-all';
+        ? 'mode-btn px-3.5 py-1 rounded-md text-xs font-semibold bg-white text-slate-900 shadow-2xs transition'
+        : 'mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition';
   });
 
-  const badge = document.getElementById('current-mode-badge');
-  if (badge) {
-    badge.className = `text-[11px] font-semibold px-2 py-0.5 rounded-md border ${spec.badgeClass}`;
-    badge.textContent = spec.tag;
-  }
+  // Mobile segmented switcher
+  document.querySelectorAll('[data-mobile-mode]').forEach(btn => {
+    const isActive = btn.dataset.mobileMode === modeKey;
+    btn.className = isActive
+      ? 'mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-semibold bg-slate-900 text-white'
+      : 'mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600';
+  });
 
   const descEl = document.getElementById('mode-description');
-  if (descEl) descEl.innerHTML = spec.desc;
+  if (descEl) descEl.textContent = spec.desc;
 
   const btnTextEl = document.getElementById('run-audit-btn-text');
-  if (btnTextEl) btnTextEl.textContent = spec.buttonText || '執行智慧檢核';
+  if (btnTextEl) btnTextEl.textContent = spec.buttonText || '執行檢核';
 
-  const scoreLabel = document.getElementById('score-card-label');
-  const roleIcon = document.getElementById('audit-role-icon');
-  const criteriaDesc = document.getElementById('audit-criteria-desc');
   const m1Label = document.getElementById('label-metric-1');
   const m2Label = document.getElementById('label-metric-2');
-
   if (modeKey === 'anomaly') {
-    if (scoreLabel) scoreLabel.textContent = '內容品質健全度';
-    if (roleIcon) roleIcon.textContent = '校';
-    if (criteriaDesc) criteriaDesc.textContent = '審查基準：正體字與語境邏輯・法律統一用字表・大陸用語對照・機敏防護';
-    if (m1Label) m1Label.textContent = '文字通順與結構';
-    if (m2Label) m2Label.textContent = '簡體字與大陸用語';
+    if (m1Label) m1Label.textContent = '通順與結構';
+    if (m2Label) m2Label.textContent = '簡體與用語';
   } else {
-    if (scoreLabel) scoreLabel.textContent = '公文合規健康度';
-    if (roleIcon) roleIcon.textContent = '師';
-    if (criteriaDesc) criteriaDesc.textContent = '審查基準：行政院《文書處理手冊》・法律統一用字表・公路局規範';
-    if (m1Label) m1Label.textContent = '結構與附件勾稽';
-    if (m2Label) m2Label.textContent = '稱謂與法規依據';
+    if (m1Label) m1Label.textContent = '結構與附件';
+    if (m2Label) m2Label.textContent = '稱謂與法規';
   }
 
   const briefHelper = document.getElementById('brief-draft-helper');
@@ -166,24 +160,21 @@ function switchMode(modeKey, { skipToast = false, preserveInput = false } = {}) 
   }
 
   const showOfficialSections = modeKey === 'letter' || modeKey === 'memo' || modeKey === 'minutes';
-  ['reference-basis-section', 'attachment-upload-section', 'doc-basis-option-row'].forEach(id => {
+  ['official-extras-group', 'doc-basis-option-row'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.classList.toggle('hidden', !showOfficialSections);
   });
 
-  const issuesTitleEl = document.getElementById('issues-card-title');
-  if (issuesTitleEl) {
-    issuesTitleEl.innerHTML = `<i class="ph-bold ph-list-checks text-brand-600 text-base"></i> ${spec.issuesTitle}`;
-  }
-
   const improvedTitleEl = document.getElementById('improved-text-title');
   if (improvedTitleEl) {
-    improvedTitleEl.innerHTML = `<i class="ph-bold ph-file-check text-emerald-600 text-base"></i> ${spec.improvedTitle}`;
-  }
-
-  const improvedSubEl = document.getElementById('improved-text-subtitle');
-  if (improvedSubEl && spec.improvedSubtitle) {
-    improvedSubEl.textContent = spec.improvedSubtitle;
+    improvedTitleEl.textContent =
+      modeKey === 'anomaly'
+        ? '校對修正後全文'
+        : modeKey === 'letter'
+          ? '修正後正式函稿'
+          : modeKey === 'memo'
+            ? '修正後正式簽稿'
+            : '修正後正式會議紀錄';
   }
 
   if (!preserveInput) {
@@ -498,9 +489,17 @@ function bindEvents() {
   document.getElementById('btn-save-settings')?.addEventListener('click', saveApiKeyConfig);
   document.getElementById('selected-model-dropdown')?.addEventListener('change', handleModelDropdownChange);
 
-  // Mode buttons
+  // Mode buttons (desktop + mobile)
   ['anomaly', 'letter', 'memo', 'minutes'].forEach(modeKey => {
     document.getElementById(`mode-btn-${modeKey}`)?.addEventListener('click', () => switchMode(modeKey));
+  });
+  document.querySelectorAll('[data-mobile-mode]').forEach(btn => {
+    btn.addEventListener('click', () => switchMode(btn.dataset.mobileMode));
+  });
+
+  // Result tabs
+  document.querySelectorAll('[data-result-tab]').forEach(btn => {
+    btn.addEventListener('click', () => switchResultTab(btn.dataset.resultTab));
   });
 
   // Input controls

@@ -1,13 +1,56 @@
-body {
-  background-color: #f3f5f9;
-  color: #1e293b;
+:root {
+  --surface-bg: #f8fafc;
+  --surface-card: #ffffff;
+  --border-subtle: #e2e8f0;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --accent: #3730a3;
 }
 
-.dashboard-card {
-  background: #ffffff;
-  border-radius: 1rem;
-  border: 1px solid rgba(226, 232, 240, 0.85);
-  box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.03), 0 1px 2px -1px rgba(15, 23, 42, 0.03);
+body {
+  background-color: var(--surface-bg);
+  color: var(--text-primary);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.surface-card {
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.03);
+}
+
+.result-tab-btn {
+  position: relative;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+
+.result-tab-btn[aria-selected="true"] {
+  color: #3730a3;
+  font-weight: 600;
+}
+
+.result-tab-btn[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background-color: #4f46e5;
+  border-radius: 9999px;
+}
+
+details > summary {
+  list-style: none;
+}
+
+details > summary::-webkit-details-marker {
+  display: none;
+}
+
+details[open] .chevron-rotate {
+  transform: rotate(180deg);
 }
 
 .custom-scrollbar::-webkit-scrollbar {
@@ -16,7 +59,7 @@ body {
 }
 
 .custom-scrollbar::-webkit-scrollbar-track {
-  background: #f8fafc;
+  background: transparent;
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb {
