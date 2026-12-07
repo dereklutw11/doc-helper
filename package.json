@@ -19,6 +19,6 @@
     "eslint-plugin-security": "^3.0.1",
     "globals": "^15.14.0",
     "vitest": "^2.1.8",
-    "wrangler": "^3.103.0"
+    "wrangler": "^4.171.0"
   }
 }
