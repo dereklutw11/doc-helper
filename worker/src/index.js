@@ -13,6 +13,7 @@ import { handleHistoryRequest } from './history.js';
 const MAX_PAYLOAD_BYTES = 5 * 1024 * 1024; // 5MB
 const ALLOWED_MODELS = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
 const DEFAULT_ALLOWED_ORIGINS = [
+  'https://doc-checker-7el.pages.dev',
   'https://doc-checker.pages.dev',
   'https://dereklutw11.github.io',
   'http://localhost:3000',

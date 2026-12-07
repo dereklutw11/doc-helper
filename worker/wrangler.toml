@@ -4,7 +4,7 @@ compatibility_date = "2026-01-01"
 
 [vars]
 # 允許存取的前端來源白名單（半形逗號分隔）
-ALLOWED_ORIGINS = "https://doc-checker.pages.dev,https://dereklutw11.github.io,http://localhost:3000,http://127.0.0.1:5500,http://127.0.0.1:3000"
+ALLOWED_ORIGINS = "https://doc-checker-7el.pages.dev,https://doc-checker.pages.dev,https://dereklutw11.github.io,http://localhost:3000,http://127.0.0.1:5500,http://127.0.0.1:3000"
 
 # 預留 Google 權限控管開關：
 # 改為 "true" 後，所有 API 請求皆須通過 Cloudflare Access (Google) 或 Google ID Token 驗證
