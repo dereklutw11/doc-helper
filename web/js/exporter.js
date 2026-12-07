@@ -4,7 +4,7 @@
 
 import { MODE_SPECS } from './modes.js';
 import { appState } from './state.js';
-import { escapeHtml, showToast } from './ui-renderer.js';
+import { escapeHtml, formatImprovedText, showToast } from './ui-renderer.js';
 
 async function copyTextToClipboard(text) {
   if (navigator.clipboard && window.isSecureContext) {
@@ -105,7 +105,7 @@ export function exportAuditToWord() {
         ${typoRowsHtml}
       </table>
       <h3>${escapeHtml(spec.improvedTitle)}</h3>
-      <div style="border:1px solid #cbd5e1;padding:14px;background:#f8fafc;white-space:pre-wrap;">${escapeHtml(r.improvedText)}</div>
+      <div style="border:1px solid #cbd5e1;padding:14px;background:#f8fafc;white-space:pre-wrap;">${escapeHtml(formatImprovedText(r.improvedText, appState.currentMode))}</div>
       ${r.procurementNote ? `<p style="color:#3730a3;font-weight:bold;">${escapeHtml(r.procurementNote)}</p>` : ''}
       <hr style="margin-top:24px;">
       <p style="font-weight:bold;color:#b45309;font-size:12pt;">此成果為AI檢核，提送前請務必再次檢視確認</p>

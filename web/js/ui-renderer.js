@@ -18,6 +18,43 @@ export function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+/**
+ * 智慧排版整理：避免模型在 JSON 輸出中漏掉換行，導致主旨/說明/擬辦/條列擠在同一行。
+ */
+export function formatImprovedText(rawText, mode = appState.currentMode) {
+  if (!rawText) return '';
+  let text = String(rawText)
+    .replace(/\r\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .trim();
+
+  if (mode === 'letter' || mode === 'memo' || mode === 'minutes') {
+    // 1. 主要公文/會議紀錄表頭與大段落獨立換行
+    text = text.replace(
+      /([^\n])\s*((?:受文者|發文日期|發文字號|速別|密等及解密條件或保密期限|附件|主旨|說明|擬辦|正本|副本|會議名稱|時間|地點|主席|紀錄|出列席人員|出席人員|列席人員)[：:])/g,
+      '$1\n\n$2'
+    );
+
+    // 2. 會議紀錄大項（壹、貳、參、肆、伍、陸、柒）獨立換行
+    text = text.replace(/([^\n])\s*([壹貳參肆伍陸柒捌玖拾]、)/g, '$1\n\n$2');
+
+    // 3. 說明／擬辦／決議後緊接「一、」時換行
+    text = text.replace(/(說明|擬辦|決議|討論事項|報告事項|結論)[：:]\s*(一、)/g, '$1：\n$2');
+
+    // 4. 條列項次「一、」「二、」... 前有句號、分號、冒號或括號時自動換行
+    text = text.replace(/([。；：）」』])\s*([一二三四五六七八九十]+、)/g, '$1\n$2');
+
+    // 5. 次項次「(一)」「（一）」前有句號、分號、冒號時自動換行縮排
+    text = text.replace(/([。；：])\s*([（(][一二三四五六七八九十]+[）)])/g, '$1\n  $2');
+
+    // 6. 會議紀錄「1.主辦單位」「2.協辦單位」「3.辦理期限」前有句號或冒號時換行縮排
+    text = text.replace(/([。；：])\s*(\d+\.\s*(?:主辦單位|協辦單位|辦理期限)[：:])/g, '$1\n    $2');
+  }
+
+  // 清除多餘空白行（最多保留一個空行）
+  return text.replace(/\n{3,}/g, '\n\n').trim();
+}
+
 export function showToast(msg) {
   const toast = document.getElementById('toast');
   const toastMsg = document.getElementById('toast-msg');
@@ -253,7 +290,8 @@ export function renderAuditDashboard(result, customTimestamp = null) {
   }
 
   // 9. Improved Text
-  document.getElementById('improved-text-box').textContent = result.improvedText || '（無修訂文字內容）';
+  const formattedImproved = formatImprovedText(result.improvedText, appState.currentMode);
+  document.getElementById('improved-text-box').textContent = formattedImproved || '（無修訂文字內容）';
   const procBox = document.getElementById('procurement-note-box');
   const procText = document.getElementById('procurement-note-text');
   if (result.procurementNote && result.procurementNote.trim()) {
