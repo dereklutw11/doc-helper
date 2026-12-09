@@ -155,9 +155,9 @@ function switchMode(modeKey, { skipToast = false, preserveInput = false } = {}) 
     if (m2Label) m2Label.textContent = '稱謂與法規';
   }
 
-  const briefHelper = document.getElementById('brief-draft-helper');
-  if (briefHelper) {
-    briefHelper.classList.toggle('hidden', !(modeKey === 'letter' || modeKey === 'memo'));
+  const briefBtn = document.getElementById('btn-load-brief-example');
+  if (briefBtn) {
+    briefBtn.classList.toggle('hidden', !(modeKey === 'letter' || modeKey === 'memo'));
   }
 
   const showOfficialSections = modeKey === 'letter' || modeKey === 'memo' || modeKey === 'minutes';
@@ -302,6 +302,9 @@ async function restoreHistoryById(id) {
     : '';
   renderAuditDashboard(detail.result, timeStr);
   toggleHistoryDrawer(false);
+  if (window.innerWidth < 1024) {
+    document.getElementById('audit-result-container')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
   showToast(`已還原歷史紀錄：「${detail.title}」`);
 }
 
@@ -603,6 +606,47 @@ function bindEvents() {
         }
       }
     }
+  });
+
+  // Escape key closes drawer/modal
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      toggleHistoryDrawer(false);
+      document.getElementById('modal-api-settings')?.classList.add('hidden');
+    }
+  });
+
+  // Drag & Drop support for main file, reference basis, and attachments
+  function attachDropZone(elementId, onFilesDropped) {
+    const el = document.getElementById(elementId);
+    if (!el) return;
+    const highlightClasses = ['border-brand-500', 'bg-brand-50/40', 'dark:bg-indigo-950/40'];
+    el.addEventListener('dragover', e => {
+      e.preventDefault();
+      el.classList.add(...highlightClasses);
+    });
+    el.addEventListener('dragleave', () => {
+      el.classList.remove(...highlightClasses);
+    });
+    el.addEventListener('drop', e => {
+      e.preventDefault();
+      el.classList.remove(...highlightClasses);
+      const files = Array.from(e.dataTransfer?.files || []);
+      if (files.length > 0) onFilesDropped(files);
+    });
+  }
+
+  attachDropZone('file-dropzone', files => {
+    handleFileUpload({ target: { files: [files[0]], value: '' } });
+  });
+  attachDropZone('basis-files-input', files => {
+    handleBasisFilesUpload({ target: { files, value: '' } });
+  });
+  attachDropZone('reference-basis-section', files => {
+    handleBasisFilesUpload({ target: { files, value: '' } });
+  });
+  attachDropZone('attachment-upload-section', files => {
+    handleAttachmentUpload({ target: { files, value: '' } });
   });
 }
 

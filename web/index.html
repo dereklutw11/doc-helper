@@ -13,6 +13,8 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <!-- JSZip for .pptx parsing -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <!-- html2pdf.js for direct one-click PDF download -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <!-- Google Fonts: Inter & Noto Sans TC -->
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script>
@@ -84,11 +86,6 @@
           <span id="toast-msg">操作已就緒</span>
         </div>
 
-        <button type="button" id="btn-load-sample" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition flex items-center gap-1">
-          <i class="ph ph-sparkle text-sm"></i>
-          <span class="hidden sm:inline">範例</span>
-        </button>
-
         <button type="button" id="btn-open-history" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition flex items-center gap-1.5">
           <i class="ph ph-clock-counter-clockwise text-sm"></i>
           <span class="hidden sm:inline">紀錄</span>
@@ -130,21 +127,27 @@
     <!-- LEFT COLUMN: Clean Input Workbench (5 cols) -->
     <section class="min-w-0 w-full lg:col-span-5 flex flex-col gap-3 lg:sticky lg:top-20">
       <div class="surface-card p-4 flex flex-col gap-3">
-        <!-- Compact Header & 1-Line Mode Hint -->
-        <div class="flex items-center justify-between gap-2">
+        <!-- Compact Header & 1-Line Mode Hint + Unified Sample Buttons -->
+        <div class="flex flex-col gap-1.5">
           <p id="mode-description" class="text-xs text-slate-500 dark:text-slate-400 leading-snug">
             通泛排查文字與圖片 OCR 錯字、簡體、大陸用語及敏感特徵（不套用公文格式）。
           </p>
-          <div class="flex items-center gap-2 shrink-0">
-            <span id="char-count" class="text-[11px] text-slate-400 dark:text-slate-500 font-mono">0 字</span>
-            <button type="button" id="btn-clear-source" class="text-[11px] text-slate-400 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition">清空</button>
+          <div class="flex items-center justify-between gap-2 pt-0.5">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button type="button" id="btn-load-sample" class="px-2 py-1 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-medium flex items-center gap-1 transition">
+                <i class="ph ph-sparkle text-brand-600 dark:text-indigo-400"></i>
+                <span>帶入範例</span>
+              </button>
+              <button type="button" id="btn-load-brief-example" class="hidden px-2 py-1 rounded-md bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-brand-700 dark:text-indigo-300 text-[11px] font-medium flex items-center gap-1 transition">
+                <i class="ph ph-magic-wand"></i>
+                <span>簡述生稿範例</span>
+              </button>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <span id="char-count" class="text-[11px] text-slate-400 dark:text-slate-500 font-mono">0 字</span>
+              <button type="button" id="btn-clear-source" class="text-[11px] text-slate-400 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition">清空</button>
+            </div>
           </div>
-        </div>
-
-        <!-- Subtle Brief Draft Helper (Letter / Memo only) -->
-        <div id="brief-draft-helper" class="hidden flex items-center justify-between px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 text-[11px] text-slate-600 dark:text-slate-300">
-          <span>可直接輸入一兩句需求由 AI 擬稿</span>
-          <button type="button" id="btn-load-brief-example" class="font-medium text-brand-600 dark:text-indigo-400 hover:text-brand-700 dark:hover:text-indigo-300 underline underline-offset-2">帶入簡述範例</button>
         </div>
 
         <!-- Spacious Primary Textarea -->
@@ -190,10 +193,10 @@
           </div>
         </div>
 
-        <!-- Compact Upload Bar -->
-        <label for="file-upload-input" class="cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition text-xs text-slate-600 dark:text-slate-300">
-          <i class="ph ph-paperclip text-sm text-slate-500 dark:text-slate-400"></i>
-          <span>上傳 Word (.docx)、簡報 (.pptx) 或圖片</span>
+        <!-- Compact Upload Bar (Supports Click & Drag-and-Drop) -->
+        <label id="file-dropzone" for="file-upload-input" class="cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition text-xs text-slate-600 dark:text-slate-300">
+          <i class="ph ph-upload-simple text-sm text-slate-500 dark:text-slate-400"></i>
+          <span>點擊或拖拉上傳 Word (.docx)、簡報 (.pptx) 或圖片</span>
           <input id="file-upload-input" type="file" accept=".docx,.pptx,.txt,image/*" class="hidden" />
         </label>
 
@@ -307,14 +310,14 @@
               </div>
             </div>
 
-            <!-- Export Actions -->
+            <!-- Export Actions (Unified Visual Style) -->
             <div class="flex items-center flex-wrap gap-1.5 shrink-0">
               <button type="button" id="btn-copy-full-top" class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-medium flex items-center gap-1 transition">
-                <i class="ph ph-copy text-sm"></i>
+                <i class="ph ph-copy text-sm text-slate-500 dark:text-slate-400"></i>
                 <span>複製</span>
               </button>
-              <button type="button" id="btn-export-word" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-medium flex items-center gap-1 transition">
-                <i class="ph ph-file-doc text-sm"></i>
+              <button type="button" id="btn-export-word" class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-medium flex items-center gap-1 transition">
+                <i class="ph ph-file-doc text-sm text-blue-600 dark:text-blue-400"></i>
                 <span>Word</span>
               </button>
               <button type="button" id="btn-export-pdf" class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-medium flex items-center gap-1 transition">
@@ -433,14 +436,17 @@
   <div id="history-drawer" class="hidden fixed inset-0 z-50 flex justify-end">
     <div id="history-drawer-backdrop" class="fixed inset-0 bg-slate-900/40 dark:bg-black/60 backdrop-blur-xs"></div>
     <aside class="relative z-10 w-full max-w-md bg-white dark:bg-slate-900 h-full shadow-2xl border-l border-slate-200 dark:border-slate-800 flex flex-col">
-      <div class="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-        <div>
-          <h3 class="font-semibold text-sm text-slate-900 dark:text-slate-100">歷史紀錄</h3>
-          <span id="history-storage-badge" class="text-[11px] text-slate-500 dark:text-slate-400">本機暫存模式</span>
+      <div class="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <button type="button" id="btn-close-history" class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium flex items-center gap-1 transition">
+            <i class="ph ph-arrow-left text-sm"></i>
+            <span>返回</span>
+          </button>
+          <div>
+            <h3 class="font-semibold text-sm text-slate-900 dark:text-slate-100 leading-tight">歷史紀錄</h3>
+            <span id="history-storage-badge" class="text-[11px] text-slate-500 dark:text-slate-400">本機暫存模式</span>
+          </div>
         </div>
-        <button type="button" id="btn-close-history" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
-          <i class="ph ph-x text-lg"></i>
-        </button>
       </div>
 
       <div class="p-3 border-b border-slate-200/80 dark:border-slate-800 space-y-2 text-xs bg-slate-50/50 dark:bg-slate-800/40">

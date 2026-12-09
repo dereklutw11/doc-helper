@@ -168,10 +168,14 @@ function buildAuditReportHtml({ forWord = false } = {}) {
     ${typoRowsHtml}
   </table>
   <h3 style="color:#1e293b;font-size:13pt;margin:14pt 0 6pt 0;">${escapeHtml(spec.improvedTitle)}</h3>
-  <div style="border:1px solid #cbd5e1;padding:12pt 14pt;background:#f8fafc;">
-    ${improvedParagraphsHtml}
-  </div>
-  ${r.procurementNote ? `<p style="color:#3730a3;font-weight:bold;margin:10pt 0 0 0;font-size:11pt;">※ ${escapeHtml(r.procurementNote)}</p>` : ''}
+  <table border="1" cellspacing="0" cellpadding="12" style="width:100%;border-collapse:collapse;margin-bottom:10pt;">
+    <tr>
+      <td style="border:1px solid #cbd5e1;background:#f8fafc;padding:12pt 14pt;">
+        ${improvedParagraphsHtml}
+      </td>
+    </tr>
+  </table>
+  ${r.procurementNote && !/^無採購相關法規適用[。.]?$/.test(r.procurementNote.trim()) ? `<p style="color:#3730a3;font-weight:bold;margin:10pt 0 0 0;font-size:11pt;">※ ${escapeHtml(r.procurementNote)}</p>` : ''}
   <hr style="border:none;border-top:1px solid #cbd5e1;margin:18pt 0 8pt 0;">
   <p style="font-weight:bold;color:#b45309;font-size:11pt;margin:0;">※ 此成果為AI檢核，提送前請務必再次檢視確認</p>
 </body>
@@ -199,13 +203,58 @@ export function exportAuditToWord() {
   showToast('已匯出 Word 檢核報告書！');
 }
 
-export function exportAuditToPdf() {
+export async function exportAuditToPdf() {
   if (!appState.lastAuditResult) {
     showToast('請先執行檢核後再匯出 PDF 報告');
     return;
   }
 
+  const spec = MODE_SPECS[appState.currentMode];
+  const fileName = `檢核報告_${spec.title}_${new Date().toISOString().slice(0, 10)}.pdf`;
   const htmlDoc = buildAuditReportHtml({ forWord: false });
+
+  // 優先使用 html2pdf 一鍵直接下載 .pdf 檔案
+  if (typeof html2pdf === 'function') {
+    showToast('正在產生 PDF 檔案，請稍候...');
+    const parser = new DOMParser();
+    const parsed = parser.parseFromString(htmlDoc, 'text/html');
+    const wrapper = document.createElement('div');
+    wrapper.style.width = '180mm';
+    wrapper.style.padding = '4mm';
+    wrapper.style.background = '#ffffff';
+    wrapper.style.color = '#0f172a';
+    wrapper.style.fontFamily = '"Noto Sans TC", "Microsoft JhengHei", "DFKai-SB", sans-serif';
+    wrapper.innerHTML = parsed.body.innerHTML;
+
+    const host = document.createElement('div');
+    host.style.position = 'fixed';
+    host.style.left = '-9999px';
+    host.style.top = '0';
+    host.appendChild(wrapper);
+    document.body.appendChild(host);
+
+    try {
+      await html2pdf()
+        .set({
+          margin: [12, 12, 12, 12],
+          filename: fileName,
+          image: { type: 'jpeg', quality: 0.98 },
+          html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+          pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+        })
+        .from(wrapper)
+        .save();
+      showToast('已下載 PDF 檢核報告書！');
+      return;
+    } catch (err) {
+      console.error('PDF 產生異常，改用列印備援:', err);
+    } finally {
+      if (host.parentNode) document.body.removeChild(host);
+    }
+  }
+
+  // 備援：若套件未載入則改開列印另存 PDF
   const iframe = document.createElement('iframe');
   iframe.style.position = 'fixed';
   iframe.style.right = '0';

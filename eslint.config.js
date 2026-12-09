@@ -13,7 +13,8 @@ export default [
       globals: {
         ...globals.browser,
         mammoth: 'readonly',
-        JSZip: 'readonly'
+        JSZip: 'readonly',
+        html2pdf: 'readonly'
       }
     },
     rules: {
