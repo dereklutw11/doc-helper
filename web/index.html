@@ -55,18 +55,18 @@
   </script>
   <link rel="stylesheet" href="./css/styles.css">
 </head>
-<body class="min-h-screen flex flex-col antialiased selection:bg-brand-100 selection:text-brand-700 dark:selection:bg-indigo-500/30 dark:selection:text-indigo-200">
+<body class="min-h-screen flex flex-col overflow-x-hidden antialiased selection:bg-brand-100 selection:text-brand-700 dark:selection:bg-indigo-500/30 dark:selection:text-indigo-200">
 
   <!-- Minimalist Top Navigation Bar -->
-  <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800">
-    <div class="max-w-[1440px] mx-auto px-4 lg:px-6 h-14 flex items-center justify-between gap-3">
+  <header class="sticky top-0 z-30 w-full bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800">
+    <div class="w-full max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 h-14 flex items-center justify-between gap-2 sm:gap-3">
       <!-- Brand (CECI logo wrapped with crisp light pill in dark mode to preserve corporate colors) -->
-      <div class="flex items-center gap-2.5 shrink-0">
-        <div class="flex items-center dark:bg-white/95 dark:px-2 dark:py-0.5 dark:rounded-md transition">
-          <img src="./assets/ceci.png" alt="台灣世曦 CECI" class="h-7 w-auto object-contain select-none" />
+      <div class="flex items-center gap-2 shrink-0 min-w-0">
+        <div class="flex items-center dark:bg-white/95 dark:px-1.5 dark:py-0.5 dark:rounded-md transition">
+          <img src="./assets/ceci.png" alt="台灣世曦 CECI" class="h-6 sm:h-7 w-auto object-contain select-none" />
         </div>
-        <div class="h-4 w-px bg-slate-200 dark:bg-slate-700"></div>
-        <h1 class="font-semibold text-slate-900 dark:text-slate-100 text-sm tracking-tight">公文小老師</h1>
+        <div class="h-4 w-px bg-slate-200 dark:bg-slate-700 hidden xs:block sm:block"></div>
+        <h1 class="font-semibold text-slate-900 dark:text-slate-100 text-xs sm:text-sm tracking-tight truncate">公文小老師</h1>
       </div>
 
       <!-- Segmented Mode Switcher (Desktop) -->
@@ -104,7 +104,7 @@
         <div class="h-4 w-px bg-slate-200 dark:bg-slate-700 mx-0.5 hidden sm:block"></div>
 
         <!-- Model Selector -->
-        <select id="ai-quick-model" aria-label="選擇 AI 模型" class="bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 py-1.5 px-2.5 outline-none cursor-pointer transition">
+        <select id="ai-quick-model" aria-label="選擇 AI 模型" class="max-w-[116px] sm:max-w-none truncate bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 py-1.5 px-2 sm:px-2.5 outline-none cursor-pointer transition">
           <option value="gemini-3.5-flash-lite" selected>Gemini 3.5 Flash Lite (預設)</option>
           <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (高精度)</option>
         </select>
@@ -125,10 +125,10 @@
   </header>
 
   <!-- Main Workspace: Split Left Input / Right Tabbed Results -->
-  <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 lg:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+  <main class="flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 py-4 sm:py-5 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
 
     <!-- LEFT COLUMN: Clean Input Workbench (5 cols) -->
-    <section class="lg:col-span-5 flex flex-col gap-3 lg:sticky lg:top-20">
+    <section class="min-w-0 w-full lg:col-span-5 flex flex-col gap-3 lg:sticky lg:top-20">
       <div class="surface-card p-4 flex flex-col gap-3">
         <!-- Compact Header & 1-Line Mode Hint -->
         <div class="flex items-center justify-between gap-2">
@@ -257,7 +257,7 @@
     </section>
 
     <!-- RIGHT COLUMN: Tabbed Audit Result Workbench (7 cols) -->
-    <section class="lg:col-span-7 flex flex-col gap-3">
+    <section class="min-w-0 w-full lg:col-span-7 flex flex-col gap-3">
 
       <!-- Loading State -->
       <div id="audit-loading" class="hidden surface-card p-12 flex flex-col items-center justify-center text-center gap-3">
@@ -308,14 +308,18 @@
             </div>
 
             <!-- Export Actions -->
-            <div class="flex items-center gap-1.5 shrink-0">
+            <div class="flex items-center flex-wrap gap-1.5 shrink-0">
               <button type="button" id="btn-copy-full-top" class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-medium flex items-center gap-1 transition">
                 <i class="ph ph-copy text-sm"></i>
                 <span>複製</span>
               </button>
               <button type="button" id="btn-export-word" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-medium flex items-center gap-1 transition">
                 <i class="ph ph-file-doc text-sm"></i>
-                <span>匯出 Word</span>
+                <span>Word</span>
+              </button>
+              <button type="button" id="btn-export-pdf" class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-medium flex items-center gap-1 transition">
+                <i class="ph ph-file-pdf text-sm text-rose-600 dark:text-rose-400"></i>
+                <span>PDF</span>
               </button>
             </div>
           </div>

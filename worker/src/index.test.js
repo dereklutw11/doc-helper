@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import worker from './index.js';
+import worker, { resetKeyCooldownsForTest } from './index.js';
 
 const ALLOWED_ORIGIN = 'https://doc-checker.pages.dev';
 
@@ -15,6 +15,7 @@ function createEnv(overrides = {}) {
 describe('Cloudflare Worker Security & Failover', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    resetKeyCooldownsForTest();
   });
 
   it('rejects unauthorized Origin with 403 Forbidden', async () => {
@@ -167,6 +168,66 @@ describe('Cloudflare Worker Security & Failover', () => {
     });
     const okRes = await worker.fetch(allowedReq, env);
     expect(okRes.status).toBe(200);
+  });
+
+  it('retries free key once on 503 spike and succeeds on Free-Tier without using paid key', async () => {
+    let calls = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async url => {
+        calls += 1;
+        expect(url).toContain('free-key-1');
+        if (calls === 1) {
+          return new Response(JSON.stringify({ error: { code: 503 } }), { status: 503 });
+        }
+        return new Response(JSON.stringify({ candidates: [{ ok: true }] }), { status: 200 });
+      })
+    );
+
+    const req = new Request('https://doc-ai-proxy.example.workers.dev/', {
+      method: 'POST',
+      headers: { Origin: ALLOWED_ORIGIN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'gemini-3.5-flash-lite', contents: [] })
+    });
+
+    const res = await worker.fetch(req, createEnv());
+    expect(res.status).toBe(200);
+    expect(res.headers.get('X-Key-Tier')).toBe('Free-Tier');
+    expect(calls).toBe(2);
+  });
+
+  it('cools down a 429 free key so the next request skips directly to paid key', async () => {
+    const calledUrls = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async url => {
+        calledUrls.push(url);
+        if (url.includes('free-key-1')) {
+          return new Response(JSON.stringify({ error: { code: 429 } }), { status: 429 });
+        }
+        return new Response(JSON.stringify({ candidates: [{ ok: true }] }), { status: 200 });
+      })
+    );
+
+    const makeReq = () =>
+      new Request('https://doc-ai-proxy.example.workers.dev/', {
+        method: 'POST',
+        headers: { Origin: ALLOWED_ORIGIN, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'gemini-3.5-flash-lite', contents: [] })
+      });
+
+    // First request hits free-key-1 (429) -> falls back to paid-key-2
+    const res1 = await worker.fetch(makeReq(), createEnv());
+    expect(res1.status).toBe(200);
+    expect(res1.headers.get('X-Key-Tier')).toBe('Paid-Tier');
+    expect(calledUrls.length).toBe(2);
+
+    // Second request immediately skips cooled-down free-key-1 -> goes straight to paid-key-2
+    const res2 = await worker.fetch(makeReq(), createEnv());
+    expect(res2.status).toBe(200);
+    expect(res2.headers.get('X-Key-Tier')).toBe('Paid-Tier');
+    expect(calledUrls.length).toBe(3);
+    expect(calledUrls[2]).toContain('paid-key-2');
   });
 
   it('returns 503 with D1_NOT_CONFIGURED on /api/history when DB binding is absent', async () => {

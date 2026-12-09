@@ -1,10 +1,11 @@
 /**
  * 公文小老師 AI 檢核系統 — Cloudflare Worker 雙軌階梯與地區容錯代理
- * 1. 優先使用第 1 組免費金鑰，僅遇 HTTP 429 (配額耗盡) 或 503 (滿載) 才自動切換第 2 組付費金鑰
- * 2. 跨區節點備援：解決香港/受限節點呼叫 Google API 偶發之 400 User location is not supported
- * 3. 模型白名單與參數相容：呼叫 gemini-3.5-flash-lite 自動移除 temperature/topP/topK
- * 4. 資安防護：動態 Origin 白名單 (403)、方法限制 (405)、封包實際大小 <= 5MB (413)
- * 5. 整合共享歷史紀錄 API (/api/history) 與 Google 權限控管介面 (auth.js)
+ * 1. 免費金鑰池優先（前 N-1 把為免費池，最後 1 把為付費保底；僅 1 把時直接使用）
+ * 2. 免費層遇 503 尖峰滿載時進行 1 次極短 250ms 重試；遇 429 額滿時標記 60 秒冷卻跳過，不浪費延遲
+ * 3. 跨區節點備援：解決香港/受限節點呼叫 Google API 偶發之 400 User location is not supported
+ * 4. 模型白名單與參數相容：3.5-flash-lite 自動移除不支援參數；4-hydrogen 預設 medium 思考深度
+ * 5. 資安防護：動態 Origin 白名單 (403)、方法限制 (405)、封包實際大小 <= 5MB (413)
+ * 6. 整合共享歷史紀錄 API (/api/history) 與 Google 權限控管介面 (auth.js)
  */
 
 import { authenticateRequest } from './auth.js';
@@ -12,6 +13,9 @@ import { handleHistoryRequest } from './history.js';
 
 const MAX_PAYLOAD_BYTES = 5 * 1024 * 1024; // 5MB
 const ALLOWED_MODELS = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
+const FREE_KEY_COOLDOWN_MS = 60 * 1000; // 免費金鑰遇 429 後冷卻 60 秒
+const FREE_503_RETRY_DELAY_MS = 250;    // 免費金鑰遇 503 尖峰先極短等待 250ms 重試 1 次
+
 const DEFAULT_ALLOWED_ORIGINS = [
   'https://doc-checker-7el.pages.dev',
   'https://doc-checker.pages.dev',
@@ -20,6 +24,15 @@ const DEFAULT_ALLOWED_ORIGINS = [
   'http://127.0.0.1:5500',
   'http://127.0.0.1:3000'
 ];
+
+// Isolate 內免費金鑰冷卻表與輪詢指標（避免重複撞擊剛滿額的免費金鑰）
+const freeKeyCooldownUntil = new Map();
+let freePoolCursor = 0;
+
+export function resetKeyCooldownsForTest() {
+  freeKeyCooldownUntil.clear();
+  freePoolCursor = 0;
+}
 
 function getAllowedOrigins(env) {
   if (!env?.ALLOWED_ORIGINS) return DEFAULT_ALLOWED_ORIGINS;
@@ -54,18 +67,88 @@ function jsonError(message, status, extraHeaders = {}) {
   });
 }
 
+function buildCandidateKeys(keyList) {
+  if (keyList.length === 1) {
+    return [{ apiKey: keyList[0], tier: 'Free-Tier', isFree: true }];
+  }
+
+  const paidKey = keyList[keyList.length - 1];
+  const freeKeys = keyList.slice(0, -1);
+  const now = Date.now();
+
+  // 從免費池輪詢起點排序，並跳過正在 429 冷卻中的免費金鑰
+  const start = freePoolCursor % freeKeys.length;
+  freePoolCursor = (freePoolCursor + 1) % freeKeys.length;
+
+  const orderedFree = [];
+  for (let offset = 0; offset < freeKeys.length; offset++) {
+    const key = freeKeys[(start + offset) % freeKeys.length];
+    const cooldownEnd = freeKeyCooldownUntil.get(key) || 0;
+    if (now >= cooldownEnd) {
+      orderedFree.push({ apiKey: key, tier: 'Free-Tier', isFree: true });
+    }
+  }
+
+  return [...orderedFree, { apiKey: paidKey, tier: 'Paid-Tier', isFree: false }];
+}
+
+async function callWithLocationFallback(apiKey, targetModel, clientPayload) {
+  const apiEndpoints = [
+    `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:generateContent?key=${apiKey}`,
+    `https://us-generativelanguage.googleapis.com/v1beta/models/${targetModel}:generateContent?key=${apiKey}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:generateContent?key=${apiKey}`
+  ];
+
+  let lastData = null;
+  let lastStatus = 500;
+
+  for (const endpoint of apiEndpoints) {
+    const googleResponse = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Client': 'gl-js/cloudflare-worker'
+      },
+      body: JSON.stringify(clientPayload)
+    });
+
+    const responseText = await googleResponse.text();
+    try {
+      lastData = JSON.parse(responseText);
+    } catch {
+      lastData = { raw: responseText };
+    }
+    lastStatus = googleResponse.status;
+
+    if (googleResponse.ok) {
+      return { ok: true, status: 200, data: lastData };
+    }
+
+    if (googleResponse.status === 429 || googleResponse.status === 503) {
+      return { ok: false, status: googleResponse.status, data: lastData };
+    }
+
+    const isLocationError = responseText.includes('User location is not supported');
+    if (!isLocationError) {
+      return { ok: false, status: googleResponse.status, data: lastData };
+    }
+
+    await new Promise(resolve => setTimeout(resolve, 150));
+  }
+
+  return { ok: false, status: lastStatus, data: lastData };
+}
+
 async function handleGeminiProxy(request, env, corsHeaders) {
   if (request.method !== 'POST') {
     return jsonError('Method Not Allowed. 請使用 POST 發送請求。', 405, corsHeaders);
   }
 
-  // 第一層檢查 Content-Length
   const contentLength = parseInt(request.headers.get('content-length') || '0', 10);
   if (contentLength > MAX_PAYLOAD_BYTES) {
     return jsonError('Payload Too Large: 單次上傳圖文封包不得超過 5MB。', 413, corsHeaders);
   }
 
-  // 第二層檢查實際封包位元組大小（防範 chunked 傳輸繞過）
   const rawBuffer = await request.arrayBuffer();
   if (rawBuffer.byteLength > MAX_PAYLOAD_BYTES) {
     return jsonError('Payload Too Large: 單次上傳圖文封包不得超過 5MB。', 413, corsHeaders);
@@ -96,9 +179,6 @@ async function handleGeminiProxy(request, env, corsHeaders) {
 
   delete clientPayload.model;
 
-  // 模型參數最佳化：
-  // 1. gemini-3.5-flash-lite 不支援 temperature / topP / topK / thinkingConfig，自動移除避免 400 錯誤
-  // 2. gemini-4-hydrogen 預設 thinkingLevel 為 high，改為 medium 兼顧高精準度與避免 Cloudflare 524 逾時
   if (targetModel === 'gemini-3.5-flash-lite' && clientPayload.generationConfig) {
     delete clientPayload.generationConfig.temperature;
     delete clientPayload.generationConfig.topP;
@@ -111,67 +191,43 @@ async function handleGeminiProxy(request, env, corsHeaders) {
     }
   }
 
+  const candidates = buildCandidateKeys(keyList);
   let lastResponseData = null;
   let lastStatus = 500;
-  let usedKeyIndex = 0;
+  let finalTier = 'Free-Tier';
 
-  // 雙軌階梯分流：優先使用第 1 組 (免費)，僅遇 429/503 才切換第 2 組 (付費)
-  for (let i = 0; i < keyList.length; i++) {
-    const apiKey = keyList[i];
-    usedKeyIndex = i;
+  for (const candidate of candidates) {
+    finalTier = candidate.tier;
+    let attempt = await callWithLocationFallback(candidate.apiKey, targetModel, clientPayload);
 
-    const apiEndpoints = [
-      `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:generateContent?key=${apiKey}`,
-      `https://us-generativelanguage.googleapis.com/v1beta/models/${targetModel}:generateContent?key=${apiKey}`,
-      `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:generateContent?key=${apiKey}`
-    ];
-
-    for (const endpoint of apiEndpoints) {
-      const googleResponse = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Goog-Api-Client': 'gl-js/cloudflare-worker'
-        },
-        body: JSON.stringify(clientPayload)
-      });
-
-      const responseText = await googleResponse.text();
-      try {
-        lastResponseData = JSON.parse(responseText);
-      } catch {
-        lastResponseData = { raw: responseText };
-      }
-      lastStatus = googleResponse.status;
-
-      if (googleResponse.ok) {
-        return new Response(JSON.stringify(lastResponseData), {
-          status: 200,
-          headers: {
-            ...corsHeaders,
-            'Content-Type': 'application/json; charset=utf-8',
-            'X-Model-Used': targetModel,
-            'X-Key-Tier': i === 0 ? 'Free-Tier' : 'Paid-Tier'
-          }
-        });
-      }
-
-      // 429 (配額耗盡) 或 503 (滿載)：中斷端點重試，立即切換下一組金鑰
-      if (googleResponse.status === 429 || googleResponse.status === 503) {
-        break;
-      }
-
-      // 非地區限制錯誤（如參數格式錯誤）：不重試其他端點
-      const isLocationError = responseText.includes('User location is not supported');
-      if (!isLocationError) {
-        break;
-      }
-
-      await new Promise(resolve => setTimeout(resolve, 150));
+    // 免費層遇 503 瞬間尖峰：等待 250ms 快速重試 1 次，提高免費成功率且幾乎無感
+    if (!attempt.ok && attempt.status === 503 && candidate.isFree) {
+      await new Promise(resolve => setTimeout(resolve, FREE_503_RETRY_DELAY_MS));
+      attempt = await callWithLocationFallback(candidate.apiKey, targetModel, clientPayload);
     }
 
-    // 若非 429 / 503 失敗，不浪費下一把付費金鑰
-    if (lastStatus !== 429 && lastStatus !== 503) {
+    lastResponseData = attempt.data;
+    lastStatus = attempt.status;
+
+    if (attempt.ok) {
+      return new Response(JSON.stringify(attempt.data), {
+        status: 200,
+        headers: {
+          ...corsHeaders,
+          'Content-Type': 'application/json; charset=utf-8',
+          'X-Model-Used': targetModel,
+          'X-Key-Tier': candidate.tier
+        }
+      });
+    }
+
+    // 免費金鑰遇 429 額滿：標記冷卻 60 秒，避免後續請求重複浪費時間
+    if (attempt.status === 429 && candidate.isFree) {
+      freeKeyCooldownUntil.set(candidate.apiKey, Date.now() + FREE_KEY_COOLDOWN_MS);
+    }
+
+    // 若非 429 / 503 失敗（例如參數錯誤），直接中止不浪費下一把付費金鑰
+    if (attempt.status !== 429 && attempt.status !== 503) {
       break;
     }
   }
@@ -182,7 +238,7 @@ async function handleGeminiProxy(request, env, corsHeaders) {
       ...corsHeaders,
       'Content-Type': 'application/json; charset=utf-8',
       'X-Model-Used': targetModel,
-      'X-Key-Tier-Final': usedKeyIndex === 0 ? 'Free-Tier' : 'Paid-Tier'
+      'X-Key-Tier-Final': finalTier
     }
   });
 }
@@ -193,7 +249,6 @@ export default {
     const origin = request.headers.get('Origin') || '';
     const { isAllowed, headers: corsHeaders } = buildCorsHeaders(origin, allowedOrigins);
 
-    // 處理預檢請求 (OPTIONS)
     if (request.method === 'OPTIONS') {
       if (!isAllowed) {
         return jsonError('Forbidden: 拒絕未經授權的外部網域預檢。', 403);
@@ -201,12 +256,10 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders });
     }
 
-    // 資安防護：非允許來源一律 403 阻斷
     if (!isAllowed) {
       return jsonError('Forbidden: 拒絕未經授權的外部網域呼叫。', 403);
     }
 
-    // 身分驗證與 Google 權限控管（預設關閉，AUTH_REQUIRED="true" 時強制攔截）
     const auth = await authenticateRequest(request, env);
     if (!auth.ok) {
       return jsonError(auth.error, auth.status, corsHeaders);
@@ -216,7 +269,6 @@ export default {
     const pathname = url.pathname.replace(/\/+$/, '') || '/';
 
     try {
-      // 身分狀態查詢（供未來前端判斷登入者）
       if (pathname === '/api/me' && request.method === 'GET') {
         return new Response(
           JSON.stringify({
@@ -231,12 +283,10 @@ export default {
         );
       }
 
-      // 共享歷史紀錄 API (/api/history)
       if (pathname === '/api/history' || pathname.startsWith('/api/history/')) {
         return await handleHistoryRequest(request, env, corsHeaders, auth.user);
       }
 
-      // 主 AI 檢核代理端點 (/)
       if (pathname === '/') {
         return await handleGeminiProxy(request, env, corsHeaders);
       }

@@ -35,7 +35,7 @@ import {
   showToast,
   switchResultTab
 } from './ui-renderer.js';
-import { copyImprovedVersion, copySelectedPortion, exportAuditToWord } from './exporter.js';
+import { copyImprovedVersion, copySelectedPortion, exportAuditToPdf, exportAuditToWord } from './exporter.js';
 import { cycleThemePreference, initThemeWatcher } from './theme.js';
 
 function updateHeaderModelIndicator() {
@@ -553,6 +553,7 @@ function bindEvents() {
   document.getElementById('btn-copy-full-bottom')?.addEventListener('click', copyImprovedVersion);
   document.getElementById('btn-copy-selected')?.addEventListener('click', copySelectedPortion);
   document.getElementById('btn-export-word')?.addEventListener('click', exportAuditToWord);
+  document.getElementById('btn-export-pdf')?.addEventListener('click', exportAuditToPdf);
 
   // History filter & item actions
   document.getElementById('history-filter-mode')?.addEventListener('change', e => {
