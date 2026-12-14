@@ -8,7 +8,7 @@ import { DEFAULT_MODEL, PROXY_BASE_URL, STORAGE_KEYS } from './config.js';
 import { requestCloudAiProxy } from './api-client.js';
 
 export const MAX_AUDIO_BYTES = 200 * 1024 * 1024; // 200MB
-const CHUNK_SIZE = 4 * 1024 * 1024;               // 4MB per chunk
+const DEFAULT_CHUNK_SIZE = 8 * 1024 * 1024;       // 8MB（符合 Google Files API 8,388,608 bytes 最小分塊粒度）
 const MAX_CHUNK_RETRIES = 3;
 
 export function validateAudioFile(file) {
@@ -79,13 +79,17 @@ export async function uploadAudioResumable(file, onProgress = () => {}) {
     throw new Error(initData?.error || `無法初始化錄音上傳 (${initRes.status})`);
   }
 
-  const { uploadUrl, keyIndex } = initData;
+  const { uploadUrl, keyIndex, chunkGranularity } = initData;
+  const chunkSize =
+    Number.isFinite(chunkGranularity) && chunkGranularity > 0 && chunkGranularity <= 10 * 1024 * 1024
+      ? chunkGranularity
+      : DEFAULT_CHUNK_SIZE;
 
-  // 2. 逐塊 4MB 續傳
+  // 2. 逐塊 8MB 續傳
   let offset = 0;
   let uploadedFile = null;
   while (offset < file.size) {
-    const end = Math.min(offset + CHUNK_SIZE, file.size);
+    const end = Math.min(offset + chunkSize, file.size);
     const isFinal = end >= file.size;
     const chunkBlob = file.slice(offset, end);
     const command = isFinal ? 'upload, finalize' : 'upload';

@@ -6,8 +6,11 @@
  */
 
 const MAX_AUDIO_BYTES = 200 * 1024 * 1024; // 200MB
-const MAX_CHUNK_BYTES = 8 * 1024 * 1024;   // 單塊上限 8MB（前端預設每塊 4MB）
-const ALLOWED_UPLOAD_PREFIX = 'https://generativelanguage.googleapis.com/upload/';
+const MAX_CHUNK_BYTES = 10 * 1024 * 1024;  // 單塊上限 10MB（Google Resumable Upload 規定每塊須為 8MB 整數倍）
+const ALLOWED_UPLOAD_PREFIXES = [
+  'https://generativelanguage.googleapis.com/upload/',
+  'https://us-generativelanguage.googleapis.com/upload/'
+];
 
 function jsonResponse(data, status, corsHeaders) {
   return new Response(JSON.stringify(data), {
@@ -87,12 +90,14 @@ export async function handleAudioRequest(request, env, corsHeaders) {
       lastStatus = initRes.status;
       if (initRes.ok) {
         const uploadUrl = initRes.headers.get('x-goog-upload-url');
+        const granularity = parseInt(initRes.headers.get('x-goog-upload-chunk-granularity') || '8388608', 10);
         if (!uploadUrl) {
           return jsonResponse({ error: 'Google Files API 未回傳上傳網址' }, 502, corsHeaders);
         }
         return jsonResponse(
           {
             uploadUrl,
+            chunkGranularity: Number.isFinite(granularity) && granularity > 0 ? granularity : 8388608,
             keyIndex: i,
             tier: i === keys.length - 1 && keys.length > 1 ? 'Paid-Tier' : 'Free-Tier'
           },
@@ -117,13 +122,14 @@ export async function handleAudioRequest(request, env, corsHeaders) {
     const command = request.headers.get('X-Upload-Command') || 'upload';
 
     // SSRF 防護：僅允許轉發至 Google 官方上傳網域
-    if (!uploadUrl.startsWith(ALLOWED_UPLOAD_PREFIX)) {
+    const isAllowedUploadUrl = ALLOWED_UPLOAD_PREFIXES.some(prefix => uploadUrl.startsWith(prefix));
+    if (!isAllowedUploadUrl) {
       return jsonResponse({ error: 'Forbidden: 非法的上傳目標網址' }, 403, corsHeaders);
     }
 
     const chunkBuf = await request.arrayBuffer();
     if (chunkBuf.byteLength > MAX_CHUNK_BYTES) {
-      return jsonResponse({ error: '單一分塊大小不得超過 8MB' }, 413, corsHeaders);
+      return jsonResponse({ error: '單一分塊大小不得超過 10MB' }, 413, corsHeaders);
     }
 
     const res = await fetch(uploadUrl, {

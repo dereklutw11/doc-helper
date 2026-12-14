@@ -596,6 +596,9 @@ async function runAudioTranscription() {
     showToast(`語音辨識完成！共 ${segments.length} 段發言（核心：${getModelDisplayName(usedModel)}）`);
   } catch (err) {
     console.error('Audio Transcription Error:', err);
+    if (progressStage) progressStage.textContent = '上傳或辨識失敗，請重試';
+    if (progressPct) progressPct.textContent = '0%';
+    if (progressBar) progressBar.style.width = '0%';
     showToast(`錄音轉錄失敗：${err.message || '請稍後重試'}`);
   } finally {
     if (btn) btn.disabled = false;
