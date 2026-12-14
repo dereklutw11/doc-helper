@@ -62,7 +62,7 @@ function renderLinesAsParagraphs(rawText, mode, baseFontPt = 12) {
     let style = `margin:0 0 6pt 0;line-height:1.75;font-size:${baseFontPt}pt;`;
     if (/^第[一二三四五六七八九十]+章/.test(trimmed)) {
       style = 'margin:14pt 0 8pt 0;line-height:1.5;font-size:16pt;font-weight:bold;text-align:center;';
-    } else if (/^\d+\.\d+(\.\d+)?\s*/.test(trimmed)) {
+    } else if (/^\d+\.\d+/.test(trimmed)) {
       style = 'margin:10pt 0 5pt 0;line-height:1.6;font-size:14pt;font-weight:bold;';
     } else if (/^(受文者|發文日期|發文字號|速別|密等|附件|主旨|說明|擬辦|正本|副本|會議名稱|時間|地點|主席|紀錄|出列席人員|出席人員|列席人員)[：:]/.test(trimmed)) {
       style = `margin:9pt 0 4pt 0;line-height:1.75;font-size:${baseFontPt}pt;`;
@@ -166,17 +166,17 @@ function buildOfficialLetterBody(r) {
       <tr>
         <td style="border:none;width:65%;"></td>
         <td style="border:none;width:35%;font-size:10.5pt;line-height:1.6;">
-          檔　　號：<br>
+          檔&#12288;&#12288;號：<br>
           保存年限：
         </td>
       </tr>
     </table>
-    <p style="margin:6pt 0 14pt 0;font-size:18pt;font-weight:bold;text-align:center;letter-spacing:4pt;">　　　　　　　　函（稿）</p>
+    <p style="margin:6pt 0 14pt 0;font-size:18pt;font-weight:bold;text-align:center;letter-spacing:4pt;">&#12288;&#12288;&#12288;&#12288;&#12288;&#12288;函（稿）</p>
     ${
       hasHeaderMeta
         ? ''
-        : `<p style="margin:0 0 4pt 0;font-size:11pt;line-height:1.6;">發文日期：中華民國　　年　　月　　日</p>
-           <p style="margin:0 0 4pt 0;font-size:11pt;line-height:1.6;">發文字號：　　　字第　　　　　　號</p>
+        : `<p style="margin:0 0 4pt 0;font-size:11pt;line-height:1.6;">發文日期：中華民國&#12288;&#12288;年&#12288;&#12288;月&#12288;&#12288;日</p>
+           <p style="margin:0 0 4pt 0;font-size:11pt;line-height:1.6;">發文字號：&#12288;&#12288;&#12288;字第&#12288;&#12288;&#12288;&#12288;&#12288;&#12288;號</p>
            <p style="margin:0 0 4pt 0;font-size:11pt;line-height:1.6;">速別：普通件</p>
            <p style="margin:0 0 4pt 0;font-size:11pt;line-height:1.6;">密等及解密條件或保密期限：</p>
            <p style="margin:0 0 10pt 0;font-size:11pt;line-height:1.6;">附件：</p>`
@@ -205,10 +205,10 @@ function buildOfficialMemoBody(r) {
       <tr>
         <td style="border:none;width:65%;font-size:11pt;">
           承辦單位：<br>
-          日　　期：中華民國　　年　　月　　日
+          日&#12288;&#12288;期：中華民國&#12288;&#12288;年&#12288;&#12288;月&#12288;&#12288;日
         </td>
         <td style="border:none;width:35%;font-size:10.5pt;line-height:1.6;">
-          檔　　號：<br>
+          檔&#12288;&#12288;號：<br>
           保存年限：
         </td>
       </tr>
