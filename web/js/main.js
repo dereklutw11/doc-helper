@@ -41,10 +41,11 @@ import { copyImprovedVersion, copySelectedPortion, exportAuditToPdf, exportAudit
 import { cycleThemePreference, initThemeWatcher } from './theme.js';
 import {
   buildTranscriptPlainText,
-  transcribeUploadedAudio,
-  uploadAudioResumable,
+  transcribeAudioSmart,
   validateAudioFile
 } from './audio-transcriber.js';
+
+let audioTranscribeAbortController = null;
 
 function updateHeaderModelIndicator() {
   const model = getActiveModelName();
@@ -551,6 +552,24 @@ function handleAudioFileSelect(file) {
   showToast(`已載入錄音檔「${file.name}」`);
 }
 
+function syncTranscriptToUI(segments, speakers, { switchTab = false } = {}) {
+  appState.transcriptSegments = segments;
+  const nextSpeakerMap = {};
+  speakers.forEach(sp => {
+    nextSpeakerMap[sp] = appState.speakerMap[sp] || '';
+  });
+  appState.speakerMap = nextSpeakerMap;
+  renderTranscriptView(segments, appState.speakerMap);
+  if (switchTab) switchResultTab('transcript');
+
+  const plainText = buildTranscriptPlainText(segments, appState.speakerMap);
+  const textarea = document.getElementById('document-text');
+  if (textarea) {
+    textarea.value = plainText;
+    updateCharCounter();
+  }
+}
+
 async function runAudioTranscription() {
   if (!appState.audioFile) {
     showToast('請先選擇或拖拉會議錄音檔');
@@ -558,6 +577,8 @@ async function runAudioTranscription() {
   }
 
   const btn = document.getElementById('btn-run-audio-transcribe');
+  const stopBtn = document.getElementById('btn-stop-audio-transcribe');
+  const clearBtn = document.getElementById('btn-clear-audio');
   const progressBox = document.getElementById('audio-progress-container');
   const progressStage = document.getElementById('audio-progress-stage');
   const progressPct = document.getElementById('audio-progress-percent');
@@ -565,43 +586,63 @@ async function runAudioTranscription() {
   const modelSel = document.getElementById('audio-transcribe-model');
   const transcribeModel = modelSel?.value || DEFAULT_MODEL;
 
+  audioTranscribeAbortController = new AbortController();
   if (btn) btn.disabled = true;
+  if (clearBtn) clearBtn.disabled = true;
+  stopBtn?.classList.remove('hidden');
   progressBox?.classList.remove('hidden');
 
+  // 清空先前逐字稿準備逐段寫入
+  appState.transcriptSegments = [];
+  appState.speakerMap = {};
+
   try {
-    const { fileUri, mimeType } = await uploadAudioResumable(appState.audioFile, ({ percent, stage }) => {
-      if (progressStage) progressStage.textContent = stage;
-      if (progressPct) progressPct.textContent = `${percent}%`;
-      if (progressBar) progressBar.style.width = `${percent}%`;
+    const result = await transcribeAudioSmart(appState.audioFile, {
+      modelId: transcribeModel,
+      signal: audioTranscribeAbortController.signal,
+      onProgress: ({ percent, stage }) => {
+        if (progressStage) progressStage.textContent = stage;
+        if (progressPct) progressPct.textContent = `${percent}%`;
+        if (progressBar) progressBar.style.width = `${percent}%`;
+      },
+      onChunkComplete: ({ segments, speakers, sliceIndex }) => {
+        syncTranscriptToUI(segments, speakers, { switchTab: sliceIndex === 0 });
+      }
     });
 
-    const { segments, speakers, usedModel } = await transcribeUploadedAudio({
-      fileUri,
-      mimeType,
-      modelId: transcribeModel
-    });
-
-    appState.transcriptSegments = segments;
-    appState.speakerMap = Object.fromEntries(speakers.map(sp => [sp, '']));
-    renderTranscriptView(segments, appState.speakerMap);
-    switchResultTab('transcript');
-
-    const plainText = buildTranscriptPlainText(segments, appState.speakerMap);
-    const textarea = document.getElementById('document-text');
-    if (textarea) {
-      textarea.value = plainText;
-      updateCharCounter();
+    if (result.aborted) {
+      if (progressStage) {
+        progressStage.textContent = `已停止轉錄（已保留前 ${result.completedSlices}/${result.totalSlices} 段，共 ${result.segments.length} 段發言）`;
+      }
+      showToast(`已停止轉錄，已保留 ${result.segments.length} 段逐字稿`);
+    } else {
+      syncTranscriptToUI(result.segments, result.speakers, { switchTab: true });
+      const sliceInfo = result.totalSlices > 1 ? `（自動分 ${result.totalSlices} 段完成）` : '';
+      showToast(`語音辨識完成${sliceInfo}！共 ${result.segments.length} 段發言（核心：${getModelDisplayName(result.usedModel)}）`);
     }
-
-    showToast(`語音辨識完成！共 ${segments.length} 段發言（核心：${getModelDisplayName(usedModel)}）`);
   } catch (err) {
     console.error('Audio Transcription Error:', err);
-    if (progressStage) progressStage.textContent = '上傳或辨識失敗，請重試';
-    if (progressPct) progressPct.textContent = '0%';
-    if (progressBar) progressBar.style.width = '0%';
-    showToast(`錄音轉錄失敗：${err.message || '請稍後重試'}`);
+    if (Array.isArray(err.partialSegments) && err.partialSegments.length > 0) {
+      syncTranscriptToUI(err.partialSegments, err.partialSpeakers || [], { switchTab: true });
+      if (progressStage) progressStage.textContent = err.message;
+    } else {
+      if (progressStage) progressStage.textContent = '上傳或辨識失敗，請重試';
+      if (progressPct) progressPct.textContent = '0%';
+      if (progressBar) progressBar.style.width = '0%';
+    }
+    showToast(`錄音轉錄中斷：${err.message || '請稍後重試'}`);
   } finally {
+    audioTranscribeAbortController = null;
     if (btn) btn.disabled = false;
+    if (clearBtn) clearBtn.disabled = false;
+    stopBtn?.classList.add('hidden');
+  }
+}
+
+function stopAudioTranscription() {
+  if (audioTranscribeAbortController) {
+    audioTranscribeAbortController.abort();
+    showToast('正在停止語音轉錄，將保留已完成的段落...');
   }
 }
 
@@ -754,6 +795,7 @@ function bindEvents() {
     if (f) handleAudioFileSelect(f);
   });
   document.getElementById('btn-run-audio-transcribe')?.addEventListener('click', runAudioTranscription);
+  document.getElementById('btn-stop-audio-transcribe')?.addEventListener('click', stopAudioTranscription);
   document.getElementById('btn-clear-audio')?.addEventListener('click', () => clearAudioFile(true));
   document.getElementById('btn-apply-speakers')?.addEventListener('click', applySpeakerNamesFromInputs);
   document.getElementById('btn-generate-minutes-from-transcript')?.addEventListener('click', generateMinutesFromTranscript);

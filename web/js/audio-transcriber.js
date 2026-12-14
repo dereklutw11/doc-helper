@@ -1,6 +1,8 @@
 /**
- * 會議錄音檔分塊續傳（至多 200MB）與 AI 逐字稿＋發言者辨識模組
- * - 使用 Google 官方 Gemini Files API Resumable Upload（每塊 4MB，單塊失敗自動重試 3 次）
+ * 會議錄音檔分塊續傳（至多 200MB）與長錄音自動分段（每 10 分鐘切片）轉錄模組
+ * - 短錄音（≤ 10 分鐘）：直接分塊上傳並單次辨識
+ * - 長錄音（> 10 分鐘，如 2 小時會議）：在瀏覽器以 16kHz 單聲道 WAV 每 10 分鐘自動切片，
+ *   逐段上傳與辨識、自動校正全域時間軸偏移（sliceOffsetSec + localSec），並即時回傳進度渲染
  * - 語音轉錄預設走 gemini-3.5-flash-lite（快速省費），可由使用者手動切換為 gemini-4-hydrogen
  */
 
@@ -10,6 +12,9 @@ import { requestCloudAiProxy } from './api-client.js';
 export const MAX_AUDIO_BYTES = 200 * 1024 * 1024; // 200MB
 const DEFAULT_CHUNK_SIZE = 8 * 1024 * 1024;       // 8MB（符合 Google Files API 8,388,608 bytes 最小分塊粒度）
 const MAX_CHUNK_RETRIES = 3;
+const SLICE_DURATION_SEC = 600;                   // 每段 10 分鐘（600 秒）
+const TARGET_SAMPLE_RATE = 16000;                 // 16kHz 語音辨識最佳取樣率（大幅降低記憶體與上傳體積）
+const MAX_SLICE_TRANSCRIBE_RETRIES = 2;
 
 export function validateAudioFile(file) {
   if (!file) return { ok: false, message: '未選擇錄音檔案' };
@@ -35,9 +40,93 @@ export function formatSecondsToTimestamp(sec) {
   return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
-async function uploadChunkWithRetry({ uploadUrl, offset, command, chunkBlob }) {
+function writeAscii(view, offset, text) {
+  for (let i = 0; i < text.length; i++) {
+    view.setUint8(offset + i, text.charCodeAt(i));
+  }
+}
+
+function encodeMonoWavSlice(audioBuffer, startSample, endSample, fileName) {
+  const sampleRate = audioBuffer.sampleRate;
+  const numChannels = audioBuffer.numberOfChannels;
+  const safeStart = Math.max(0, Math.min(audioBuffer.length, startSample));
+  const safeEnd = Math.max(safeStart + 1, Math.min(audioBuffer.length, endSample));
+  const frameCount = safeEnd - safeStart;
+
+  const channelDatas = [];
+  for (let ch = 0; ch < numChannels; ch++) {
+    channelDatas.push(audioBuffer.getChannelData(ch));
+  }
+
+  const dataByteLength = frameCount * 2;
+  const buffer = new ArrayBuffer(44 + dataByteLength);
+  const view = new DataView(buffer);
+
+  writeAscii(view, 0, 'RIFF');
+  view.setUint32(4, 36 + dataByteLength, true);
+  writeAscii(view, 8, 'WAVE');
+  writeAscii(view, 12, 'fmt ');
+  view.setUint32(16, 16, true);            // PCM chunk size
+  view.setUint16(20, 1, true);             // AudioFormat: PCM
+  view.setUint16(22, 1, true);             // NumChannels: Mono
+  view.setUint32(24, sampleRate, true);    // SampleRate
+  view.setUint32(28, sampleRate * 2, true); // ByteRate
+  view.setUint16(32, 2, true);             // BlockAlign
+  view.setUint16(34, 16, true);            // BitsPerSample
+  writeAscii(view, 36, 'data');
+  view.setUint32(40, dataByteLength, true);
+
+  let writeOffset = 44;
+  for (let i = 0; i < frameCount; i++) {
+    let sum = 0;
+    for (let ch = 0; ch < numChannels; ch++) {
+      sum += channelDatas[ch][safeStart + i];
+    }
+    const sample = Math.max(-1, Math.min(1, sum / numChannels));
+    const int16 = sample < 0 ? Math.round(sample * 0x8000) : Math.round(sample * 0x7fff);
+    view.setInt16(writeOffset, int16, true);
+    writeOffset += 2;
+  }
+
+  return new File([buffer], fileName, { type: 'audio/wav' });
+}
+
+async function decodeAudioAtLowRate(file) {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) {
+    throw new Error('瀏覽器不支援 Web Audio API');
+  }
+
+  let ctx;
+  try {
+    ctx = new AudioCtx({ sampleRate: TARGET_SAMPLE_RATE });
+  } catch {
+    ctx = new AudioCtx();
+  }
+
+  try {
+    const arrayBuffer = await file.arrayBuffer();
+    const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
+    return audioBuffer;
+  } finally {
+    if (ctx && typeof ctx.close === 'function') {
+      ctx.close().catch(() => {});
+    }
+  }
+}
+
+function throwIfAborted(signal) {
+  if (signal?.aborted) {
+    const err = new Error('已由使用者停止語音轉錄');
+    err.name = 'AbortError';
+    throw err;
+  }
+}
+
+async function uploadChunkWithRetry({ uploadUrl, offset, command, chunkBlob, signal }) {
   let lastError = null;
   for (let attempt = 1; attempt <= MAX_CHUNK_RETRIES; attempt++) {
+    throwIfAborted(signal);
     try {
       const res = await fetch(`${PROXY_BASE_URL}/api/audio/chunk`, {
         method: 'POST',
@@ -46,13 +135,15 @@ async function uploadChunkWithRetry({ uploadUrl, offset, command, chunkBlob }) {
           'X-Upload-Offset': String(offset),
           'X-Upload-Command': command
         },
-        body: chunkBlob
+        body: chunkBlob,
+        signal
       });
 
       const data = await res.json();
       if (res.ok) return data;
       lastError = new Error(data?.error || `分塊上傳失敗 (${res.status})`);
     } catch (err) {
+      if (err.name === 'AbortError') throw err;
       lastError = err;
     }
     await new Promise(resolve => setTimeout(resolve, 600 * attempt));
@@ -60,7 +151,8 @@ async function uploadChunkWithRetry({ uploadUrl, offset, command, chunkBlob }) {
   throw lastError || new Error('分塊上傳重試失敗');
 }
 
-export async function uploadAudioResumable(file, onProgress = () => {}) {
+export async function uploadAudioResumable(file, onProgress = () => {}, { signal } = {}) {
+  throwIfAborted(signal);
   const mimeType = file.type || 'audio/mpeg';
 
   // 1. 初始化 Google Resumable Upload Session
@@ -72,7 +164,8 @@ export async function uploadAudioResumable(file, onProgress = () => {}) {
       fileName: file.name,
       mimeType,
       fileSize: file.size
-    })
+    }),
+    signal
   });
   const initData = await initRes.json();
   if (!initRes.ok || !initData.uploadUrl) {
@@ -89,12 +182,13 @@ export async function uploadAudioResumable(file, onProgress = () => {}) {
   let offset = 0;
   let uploadedFile = null;
   while (offset < file.size) {
+    throwIfAborted(signal);
     const end = Math.min(offset + chunkSize, file.size);
     const isFinal = end >= file.size;
     const chunkBlob = file.slice(offset, end);
     const command = isFinal ? 'upload, finalize' : 'upload';
 
-    const chunkResult = await uploadChunkWithRetry({ uploadUrl, offset, command, chunkBlob });
+    const chunkResult = await uploadChunkWithRetry({ uploadUrl, offset, command, chunkBlob, signal });
     offset = end;
 
     const pct = Math.min(90, Math.round((offset / file.size) * 85) + 5);
@@ -115,12 +209,14 @@ export async function uploadAudioResumable(file, onProgress = () => {}) {
   let fileState = uploadedFile.state || 'PROCESSING';
   let polls = 0;
   while (fileState === 'PROCESSING' && polls < 30) {
+    throwIfAborted(signal);
     onProgress({ percent: 94, stage: '雲端正在準備音訊串流，即將開始語音辨識...' });
     await new Promise(resolve => setTimeout(resolve, 2000));
     const statusRes = await fetch(`${PROXY_BASE_URL}/api/audio/status`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fileName: uploadedFile.name, keyIndex })
+      body: JSON.stringify({ fileName: uploadedFile.name, keyIndex }),
+      signal
     });
     if (statusRes.ok) {
       const statusData = await statusRes.json();
@@ -140,13 +236,41 @@ export async function uploadAudioResumable(file, onProgress = () => {}) {
   };
 }
 
-export async function transcribeUploadedAudio({ fileUri, mimeType, modelId = DEFAULT_MODEL }) {
-  const prompt = `請仔細聆聽這段會議錄音，產出完整的正體中文「逐字稿」並精準區分不同「發言者」。
+export async function transcribeUploadedAudio({
+  fileUri,
+  mimeType,
+  modelId = DEFAULT_MODEL,
+  sliceIndex = 0,
+  totalSlices = 1,
+  sliceOffsetSec = 0,
+  sliceDurationSec = 0,
+  knownSpeakers = [],
+  previousTailLines = []
+}) {
+  const durationHint =
+    sliceDurationSec > 0
+      ? `本段音檔為完整會議錄音的第 ${sliceIndex + 1}/${totalSlices} 段，本段長度約 ${Math.round(sliceDurationSec)} 秒（對應原始錄音 ${formatSecondsToTimestamp(sliceOffsetSec)} ～ ${formatSecondsToTimestamp(sliceOffsetSec + sliceDurationSec)}）。`
+      : '請完整轉錄這段會議錄音。';
+
+  const continuityHint =
+    knownSpeakers.length > 0
+      ? `\n【延續前段脈絡】：前段已出現的發言人代號包含：${knownSpeakers.join('、')}。若聲音與前段相同請盡量沿用相同代號；若出現新聲音則依序往後編號。${
+          previousTailLines.length > 0 ? `\n前段結尾內容供銜接參考：\n${previousTailLines.join('\n')}` : ''
+        }`
+      : '';
+
+  const prompt = `請仔細聆聽這段會議錄音，從頭到尾完整產出正體中文「逐字稿」並精準區分不同「發言者」。
+${durationHint}${continuityHint}
+
 【嚴格要求】：
-1. 依時間先後切分每一段發言，標註準確的開始秒數（startSec，整數秒）與結束秒數（endSec，整數秒）。
-2. 自動辨識並區分不同聲音的發言者，以「發言人 A」、「發言人 B」、「發言人 C」等一致的代號標記（同一人的聲音必須維持同一個代號）。
-3. 忠實轉錄為繁體中文（台灣公務／工程用語，例如「台9線」、「計畫」、「品質」），保留重點細節，去除無意義口頭禪。
-4. 嚴格以 JSON 格式輸出 segments 陣列與 speakers 清單。`;
+1. 必須完整轉錄本段音檔「從第 0 秒到結尾」的所有發言，切勿中途省略、濃縮或提前結束。
+2. 依時間先後切分每一段發言，startSec 與 endSec 必須是「相對於本段音檔開頭（0 秒起算）」的準確整數秒數${
+    sliceDurationSec > 0 ? `（範圍 0 ～ ${Math.ceil(sliceDurationSec)} 秒）` : ''
+  }。
+3. 自動辨識並區分不同聲音的發言者，以「發言人 A」、「發言人 B」、「發言人 C」等一致的代號標記（同一人的聲音必須維持同一個代號）。
+4. 忠實轉錄為繁體中文（台灣公務／工程用語，例如「台9線」、「計畫」、「品質」），保留重點細節，去除無意義口頭禪。
+5. 若本段音檔完全沒有人聲（例如純靜音），請回傳空的 segments 陣列。
+6. 嚴格以 JSON 格式輸出 segments 陣列與 speakers 清單。`;
 
   const payload = {
     contents: [
@@ -173,8 +297,8 @@ export async function transcribeUploadedAudio({ fileUri, mimeType, modelId = DEF
             items: {
               type: 'OBJECT',
               properties: {
-                startSec: { type: 'NUMBER', description: '該段發言開始秒數' },
-                endSec: { type: 'NUMBER', description: '該段發言結束秒數' },
+                startSec: { type: 'NUMBER', description: '該段發言相對於本音檔開頭的開始秒數' },
+                endSec: { type: 'NUMBER', description: '該段發言相對於本音檔開頭的結束秒數' },
                 speakerId: { type: 'STRING', description: '發言人代號，如 發言人 A' },
                 text: { type: 'STRING', description: '該段發言的正體中文逐字內容' }
               },
@@ -190,13 +314,24 @@ export async function transcribeUploadedAudio({ fileUri, mimeType, modelId = DEF
   const apiKey = (localStorage.getItem(STORAGE_KEYS.CUSTOM_API_KEY) || '').trim();
   const { parsed, usedModel } = await requestCloudAiProxy(modelId, payload, apiKey);
 
-  const segments = (parsed.segments || []).map(seg => ({
-    startSec: Number(seg.startSec) || 0,
-    endSec: Number(seg.endSec) || 0,
-    timestamp: formatSecondsToTimestamp(seg.startSec),
-    speakerId: String(seg.speakerId || '發言人 A').trim(),
-    text: String(seg.text || '').trim()
-  }));
+  const maxLocalSec = sliceDurationSec > 0 ? sliceDurationSec : Infinity;
+  const segments = (parsed.segments || [])
+    .filter(seg => String(seg.text || '').trim().length > 0)
+    .map(seg => {
+      const rawStart = Math.max(0, Number(seg.startSec) || 0);
+      const rawEnd = Math.max(rawStart, Number(seg.endSec) || rawStart);
+      const localStart = Math.min(maxLocalSec, rawStart);
+      const localEnd = Math.min(maxLocalSec, rawEnd);
+      const globalStart = Math.round(sliceOffsetSec + localStart);
+      const globalEnd = Math.round(sliceOffsetSec + localEnd);
+      return {
+        startSec: globalStart,
+        endSec: globalEnd,
+        timestamp: formatSecondsToTimestamp(globalStart),
+        speakerId: String(seg.speakerId || '發言人 A').trim(),
+        text: String(seg.text || '').trim()
+      };
+    });
 
   const uniqueSpeakers = Array.from(
     new Set([
@@ -206,6 +341,215 @@ export async function transcribeUploadedAudio({ fileUri, mimeType, modelId = DEF
   );
 
   return { segments, speakers: uniqueSpeakers, usedModel };
+}
+
+/**
+ * 智慧長錄音分段轉錄主流程：
+ * - 自動解析錄音總長度；若超過 10 分鐘，依每 10 分鐘切片為 16kHz 單聲道 WAV 逐段上傳辨識
+ * - 每完成一段立刻呼叫 onChunkComplete，讓畫面即時呈現逐字稿並支援點擊對齊播放
+ * - 支援 AbortSignal 中斷（保留已完成段落）
+ */
+export async function transcribeAudioSmart(
+  file,
+  {
+    modelId = DEFAULT_MODEL,
+    onProgress = () => {},
+    onChunkComplete = () => {},
+    signal
+  } = {}
+) {
+  throwIfAborted(signal);
+  onProgress({ percent: 2, stage: '正在本機解析錄音長度與音軌（不消耗流量）...' });
+
+  let audioBuffer = null;
+  try {
+    audioBuffer = await decodeAudioAtLowRate(file);
+  } catch (decodeErr) {
+    console.warn('Web Audio 解碼失敗，退回單檔直接上傳模式：', decodeErr);
+  }
+
+  throwIfAborted(signal);
+
+  // 短錄音（≤ 10 分鐘）或瀏覽器無法解碼時，直接走單次上傳辨識
+  if (!audioBuffer || audioBuffer.duration <= SLICE_DURATION_SEC) {
+    const durationSec = audioBuffer ? audioBuffer.duration : 0;
+    audioBuffer = null;
+    const { fileUri, mimeType } = await uploadAudioResumable(
+      file,
+      ({ percent, stage }) => onProgress({ percent: Math.round(percent * 0.8), stage }),
+      { signal }
+    );
+    onProgress({ percent: 88, stage: '上傳完成，正在執行 AI 語音轉錄與發言者辨識...' });
+    const result = await transcribeUploadedAudio({
+      fileUri,
+      mimeType,
+      modelId,
+      sliceIndex: 0,
+      totalSlices: 1,
+      sliceOffsetSec: 0,
+      sliceDurationSec: durationSec
+    });
+    onProgress({ percent: 100, stage: '語音辨識完成！' });
+    onChunkComplete({
+      segments: result.segments,
+      speakers: result.speakers,
+      sliceIndex: 0,
+      totalSlices: 1,
+      usedModel: result.usedModel
+    });
+    return {
+      ...result,
+      totalSlices: 1,
+      completedSlices: 1,
+      aborted: false
+    };
+  }
+
+  // 長錄音（> 10 分鐘）：每 10 分鐘自動切片並逐段轉錄
+  const totalDurationSec = audioBuffer.duration;
+  const sampleRate = audioBuffer.sampleRate;
+  const totalSlices = Math.ceil(totalDurationSec / SLICE_DURATION_SEC);
+  const baseName = (file.name || 'meeting').replace(/\.[^.]+$/, '');
+
+  const allSegments = [];
+  const speakerSet = new Set();
+  let lastUsedModel = modelId;
+  let completedSlices = 0;
+
+  try {
+    for (let i = 0; i < totalSlices; i++) {
+      throwIfAborted(signal);
+
+      const sliceOffsetSec = i * SLICE_DURATION_SEC;
+      const sliceEndSec = Math.min(totalDurationSec, (i + 1) * SLICE_DURATION_SEC);
+      const sliceDurationSec = Math.max(1, sliceEndSec - sliceOffsetSec);
+      const rangeLabel = `${formatSecondsToTimestamp(sliceOffsetSec)}–${formatSecondsToTimestamp(sliceEndSec)}`;
+      const basePct = Math.round((i / totalSlices) * 100);
+
+      onProgress({
+        percent: Math.max(3, basePct),
+        stage: `第 ${i + 1}/${totalSlices} 段（${rangeLabel}）：正在切片封裝音訊...`
+      });
+
+      const startSample = Math.floor(sliceOffsetSec * sampleRate);
+      const endSample = Math.min(audioBuffer.length, Math.floor(sliceEndSec * sampleRate));
+      const sliceFile = encodeMonoWavSlice(
+        audioBuffer,
+        startSample,
+        endSample,
+        `${baseName}_part${i + 1}.wav`
+      );
+
+      let sliceResult = null;
+      let lastSliceError = null;
+
+      for (let attempt = 1; attempt <= MAX_SLICE_TRANSCRIBE_RETRIES; attempt++) {
+        throwIfAborted(signal);
+        try {
+          const { fileUri, mimeType } = await uploadAudioResumable(
+            sliceFile,
+            ({ percent }) => {
+              const sliceShare = 100 / totalSlices;
+              const overall = Math.min(99, Math.round(basePct + (percent / 100) * sliceShare * 0.45));
+              onProgress({
+                percent: overall,
+                stage: `第 ${i + 1}/${totalSlices} 段（${rangeLabel}）：上傳中 ${percent}%...`
+              });
+            },
+            { signal }
+          );
+
+          const aiPct = Math.min(99, Math.round(basePct + (100 / totalSlices) * 0.6));
+          onProgress({
+            percent: aiPct,
+            stage: `第 ${i + 1}/${totalSlices} 段（${rangeLabel}）：AI 正在辨識語音與時間軸...`
+          });
+
+          const previousTailLines = allSegments
+            .slice(-2)
+            .map(seg => `[${seg.timestamp}] ${seg.speakerId}：${seg.text}`);
+
+          sliceResult = await transcribeUploadedAudio({
+            fileUri,
+            mimeType,
+            modelId,
+            sliceIndex: i,
+            totalSlices,
+            sliceOffsetSec,
+            sliceDurationSec,
+            knownSpeakers: Array.from(speakerSet),
+            previousTailLines
+          });
+          break;
+        } catch (err) {
+          if (err.name === 'AbortError') throw err;
+          lastSliceError = err;
+          if (attempt < MAX_SLICE_TRANSCRIBE_RETRIES) {
+            onProgress({
+              percent: Math.max(3, basePct),
+              stage: `第 ${i + 1}/${totalSlices} 段暫時異常，2 秒後自動重試（第 ${attempt + 1} 次）...`
+            });
+            await new Promise(resolve => setTimeout(resolve, 2000));
+          }
+        }
+      }
+
+      if (!sliceResult) {
+        const partialErr = new Error(
+          `第 ${i + 1}/${totalSlices} 段（${rangeLabel}）轉錄失敗：${lastSliceError?.message || '網路異常'}（前 ${completedSlices} 段已完成內容已保留）`
+        );
+        partialErr.partialSegments = [...allSegments];
+        partialErr.partialSpeakers = Array.from(speakerSet);
+        throw partialErr;
+      }
+
+      allSegments.push(...sliceResult.segments);
+      sliceResult.speakers.forEach(sp => speakerSet.add(sp));
+      lastUsedModel = sliceResult.usedModel || lastUsedModel;
+      completedSlices += 1;
+
+      const donePct = Math.round((completedSlices / totalSlices) * 100);
+      onProgress({
+        percent: donePct,
+        stage:
+          completedSlices === totalSlices
+            ? `全部 ${totalSlices} 段轉錄完成！共 ${allSegments.length} 段發言`
+            : `已完成第 ${completedSlices}/${totalSlices} 段（${rangeLabel}），累計 ${allSegments.length} 段發言...`
+      });
+
+      onChunkComplete({
+        segments: [...allSegments],
+        speakers: Array.from(speakerSet),
+        sliceIndex: i,
+        totalSlices,
+        usedModel: lastUsedModel
+      });
+    }
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      return {
+        segments: allSegments,
+        speakers: Array.from(speakerSet),
+        usedModel: lastUsedModel,
+        totalSlices,
+        completedSlices,
+        aborted: true
+      };
+    }
+    throw err;
+  } finally {
+    // 釋放解碼後的 AudioBuffer 記憶體
+    audioBuffer = null;
+  }
+
+  return {
+    segments: allSegments,
+    speakers: Array.from(speakerSet),
+    usedModel: lastUsedModel,
+    totalSlices,
+    completedSlices,
+    aborted: false
+  };
 }
 
 export function buildTranscriptPlainText(segments, speakerMap = {}) {
