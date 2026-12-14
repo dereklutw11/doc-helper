@@ -13,6 +13,8 @@ export const appState = {
   basisDocuments: [],         // Array<{ name: string, text: string }>
   uploadedAttachments: [],    // Array<{ name: string, text: string, isImage: boolean }>
   lastAuditResult: null,
+  revisionHistory: [],        // Array<string> for undo in letter/memo chat refinement
+  refinementMessages: [],     // Array<{ role: 'user'|'assistant', text: string }>
   historyItems: [],
   historyStorage: 'local',    // 'd1' | 'local'
   historyFilter: {

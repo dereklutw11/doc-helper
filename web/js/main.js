@@ -11,9 +11,10 @@ import {
 } from './config.js';
 import { MODE_SPECS } from './modes.js';
 import { appState } from './state.js';
-import { extractTextFromFileObj, isImageFile, optimizeImageFile } from './file-parser.js';
+import { extractTextFromFileObj, isImageFile, optimizeImageFile, validateDocFileSize } from './file-parser.js';
 import {
   buildInspectionPayload,
+  buildRefinementPayload,
   checkAttachmentMentions,
   parseMultipleUrls,
   requestCloudAiProxy
@@ -209,6 +210,12 @@ async function loadAndDisplayImage(file, defaultName) {
 async function handleFileUpload(event) {
   const file = event.target.files?.[0];
   if (!file) return;
+  const sizeCheck = validateDocFileSize(file);
+  if (!sizeCheck.ok) {
+    showToast(sizeCheck.message);
+    event.target.value = '';
+    return;
+  }
   try {
     if (isImageFile(file)) {
       await loadAndDisplayImage(file, file.name);
@@ -322,6 +329,8 @@ async function runDocumentInspection() {
     return;
   }
 
+  appState.revisionHistory = [];
+  appState.refinementMessages = [];
   resetAuditDashboardUI();
   setAuditLoading(true);
   const currentSpec = MODE_SPECS[appState.currentMode];
@@ -412,6 +421,83 @@ async function runDocumentInspection() {
   } finally {
     setAuditLoading(false);
   }
+}
+
+async function runChatRefinement() {
+  const inputEl = document.getElementById('chat-refinement-input');
+  const sendBtn = document.getElementById('btn-send-refinement');
+  const instruction = (inputEl?.value || '').trim();
+  if (!instruction) {
+    showToast('請先輸入修訂指示');
+    return;
+  }
+  if (!appState.lastAuditResult?.improvedText) {
+    showToast('請先執行檢核或生成文稿後再進行對話修訂');
+    return;
+  }
+
+  const currentSpec = MODE_SPECS[appState.currentMode];
+  const prevText = appState.lastAuditResult.improvedText;
+  if (sendBtn) {
+    sendBtn.disabled = true;
+    sendBtn.textContent = '修訂中...';
+  }
+
+  try {
+    const apiKey = (localStorage.getItem(STORAGE_KEYS.CUSTOM_API_KEY) || '').trim();
+    const selectedModel = getActiveModelName();
+    const payload = buildRefinementPayload({
+      currentMode: appState.currentMode,
+      currentSpec,
+      currentText: prevText,
+      instruction,
+      historyMessages: appState.refinementMessages
+    });
+
+    const { parsed } = await requestCloudAiProxy(selectedModel, payload, apiKey);
+    appState.revisionHistory.push(prevText);
+    appState.refinementMessages.push(
+      { role: 'user', text: instruction },
+      { role: 'assistant', text: parsed.summaryNote || '已完成修訂' }
+    );
+    appState.lastAuditResult.improvedText = parsed.improvedText;
+    renderAuditDashboard(appState.lastAuditResult);
+    if (inputEl) inputEl.value = '';
+    showToast(`修訂完成：${parsed.summaryNote || '已更新文稿'}`);
+  } catch (err) {
+    console.error('Refinement Error:', err);
+    showToast(`對話修訂失敗：${err.message || '請稍後重試'}`);
+  } finally {
+    if (sendBtn) {
+      sendBtn.disabled = false;
+      sendBtn.textContent = '套用修訂';
+    }
+  }
+}
+
+function undoLastRevision() {
+  if (!appState.lastAuditResult || appState.revisionHistory.length === 0) return;
+  const previousText = appState.revisionHistory.pop();
+  appState.lastAuditResult.improvedText = previousText;
+  renderAuditDashboard(appState.lastAuditResult);
+  showToast(`已還原至第 ${appState.revisionHistory.length + 1} 版`);
+}
+
+async function convertMinutesToLetter() {
+  const minutesText = document.getElementById('improved-text-box')?.textContent?.trim();
+  if (!minutesText || minutesText === '尚未產出修訂內容。') {
+    showToast('請先產出會議紀錄後再轉換發文稿');
+    return;
+  }
+
+  switchMode('letter', { skipToast: true });
+  const textEl = document.getElementById('document-text');
+  if (textEl) {
+    textEl.value = `請依據以下確認後之會議紀錄，撰擬一份正式「檢送會議紀錄」對外函稿（含受文者、主旨、說明、附件、正本、副本）：\n\n${minutesText}`;
+    updateCharCounter();
+  }
+  showToast('已帶入會議紀錄，正在自動生成正式發文稿...');
+  await runDocumentInspection();
 }
 
 function handleModelDropdownChange() {
@@ -557,6 +643,15 @@ function bindEvents() {
   document.getElementById('btn-copy-selected')?.addEventListener('click', copySelectedPortion);
   document.getElementById('btn-export-word')?.addEventListener('click', exportAuditToWord);
   document.getElementById('btn-export-pdf')?.addEventListener('click', exportAuditToPdf);
+  document.getElementById('btn-minutes-to-letter')?.addEventListener('click', convertMinutesToLetter);
+  document.getElementById('btn-send-refinement')?.addEventListener('click', runChatRefinement);
+  document.getElementById('btn-undo-revision')?.addEventListener('click', undoLastRevision);
+  document.getElementById('chat-refinement-input')?.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      runChatRefinement();
+    }
+  });
 
   // History filter & item actions
   document.getElementById('history-filter-mode')?.addEventListener('change', e => {

@@ -1,5 +1,9 @@
 /**
- * 結果複製、Word (.doc) 報告書與 PDF (A4 向量排版) 匯出模組
+ * 結果複製、Word (.doc) 與 PDF (A4 向量排版) 匯出模組
+ * - 挑異常 (anomaly)：套用台灣世曦 04208 工程報告書體例（無計畫名稱自動省略頁首）
+ * - 函稿 (letter)：套用《文書處理手冊》標準函稿格式（機關全銜／檔號／保存年限留白）
+ * - 簽辦 (memo)：套用《文書處理手冊》標準機關內部簽格式（機關全銜／檔號／保存年限留白）
+ * - 紀錄 (minutes)：套用《文書處理手冊》標準會議紀錄格式
  */
 
 import { MODE_SPECS } from './modes.js';
@@ -42,15 +46,10 @@ export async function copyImprovedVersion() {
   showToast('已複製修訂後完整內容！');
 }
 
-/**
- * 將格式化後的修訂全文轉為真正的 <p> 段落 HTML，
- * 解決 Microsoft Word 忽略 white-space: pre-wrap 導致主旨/說明/擬辦黏在一起的問題，
- * 並同步提供 PDF 列印時清晰一致的 A4 段落層次。
- */
-function buildFormattedParagraphsHtml(rawText, mode) {
+function renderLinesAsParagraphs(rawText, mode, baseFontPt = 12) {
   const formatted = formatImprovedText(rawText, mode);
   if (!formatted) {
-    return '<p style="margin:0;color:#64748b;">（無修訂文字內容）</p>';
+    return `<p style="margin:0;color:#64748b;font-size:${baseFontPt}pt;">（無修訂文字內容）</p>`;
   }
 
   const lines = formatted.split('\n');
@@ -58,24 +57,25 @@ function buildFormattedParagraphsHtml(rawText, mode) {
 
   for (const rawLine of lines) {
     const trimmed = rawLine.trim();
-    if (!trimmed) {
-      continue;
-    }
+    if (!trimmed) continue;
 
-    let style = 'margin:0 0 6pt 0;line-height:1.75;font-size:12pt;';
-    if (/^(受文者|發文日期|發文字號|速別|密等|附件|主旨|說明|擬辦|正本|副本|會議名稱|時間|地點|主席|紀錄|出列席人員|出席人員|列席人員)[：:]/.test(trimmed)) {
-      style = 'margin:10pt 0 4pt 0;line-height:1.75;font-size:12pt;';
+    let style = `margin:0 0 6pt 0;line-height:1.75;font-size:${baseFontPt}pt;`;
+    if (/^第[一二三四五六七八九十]+章/.test(trimmed)) {
+      style = 'margin:14pt 0 8pt 0;line-height:1.5;font-size:16pt;font-weight:bold;text-align:center;';
+    } else if (/^\d+\.\d+(\.\d+)?\s*/.test(trimmed)) {
+      style = 'margin:10pt 0 5pt 0;line-height:1.6;font-size:14pt;font-weight:bold;';
+    } else if (/^(受文者|發文日期|發文字號|速別|密等|附件|主旨|說明|擬辦|正本|副本|會議名稱|時間|地點|主席|紀錄|出列席人員|出席人員|列席人員)[：:]/.test(trimmed)) {
+      style = `margin:9pt 0 4pt 0;line-height:1.75;font-size:${baseFontPt}pt;`;
     } else if (/^[壹貳參肆伍陸柒捌玖拾]、/.test(trimmed)) {
-      style = 'margin:10pt 0 4pt 0;line-height:1.75;font-size:12pt;font-weight:bold;';
+      style = `margin:10pt 0 4pt 0;line-height:1.75;font-size:${baseFontPt}pt;font-weight:bold;`;
     } else if (/^[一二三四五六七八九十]+、/.test(trimmed)) {
-      style = 'margin:0 0 5pt 0;padding-left:1.5em;text-indent:-1.5em;line-height:1.75;font-size:12pt;';
+      style = `margin:0 0 5pt 0;padding-left:2em;text-indent:-2em;line-height:1.75;font-size:${baseFontPt}pt;`;
     } else if (/^[（(][一二三四五六七八九十]+[）)]/.test(trimmed)) {
-      style = 'margin:0 0 4pt 0;padding-left:3em;text-indent:-1.5em;line-height:1.7;font-size:12pt;';
+      style = `margin:0 0 4pt 0;padding-left:3.5em;text-indent:-1.5em;line-height:1.7;font-size:${baseFontPt}pt;`;
     } else if (/^\d+\./.test(trimmed)) {
-      style = 'margin:0 0 4pt 0;padding-left:4em;text-indent:-1.2em;line-height:1.7;font-size:11.5pt;';
+      style = `margin:0 0 4pt 0;padding-left:4.5em;text-indent:-1.2em;line-height:1.7;font-size:${baseFontPt}pt;`;
     }
 
-    // 將公文關鍵字頭（如「主旨：」「說明：」「擬辦：」）加粗提升閱讀性
     const escaped = escapeHtml(trimmed).replace(
       /^((?:受文者|發文日期|發文字號|速別|密等及解密條件或保密期限|附件|主旨|說明|擬辦|正本|副本|會議名稱|時間|地點|主席|紀錄|出列席人員|出席人員|列席人員)[：:])/,
       '<strong>$1</strong>'
@@ -87,46 +87,202 @@ function buildFormattedParagraphsHtml(rawText, mode) {
   return htmlParts.join('\n');
 }
 
-function buildAuditReportHtml({ forWord = false } = {}) {
-  const spec = MODE_SPECS[appState.currentMode];
-  const r = appState.lastAuditResult;
-
+/**
+ * 1. 挑異常模式：台灣世曦 04208 工程報告書體例
+ */
+function build04208ReportBody(r) {
   const alertsHtml =
     r.securityAlerts && r.securityAlerts.length > 0
-      ? `<h3 style="color:#991b1b;font-size:13pt;margin:14pt 0 6pt 0;">【安全與視覺異常告警】</h3>` +
+      ? `<p style="margin:12pt 0 6pt 0;font-size:14pt;font-weight:bold;color:#991b1b;">1.1 安全與視覺異常告警</p>` +
         r.securityAlerts
           .map(
             a =>
-              `<p style="color:#991b1b;background:#fef2f2;padding:8pt 10pt;border:1px solid #f87171;margin:0 0 8pt 0;page-break-inside:avoid;"><strong>${escapeHtml(a.alertType)}</strong><br>${escapeHtml(a.message)}</p>`
+              `<table border="1" cellspacing="0" cellpadding="8" style="width:100%;border-collapse:collapse;margin-bottom:8pt;"><tr><td style="border:1px solid #f87171;background:#fef2f2;color:#991b1b;"><strong>${escapeHtml(a.alertType)}</strong><br>${escapeHtml(a.message)}</td></tr></table>`
           )
           .join('')
-      : '';
-
-  const imgRowsHtml =
-    r.imageAnomalies && r.imageAnomalies.length > 0
-      ? `<h3 style="color:#991b1b;font-size:13pt;margin:14pt 0 6pt 0;">【圖片／圖說異常檢核表】</h3>
-         <table border="1" cellspacing="0" cellpadding="6" style="width:100%;border-collapse:collapse;font-size:10.5pt;margin-bottom:10pt;">
-           <tr style="background:#fee2e2;"><th>圖片位置/欄位</th><th>異常內容描述</th><th>嚴重等級</th><th>修正與替換建議</th></tr>
-           ${r.imageAnomalies
-             .map(
-               i =>
-                 `<tr><td>${escapeHtml(i.location)}</td><td>${escapeHtml(i.description)}</td><td>${escapeHtml(i.severity)}</td><td>${escapeHtml(i.suggestion)}</td></tr>`
-             )
-             .join('')}
-         </table>`
       : '';
 
   const typoRowsHtml =
     r.typos && r.typos.length > 0
       ? r.typos
           .map(
-            t =>
-              `<tr><td>${escapeHtml(t.location)}</td><td style="color:#b91c1c;text-decoration:line-through;">${escapeHtml(t.original)}</td><td style="color:#047857;font-weight:bold;">${escapeHtml(t.suggested)}</td><td>${escapeHtml(t.errorCategory)}</td></tr>`
+            (t, idx) =>
+              `<tr><td style="text-align:center;">${idx + 1}</td><td>${escapeHtml(t.location)}</td><td style="color:#b91c1c;text-decoration:line-through;">${escapeHtml(t.original)}</td><td style="color:#047857;font-weight:bold;">${escapeHtml(t.suggested)}</td><td>${escapeHtml(t.errorCategory)}</td></tr>`
           )
           .join('')
-      : `<tr><td colspan="4" style="text-align:center;color:#047857;">未發現錯別字、語境誤用、簡體字或大陸用語</td></tr>`;
+      : `<tr><td colspan="5" style="text-align:center;color:#047857;">未發現錯別字、語境誤用、簡體字或大陸用語</td></tr>`;
 
-  const improvedParagraphsHtml = buildFormattedParagraphsHtml(r.improvedText, appState.currentMode);
+  const imgTableHtml =
+    r.imageAnomalies && r.imageAnomalies.length > 0
+      ? `<p style="margin:12pt 0 4pt 0;font-size:11pt;font-weight:bold;text-align:center;">表1-2 圖片／圖說異常檢核表</p>
+         <table border="1" cellspacing="0" cellpadding="6" style="width:100%;border-collapse:collapse;font-size:10.5pt;margin-bottom:4pt;">
+           <tr style="background:#f1f5f9;"><th>圖片位置/欄位</th><th>異常內容描述</th><th>嚴重等級</th><th>修正與替換建議</th></tr>
+           ${r.imageAnomalies
+             .map(
+               i =>
+                 `<tr><td>${escapeHtml(i.location)}</td><td>${escapeHtml(i.description)}</td><td>${escapeHtml(i.severity)}</td><td>${escapeHtml(i.suggestion)}</td></tr>`
+             )
+             .join('')}
+         </table>
+         <p style="margin:0 0 10pt 0;font-size:9.5pt;color:#475569;">資料來源：公文小老師 AI 檢核系統整理。</p>`
+      : '';
+
+  const improvedHtml = renderLinesAsParagraphs(r.improvedText, 'anomaly', 12);
+
+  return `
+    <p style="margin:0 0 12pt 0;font-size:16pt;font-weight:bold;text-align:center;letter-spacing:2pt;">第一章&nbsp;&nbsp;內容異常檢核與校對報告</p>
+    <p style="margin:0 0 8pt 0;font-size:12pt;text-indent:2em;line-height:1.75;">本報告係依據正體字語境邏輯、法律統一用字表、大陸用語在地化對照及機敏防護規範完成檢核，綜合健全度評分為 <strong>${escapeHtml(r.score)}</strong> 分（${escapeHtml(r.status || '已完成')}）。${escapeHtml(r.summary || '')}</p>
+    ${alertsHtml}
+    <p style="margin:12pt 0 6pt 0;font-size:14pt;font-weight:bold;">1.1 勘誤對照彙整</p>
+    <p style="margin:4pt 0 4pt 0;font-size:11pt;font-weight:bold;text-align:center;">表1-1 文字與圖片 OCR 勘誤對照表</p>
+    <table border="1" cellspacing="0" cellpadding="6" style="width:100%;border-collapse:collapse;font-size:10.5pt;margin-bottom:4pt;">
+      <tr style="background:#f1f5f9;"><th style="width:8%;text-align:center;">項次</th><th style="width:18%;">位置/欄位</th><th style="width:20%;">原字/詞</th><th style="width:20%;">建議修正</th><th>錯誤分類與說明</th></tr>
+      ${typoRowsHtml}
+    </table>
+    <p style="margin:0 0 4pt 0;font-size:9.5pt;color:#475569;">資料來源：公文小老師 AI 檢核系統整理。</p>
+    <p style="margin:0 0 12pt 0;font-size:9.5pt;color:#475569;">註：此成果為 AI 檢核，提送前請務必再次檢視確認。</p>
+    ${imgTableHtml}
+    <p style="margin:12pt 0 6pt 0;font-size:14pt;font-weight:bold;">1.2 校對修正後全文</p>
+    <table border="1" cellspacing="0" cellpadding="12" style="width:100%;border-collapse:collapse;margin-bottom:10pt;">
+      <tr>
+        <td style="border:1px solid #cbd5e1;background:#ffffff;padding:12pt 14pt;">
+          ${improvedHtml}
+        </td>
+      </tr>
+    </table>
+  `;
+}
+
+/**
+ * 2. 函稿模式：標準《文書處理手冊》函稿格式（機關全銜／檔號／保存年限留白）
+ */
+function buildOfficialLetterBody(r) {
+  const formatted = formatImprovedText(r.improvedText, 'letter');
+  const hasHeaderMeta = /發文日期[：:]/.test(formatted);
+  const bodyHtml = renderLinesAsParagraphs(formatted, 'letter', 14);
+
+  return `
+    <table border="0" cellspacing="0" cellpadding="0" style="width:100%;border:none;margin-bottom:10pt;">
+      <tr>
+        <td style="border:none;width:65%;"></td>
+        <td style="border:none;width:35%;font-size:10.5pt;line-height:1.6;">
+          檔　　號：<br>
+          保存年限：
+        </td>
+      </tr>
+    </table>
+    <p style="margin:6pt 0 14pt 0;font-size:18pt;font-weight:bold;text-align:center;letter-spacing:4pt;">　　　　　　　　函（稿）</p>
+    ${
+      hasHeaderMeta
+        ? ''
+        : `<p style="margin:0 0 4pt 0;font-size:11pt;line-height:1.6;">發文日期：中華民國　　年　　月　　日</p>
+           <p style="margin:0 0 4pt 0;font-size:11pt;line-height:1.6;">發文字號：　　　字第　　　　　　號</p>
+           <p style="margin:0 0 4pt 0;font-size:11pt;line-height:1.6;">速別：普通件</p>
+           <p style="margin:0 0 4pt 0;font-size:11pt;line-height:1.6;">密等及解密條件或保密期限：</p>
+           <p style="margin:0 0 10pt 0;font-size:11pt;line-height:1.6;">附件：</p>`
+    }
+    <div style="margin-top:6pt;">
+      ${bodyHtml}
+    </div>
+    ${
+      r.procurementNote && !/^無採購相關法規適用[。.]?$/.test(r.procurementNote.trim())
+        ? `<p style="color:#3730a3;font-size:10.5pt;margin:12pt 0 0 0;">※ 備註：${escapeHtml(r.procurementNote)}</p>`
+        : ''
+    }
+    <hr style="border:none;border-top:1px solid #cbd5e1;margin:18pt 0 6pt 0;">
+    <p style="font-size:9.5pt;color:#64748b;margin:0;">※ 此成果為 AI 檢核生成，提送陳核前請務必再次檢視確認。</p>
+  `;
+}
+
+/**
+ * 3. 簽辦模式：標準《文書處理手冊》機關內部簽格式（機關全銜／檔號／保存年限留白）
+ */
+function buildOfficialMemoBody(r) {
+  const bodyHtml = renderLinesAsParagraphs(r.improvedText, 'memo', 14);
+
+  return `
+    <table border="0" cellspacing="0" cellpadding="0" style="width:100%;border:none;margin-bottom:6pt;">
+      <tr>
+        <td style="border:none;width:65%;font-size:11pt;">
+          承辦單位：<br>
+          日　　期：中華民國　　年　　月　　日
+        </td>
+        <td style="border:none;width:35%;font-size:10.5pt;line-height:1.6;">
+          檔　　號：<br>
+          保存年限：
+        </td>
+      </tr>
+    </table>
+    <p style="margin:6pt 0 14pt 0;font-size:20pt;font-weight:bold;text-align:center;letter-spacing:8pt;">簽</p>
+    <div style="margin-top:6pt;">
+      ${bodyHtml}
+    </div>
+    <table border="1" cellspacing="0" cellpadding="8" style="width:100%;border-collapse:collapse;margin-top:24pt;font-size:11pt;">
+      <tr style="background:#f8fafc;">
+        <th style="width:33%;text-align:center;">承辦人</th>
+        <th style="width:33%;text-align:center;">單位主管</th>
+        <th style="width:34%;text-align:center;">決行</th>
+      </tr>
+      <tr>
+        <td style="height:48pt;"></td>
+        <td style="height:48pt;"></td>
+        <td style="height:48pt;"></td>
+      </tr>
+    </table>
+    ${
+      r.procurementNote && !/^無採購相關法規適用[。.]?$/.test(r.procurementNote.trim())
+        ? `<p style="color:#3730a3;font-size:10.5pt;margin:10pt 0 0 0;">※ 備註：${escapeHtml(r.procurementNote)}</p>`
+        : ''
+    }
+    <p style="font-size:9.5pt;color:#64748b;margin:12pt 0 0 0;">※ 此成果為 AI 檢核生成，提送陳核前請務必再次檢視確認。</p>
+  `;
+}
+
+/**
+ * 4. 紀錄模式：標準《文書處理手冊》會議紀錄格式
+ */
+function buildOfficialMinutesBody(r) {
+  const formatted = formatImprovedText(r.improvedText, 'minutes');
+  const lines = formatted.split('\n');
+  let meetingTitle = '會議紀錄';
+  const remainingLines = [];
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (/^會議名稱[：:]/.test(trimmed) && meetingTitle === '會議紀錄') {
+      meetingTitle = trimmed.replace(/^會議名稱[：:]\s*/, '') || '會議紀錄';
+    } else {
+      remainingLines.push(line);
+    }
+  }
+
+  const bodyHtml = renderLinesAsParagraphs(remainingLines.join('\n'), 'minutes', 12);
+
+  return `
+    <p style="margin:0 0 14pt 0;font-size:16pt;font-weight:bold;text-align:center;letter-spacing:1.5pt;">${escapeHtml(meetingTitle)}</p>
+    <div>
+      ${bodyHtml}
+    </div>
+    <hr style="border:none;border-top:1px solid #cbd5e1;margin:18pt 0 6pt 0;">
+    <p style="font-size:9.5pt;color:#64748b;margin:0;">※ 此成果為 AI 檢核整理，提送陳核前請務必再次檢視確認。</p>
+  `;
+}
+
+function buildAuditReportHtml({ forWord = false } = {}) {
+  const mode = appState.currentMode;
+  const spec = MODE_SPECS[mode];
+  const r = appState.lastAuditResult;
+
+  let bodyContent = '';
+  if (mode === 'anomaly') {
+    bodyContent = build04208ReportBody(r);
+  } else if (mode === 'letter') {
+    bodyContent = buildOfficialLetterBody(r);
+  } else if (mode === 'memo') {
+    bodyContent = buildOfficialMemoBody(r);
+  } else {
+    bodyContent = buildOfficialMinutesBody(r);
+  }
 
   const wordNamespaces = forWord
     ? ' xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"'
@@ -136,48 +292,25 @@ function buildAuditReportHtml({ forWord = false } = {}) {
 <html lang="zh-TW"${wordNamespaces}>
 <head>
   <meta charset="utf-8">
-  <title>檢核報告_${escapeHtml(spec.title)}_${new Date().toISOString().slice(0, 10)}</title>
+  <title>${escapeHtml(spec.title)}_${new Date().toISOString().slice(0, 10)}</title>
   <style>
-    @page { size: A4; margin: 18mm 18mm 18mm 18mm; }
+    @page { size: A4; margin: 20mm 20mm 20mm 20mm; }
     body {
-      font-family: "DFKai-SB", "標楷體", "BiauKai", "Noto Sans TC", "Microsoft JhengHei", serif;
+      font-family: "DFKai-SB", "標楷體", "BiauKai", "Times New Roman", "Noto Sans TC", serif;
       color: #0f172a;
       font-size: 12pt;
-      line-height: 1.7;
+      line-height: 1.75;
       margin: 0;
       padding: ${forWord ? '0' : '4mm'};
     }
-    table { width: 100%; border-collapse: collapse; margin-bottom: 12pt; page-break-inside: auto; }
+    table { width: 100%; border-collapse: collapse; page-break-inside: auto; }
     tr { page-break-inside: avoid; page-break-after: auto; }
     th, td { border: 1px solid #cbd5e1; padding: 5pt 7pt; text-align: left; vertical-align: top; }
     th { background: #f1f5f9; font-weight: bold; }
   </style>
 </head>
 <body>
-  <p style="background:#fef3c7;border:1px solid #f59e0b;padding:7pt 10pt;font-weight:bold;color:#92400e;margin:0 0 12pt 0;font-size:11pt;">
-    ※ 此成果為AI檢核，提送前請務必再次檢視確認
-  </p>
-  <h2 style="color:#1e3a8a;font-size:16pt;margin:0 0 8pt 0;">公文小老師 AI 檢核報告（${escapeHtml(spec.title)}）</h2>
-  <p style="margin:0 0 4pt 0;"><strong>綜合評分：</strong>${escapeHtml(r.score)} / 100 分（${escapeHtml(r.status || '已完成')}）</p>
-  <p style="margin:0 0 10pt 0;"><strong>檢核摘要：</strong>${escapeHtml(r.summary || '')}</p>
-  ${alertsHtml}
-  ${imgRowsHtml}
-  <h3 style="color:#1e293b;font-size:13pt;margin:14pt 0 6pt 0;">【文字與圖片 OCR 勘誤對照表】</h3>
-  <table border="1" cellspacing="0" cellpadding="6" style="font-size:10.5pt;">
-    <tr><th>位置/欄位</th><th>原字/詞</th><th>建議修正字/詞</th><th>錯誤分類與說明</th></tr>
-    ${typoRowsHtml}
-  </table>
-  <h3 style="color:#1e293b;font-size:13pt;margin:14pt 0 6pt 0;">${escapeHtml(spec.improvedTitle)}</h3>
-  <table border="1" cellspacing="0" cellpadding="12" style="width:100%;border-collapse:collapse;margin-bottom:10pt;">
-    <tr>
-      <td style="border:1px solid #cbd5e1;background:#f8fafc;padding:12pt 14pt;">
-        ${improvedParagraphsHtml}
-      </td>
-    </tr>
-  </table>
-  ${r.procurementNote && !/^無採購相關法規適用[。.]?$/.test(r.procurementNote.trim()) ? `<p style="color:#3730a3;font-weight:bold;margin:10pt 0 0 0;font-size:11pt;">※ ${escapeHtml(r.procurementNote)}</p>` : ''}
-  <hr style="border:none;border-top:1px solid #cbd5e1;margin:18pt 0 8pt 0;">
-  <p style="font-weight:bold;color:#b45309;font-size:11pt;margin:0;">※ 此成果為AI檢核，提送前請務必再次檢視確認</p>
+  ${bodyContent}
 </body>
 </html>`;
 }
@@ -195,12 +328,12 @@ export function exportAuditToWord() {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `檢核報告_${spec.title}_${new Date().toISOString().slice(0, 10)}.doc`;
+  link.download = `${spec.title}_${new Date().toISOString().slice(0, 10)}.doc`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
-  showToast('已匯出 Word 檢核報告書！');
+  showToast(`已匯出標準格式 Word（${spec.title}）！`);
 }
 
 export async function exportAuditToPdf() {
@@ -210,10 +343,9 @@ export async function exportAuditToPdf() {
   }
 
   const spec = MODE_SPECS[appState.currentMode];
-  const fileName = `檢核報告_${spec.title}_${new Date().toISOString().slice(0, 10)}.pdf`;
+  const fileName = `${spec.title}_${new Date().toISOString().slice(0, 10)}.pdf`;
   const htmlDoc = buildAuditReportHtml({ forWord: false });
 
-  // 優先使用 html2pdf 一鍵直接下載 .pdf 檔案
   if (typeof html2pdf === 'function') {
     showToast('正在產生 PDF 檔案，請稍候...');
     const parser = new DOMParser();
@@ -223,7 +355,7 @@ export async function exportAuditToPdf() {
     wrapper.style.padding = '4mm';
     wrapper.style.background = '#ffffff';
     wrapper.style.color = '#0f172a';
-    wrapper.style.fontFamily = '"Noto Sans TC", "Microsoft JhengHei", "DFKai-SB", sans-serif';
+    wrapper.style.fontFamily = '"DFKai-SB", "標楷體", "Noto Sans TC", "Microsoft JhengHei", serif';
     wrapper.innerHTML = parsed.body.innerHTML;
 
     const host = document.createElement('div');
@@ -236,7 +368,7 @@ export async function exportAuditToPdf() {
     try {
       await html2pdf()
         .set({
-          margin: [12, 12, 12, 12],
+          margin: [14, 14, 14, 14],
           filename: fileName,
           image: { type: 'jpeg', quality: 0.98 },
           html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
@@ -245,7 +377,7 @@ export async function exportAuditToPdf() {
         })
         .from(wrapper)
         .save();
-      showToast('已下載 PDF 檢核報告書！');
+      showToast(`已下載標準格式 PDF（${spec.title}）！`);
       return;
     } catch (err) {
       console.error('PDF 產生異常，改用列印備援:', err);
@@ -254,7 +386,6 @@ export async function exportAuditToPdf() {
     }
   }
 
-  // 備援：若套件未載入則改開列印另存 PDF
   const iframe = document.createElement('iframe');
   iframe.style.position = 'fixed';
   iframe.style.right = '0';

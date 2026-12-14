@@ -127,6 +127,8 @@ export function resetAuditDashboardUI() {
   document.getElementById('issues-list').innerHTML = `<div class="p-6 rounded-lg bg-slate-50 dark:bg-slate-800/40 text-slate-400 dark:text-slate-500 text-center">尚無診斷項目</div>`;
   document.getElementById('improved-text-box').textContent = '尚未產出修訂內容。';
   document.getElementById('procurement-note-box').classList.add('hidden');
+  document.getElementById('chat-refinement-panel')?.classList.add('hidden');
+  document.getElementById('btn-minutes-to-letter')?.classList.add('hidden');
   switchResultTab('improved');
 }
 
@@ -212,6 +214,14 @@ export function renderAuditDashboard(result, customTimestamp = null) {
   } else {
     procBox.classList.add('hidden');
   }
+
+  // Show chat refinement panel in letter/memo modes, and minutes-to-letter button in minutes mode
+  const showRefinement = appState.currentMode === 'letter' || appState.currentMode === 'memo';
+  document.getElementById('chat-refinement-panel')?.classList.toggle('hidden', !showRefinement);
+  document.getElementById('btn-minutes-to-letter')?.classList.toggle('hidden', appState.currentMode !== 'minutes');
+  const verBadge = document.getElementById('revision-version-badge');
+  if (verBadge) verBadge.textContent = `第 ${appState.revisionHistory.length + 1} 版`;
+  document.getElementById('btn-undo-revision')?.classList.toggle('hidden', appState.revisionHistory.length === 0);
 
   // 6. Tab 2: Image Anomalies & Typos Table
   const imgCard = document.getElementById('image-anomaly-card');

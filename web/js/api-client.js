@@ -223,6 +223,48 @@ ${combinedMainText || '（使用者上傳了圖片/表單截圖，請務必對�
   };
 }
 
+export function buildRefinementPayload({ currentMode, currentSpec, currentText, instruction, historyMessages = [] }) {
+  const modeLabel = currentMode === 'letter' ? '正式函稿' : '機關內部簽稿';
+  const recentTurns = historyMessages
+    .slice(-6)
+    .map(m => `${m.role === 'user' ? '使用者指示' : '修訂摘要'}：${m.text}`)
+    .join('\n');
+
+  const prompt = `請依據使用者的修訂指示，調整目前的【${modeLabel}】內容。
+【嚴格要求】：
+1. 保留標準公文體例與清晰分段換行（\\n），絕不可將主旨、說明、擬辦擠在同一行。
+2. 省道路線維持「台」字（如台9線），符合台灣公務用語與法律統一用字。
+3. 僅輸出 JSON，包含修正後的完整文稿 improvedText 與本次修訂簡要說明 summaryNote。
+
+${recentTurns ? `【先前修訂紀錄】：\n${recentTurns}\n\n` : ''}【目前文稿】：
+${currentText}
+
+【本次使用者修訂指示】：
+${instruction}`;
+
+  return {
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    systemInstruction: { parts: [{ text: currentSpec.systemPrompt }] },
+    generationConfig: {
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: 'OBJECT',
+        properties: {
+          improvedText: {
+            type: 'STRING',
+            description: '修訂後的完整公文內容，必須使用換行字元(\\n)清楚分段與條列。'
+          },
+          summaryNote: {
+            type: 'STRING',
+            description: '簡要說明本次依據指示調整的重點（30字內）。'
+          }
+        },
+        required: ['improvedText', 'summaryNote']
+      }
+    }
+  };
+}
+
 export async function requestCloudAiProxy(modelId, payload, userApiKey) {
   async function executeSingleCall(targetModel) {
     if (userApiKey) {

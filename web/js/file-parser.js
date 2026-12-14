@@ -3,6 +3,17 @@
  * 支援 .docx (Mammoth)、.pptx (JSZip)、.txt 與圖片 Canvas 壓縮（防 524 逾時）
  */
 
+export const MAX_DOC_FILE_BYTES = 50 * 1024 * 1024; // 單檔上限 50MB
+
+export function validateDocFileSize(file) {
+  if (!file) return { ok: false, message: '未選擇檔案' };
+  if (file.size > MAX_DOC_FILE_BYTES) {
+    const mb = (file.size / (1024 * 1024)).toFixed(1);
+    return { ok: false, message: `檔案「${file.name}」大小為 ${mb}MB，超過單檔 50MB 上限。` };
+  }
+  return { ok: true };
+}
+
 export async function extractTextFromFileObj(file) {
   const fileName = file.name;
   const ext = fileName.split('.').pop().toLowerCase();

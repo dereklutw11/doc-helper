@@ -11,7 +11,7 @@
 import { authenticateRequest } from './auth.js';
 import { handleHistoryRequest } from './history.js';
 
-const MAX_PAYLOAD_BYTES = 5 * 1024 * 1024; // 5MB
+const MAX_PAYLOAD_BYTES = 20 * 1024 * 1024; // 20MB (對齊 Google generateContent inline 上限)
 const ALLOWED_MODELS = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
 const FREE_KEY_COOLDOWN_MS = 60 * 1000; // 免費金鑰遇 429 後冷卻 60 秒
 const FREE_503_RETRY_DELAY_MS = 250;    // 免費金鑰遇 503 尖峰先極短等待 250ms 重試 1 次
@@ -146,12 +146,12 @@ async function handleGeminiProxy(request, env, corsHeaders) {
 
   const contentLength = parseInt(request.headers.get('content-length') || '0', 10);
   if (contentLength > MAX_PAYLOAD_BYTES) {
-    return jsonError('Payload Too Large: 單次上傳圖文封包不得超過 5MB。', 413, corsHeaders);
+    return jsonError('Payload Too Large: 單次請求封包不得超過 20MB。', 413, corsHeaders);
   }
 
   const rawBuffer = await request.arrayBuffer();
   if (rawBuffer.byteLength > MAX_PAYLOAD_BYTES) {
-    return jsonError('Payload Too Large: 單次上傳圖文封包不得超過 5MB。', 413, corsHeaders);
+    return jsonError('Payload Too Large: 單次請求封包不得超過 20MB。', 413, corsHeaders);
   }
 
   const rawKeys = env.GEMINI_API_KEY || '';

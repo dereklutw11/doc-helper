@@ -196,7 +196,7 @@
         <!-- Compact Upload Bar (Supports Click & Drag-and-Drop) -->
         <label id="file-dropzone" for="file-upload-input" class="cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition text-xs text-slate-600 dark:text-slate-300">
           <i class="ph ph-upload-simple text-sm text-slate-500 dark:text-slate-400"></i>
-          <span>點擊或拖拉上傳 Word (.docx)、簡報 (.pptx) 或圖片</span>
+          <span>點擊或拖拉上傳 Word / 簡報 / 圖片（單檔上限 50MB）</span>
           <input id="file-upload-input" type="file" accept=".docx,.pptx,.txt,image/*" class="hidden" />
         </label>
 
@@ -324,6 +324,10 @@
                 <i class="ph ph-file-pdf text-sm text-rose-600 dark:text-rose-400"></i>
                 <span>PDF</span>
               </button>
+              <button type="button" id="btn-minutes-to-letter" class="hidden px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium flex items-center gap-1 transition">
+                <i class="ph ph-envelope-simple-open text-sm"></i>
+                <span>產出發文稿</span>
+              </button>
             </div>
           </div>
 
@@ -355,6 +359,31 @@
             <div id="procurement-note-box" class="hidden p-3 rounded-lg bg-indigo-50/60 dark:bg-indigo-950/50 border border-indigo-200/80 dark:border-indigo-800/80 text-xs text-indigo-900 dark:text-indigo-200 flex items-start gap-2">
               <i class="ph ph-scales text-indigo-600 dark:text-indigo-400 text-base shrink-0"></i>
               <span id="procurement-note-text"></span>
+            </div>
+
+            <!-- Interactive Chat Refinement Panel (Letter / Memo only) -->
+            <div id="chat-refinement-panel" class="hidden pt-2 border-t border-slate-200/80 dark:border-slate-800 flex flex-col gap-2">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                  <i class="ph ph-chat-circle-dots text-brand-600 dark:text-indigo-400 text-sm"></i>
+                  <span>對話修訂（可連續微調文稿）</span>
+                  <span id="revision-version-badge" class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono text-[10px]">第 1 版</span>
+                </span>
+                <button type="button" id="btn-undo-revision" class="hidden text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center gap-1 transition">
+                  <i class="ph ph-arrow-u-up-left"></i> 還原上一版
+                </button>
+              </div>
+              <div class="flex gap-2">
+                <input
+                  type="text"
+                  id="chat-refinement-input"
+                  placeholder="輸入修訂指示（例：語氣再委婉一點、補充政府採購法第72條、工期改為30日曆天）..."
+                  class="flex-1 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-brand-500"
+                />
+                <button type="button" id="btn-send-refinement" class="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-xs font-medium shrink-0 transition">
+                  套用修訂
+                </button>
+              </div>
             </div>
           </div>
 

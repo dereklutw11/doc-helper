@@ -39,12 +39,12 @@ describe('Cloudflare Worker Security & Failover', () => {
     expect(res.status).toBe(405);
   });
 
-  it('rejects payloads larger than 5MB with 413', async () => {
+  it('rejects payloads larger than 20MB with 413', async () => {
     const req = new Request('https://doc-ai-proxy.example.workers.dev/', {
       method: 'POST',
       headers: {
         Origin: ALLOWED_ORIGIN,
-        'Content-Length': String(6 * 1024 * 1024)
+        'Content-Length': String(21 * 1024 * 1024)
       },
       body: '{}'
     });
