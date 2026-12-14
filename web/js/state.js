@@ -15,6 +15,10 @@ export const appState = {
   lastAuditResult: null,
   revisionHistory: [],        // Array<string> for undo in letter/memo chat refinement
   refinementMessages: [],     // Array<{ role: 'user'|'assistant', text: string }>
+  audioFile: null,            // Uploaded audio File object (local playback + resumable upload)
+  audioObjectUrl: '',         // Blob URL for instant local audio seeking
+  transcriptSegments: [],     // Array<{ startSec, endSec, timestamp, speakerId, text }>
+  speakerMap: {},             // Record<speakerId, displayName>
   historyItems: [],
   historyStorage: 'local',    // 'd1' | 'local'
   historyFilter: {

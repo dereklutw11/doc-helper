@@ -58,7 +58,7 @@ export function showToast(msg) {
 }
 
 export function switchResultTab(tabKey) {
-  const tabs = ['improved', 'typos', 'issues'];
+  const tabs = ['improved', 'typos', 'issues', 'transcript'];
   tabs.forEach(key => {
     const btn = document.getElementById(`tab-btn-${key}`);
     const panel = document.getElementById(`tab-panel-${key}`);
@@ -66,6 +66,59 @@ export function switchResultTab(tabKey) {
     if (btn) btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
     if (panel) panel.classList.toggle('hidden', !isActive);
   });
+}
+
+export function renderTranscriptView(segments, speakerMap = {}) {
+  const tabBtn = document.getElementById('tab-btn-transcript');
+  const badge = document.getElementById('tab-badge-transcript');
+  const mapEl = document.getElementById('speaker-mapping-container');
+  const listEl = document.getElementById('transcript-list-container');
+
+  const hasSegments = Array.isArray(segments) && segments.length > 0;
+  if (tabBtn) tabBtn.classList.toggle('hidden', !hasSegments);
+  if (badge) badge.textContent = String(hasSegments ? segments.length : 0);
+
+  if (!hasSegments) {
+    if (mapEl) mapEl.innerHTML = '';
+    if (listEl) listEl.innerHTML = `<div class="p-6 rounded-lg bg-slate-50 dark:bg-slate-800/40 text-slate-400 text-center">尚無語音逐字稿</div>`;
+    return;
+  }
+
+  const uniqueSpeakers = Array.from(new Set(segments.map(s => s.speakerId)));
+  if (mapEl) {
+    mapEl.innerHTML = uniqueSpeakers
+      .map(sp => {
+        const currentName = speakerMap[sp] || '';
+        return `
+          <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px]">
+            <span class="font-semibold text-indigo-700 dark:text-indigo-300 shrink-0">${escapeHtml(sp)}</span>
+            <span class="text-slate-400">→</span>
+            <input type="text" data-speaker-input="${escapeHtml(sp)}" value="${escapeHtml(currentName)}" placeholder="輸入姓名/職稱" class="w-24 bg-transparent text-slate-800 dark:text-slate-100 outline-none placeholder:text-slate-400" />
+          </label>
+        `;
+      })
+      .join('');
+  }
+
+  if (listEl) {
+    listEl.innerHTML = segments
+      .map(seg => {
+        const displayName = (speakerMap[seg.speakerId] || '').trim() || seg.speakerId;
+        return `
+          <div class="p-2.5 rounded-lg bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 flex items-start gap-2.5">
+            <button type="button" data-seek-sec="${escapeHtml(seg.startSec)}" title="點擊從 ${escapeHtml(seg.timestamp)} 開始播放" class="shrink-0 px-2 py-1 rounded-md bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/70 text-indigo-700 dark:text-indigo-300 font-mono text-[11px] font-semibold flex items-center gap-1 transition">
+              <i class="ph-fill ph-play text-[10px]"></i>
+              <span>${escapeHtml(seg.timestamp)}</span>
+            </button>
+            <div class="min-w-0 flex-1">
+              <span class="inline-block px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-[11px] mb-1">${escapeHtml(displayName)}</span>
+              <p class="text-slate-800 dark:text-slate-100 leading-relaxed">${escapeHtml(seg.text)}</p>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
 }
 
 export function setAuditLoading(isLoading) {

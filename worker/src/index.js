@@ -9,6 +9,7 @@
  */
 
 import { authenticateRequest } from './auth.js';
+import { handleAudioRequest } from './audio.js';
 import { handleHistoryRequest } from './history.js';
 
 const MAX_PAYLOAD_BYTES = 20 * 1024 * 1024; // 20MB (對齊 Google generateContent inline 上限)
@@ -49,7 +50,7 @@ function buildCorsHeaders(origin, allowedOrigins) {
     headers: {
       'Access-Control-Allow-Origin': isAllowed ? origin : allowedOrigins[0],
       'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With, X-Upload-Url, X-Upload-Offset, X-Upload-Command',
       'Access-Control-Expose-Headers': 'X-Model-Used, X-Key-Tier, X-Key-Tier-Final',
       'Access-Control-Max-Age': '86400',
       'Vary': 'Origin'
@@ -281,6 +282,10 @@ export default {
             headers: { ...corsHeaders, 'Content-Type': 'application/json; charset=utf-8' }
           }
         );
+      }
+
+      if (pathname.startsWith('/api/audio/')) {
+        return await handleAudioRequest(request, env, corsHeaders);
       }
 
       if (pathname === '/api/history' || pathname.startsWith('/api/history/')) {

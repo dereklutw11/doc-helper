@@ -31,6 +31,7 @@ import {
   renderAuditDashboard,
   renderBasisFilesList,
   renderHistoryDrawer,
+  renderTranscriptView,
   resetAuditDashboardUI,
   setAuditLoading,
   showToast,
@@ -38,6 +39,12 @@ import {
 } from './ui-renderer.js';
 import { copyImprovedVersion, copySelectedPortion, exportAuditToPdf, exportAuditToWord } from './exporter.js';
 import { cycleThemePreference, initThemeWatcher } from './theme.js';
+import {
+  buildTranscriptPlainText,
+  transcribeUploadedAudio,
+  uploadAudioResumable,
+  validateAudioFile
+} from './audio-transcriber.js';
 
 function updateHeaderModelIndicator() {
   const model = getActiveModelName();
@@ -166,6 +173,7 @@ function switchMode(modeKey, { skipToast = false, preserveInput = false } = {}) 
     const el = document.getElementById(id);
     if (el) el.classList.toggle('hidden', !showOfficialSections);
   });
+  document.getElementById('audio-upload-section')?.classList.toggle('hidden', modeKey !== 'minutes');
 
   const improvedTitleEl = document.getElementById('improved-text-title');
   if (improvedTitleEl) {
@@ -500,6 +508,125 @@ async function convertMinutesToLetter() {
   await runDocumentInspection();
 }
 
+function clearAudioFile(notify = false) {
+  if (appState.audioObjectUrl) {
+    URL.revokeObjectURL(appState.audioObjectUrl);
+  }
+  appState.audioFile = null;
+  appState.audioObjectUrl = '';
+  appState.transcriptSegments = [];
+  appState.speakerMap = {};
+
+  const label = document.getElementById('audio-file-label');
+  if (label) label.textContent = '點擊或拖拉上傳 .mp3 / .m4a / .wav（至多 200MB）';
+  const input = document.getElementById('audio-file-input');
+  if (input) input.value = '';
+  document.getElementById('audio-action-row')?.classList.add('hidden');
+  document.getElementById('audio-progress-container')?.classList.add('hidden');
+  const player = document.getElementById('meeting-audio-player');
+  if (player) player.removeAttribute('src');
+  renderTranscriptView([], {});
+  if (notify) showToast('已移除會議錄音檔');
+}
+
+function handleAudioFileSelect(file) {
+  const check = validateAudioFile(file);
+  if (!check.ok) {
+    showToast(check.message);
+    return;
+  }
+  if (appState.audioObjectUrl) {
+    URL.revokeObjectURL(appState.audioObjectUrl);
+  }
+  appState.audioFile = file;
+  appState.audioObjectUrl = URL.createObjectURL(file);
+
+  const mb = (file.size / (1024 * 1024)).toFixed(1);
+  const label = document.getElementById('audio-file-label');
+  if (label) label.textContent = `已載入：${file.name} (${mb} MB)`;
+  document.getElementById('audio-action-row')?.classList.remove('hidden');
+
+  const player = document.getElementById('meeting-audio-player');
+  if (player) player.src = appState.audioObjectUrl;
+  showToast(`已載入錄音檔「${file.name}」`);
+}
+
+async function runAudioTranscription() {
+  if (!appState.audioFile) {
+    showToast('請先選擇或拖拉會議錄音檔');
+    return;
+  }
+
+  const btn = document.getElementById('btn-run-audio-transcribe');
+  const progressBox = document.getElementById('audio-progress-container');
+  const progressStage = document.getElementById('audio-progress-stage');
+  const progressPct = document.getElementById('audio-progress-percent');
+  const progressBar = document.getElementById('audio-progress-bar');
+  const modelSel = document.getElementById('audio-transcribe-model');
+  const transcribeModel = modelSel?.value || DEFAULT_MODEL;
+
+  if (btn) btn.disabled = true;
+  progressBox?.classList.remove('hidden');
+
+  try {
+    const { fileUri, mimeType } = await uploadAudioResumable(appState.audioFile, ({ percent, stage }) => {
+      if (progressStage) progressStage.textContent = stage;
+      if (progressPct) progressPct.textContent = `${percent}%`;
+      if (progressBar) progressBar.style.width = `${percent}%`;
+    });
+
+    const { segments, speakers, usedModel } = await transcribeUploadedAudio({
+      fileUri,
+      mimeType,
+      modelId: transcribeModel
+    });
+
+    appState.transcriptSegments = segments;
+    appState.speakerMap = Object.fromEntries(speakers.map(sp => [sp, '']));
+    renderTranscriptView(segments, appState.speakerMap);
+    switchResultTab('transcript');
+
+    const plainText = buildTranscriptPlainText(segments, appState.speakerMap);
+    const textarea = document.getElementById('document-text');
+    if (textarea) {
+      textarea.value = plainText;
+      updateCharCounter();
+    }
+
+    showToast(`語音辨識完成！共 ${segments.length} 段發言（核心：${getModelDisplayName(usedModel)}）`);
+  } catch (err) {
+    console.error('Audio Transcription Error:', err);
+    showToast(`錄音轉錄失敗：${err.message || '請稍後重試'}`);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function applySpeakerNamesFromInputs() {
+  document.querySelectorAll('[data-speaker-input]').forEach(input => {
+    const spId = input.dataset.speakerInput;
+    if (spId) appState.speakerMap[spId] = input.value.trim();
+  });
+  renderTranscriptView(appState.transcriptSegments, appState.speakerMap);
+  const plainText = buildTranscriptPlainText(appState.transcriptSegments, appState.speakerMap);
+  const textarea = document.getElementById('document-text');
+  if (textarea && plainText) {
+    textarea.value = plainText;
+    updateCharCounter();
+  }
+  showToast('已更新逐字稿中的所有發言人名稱！');
+}
+
+async function generateMinutesFromTranscript() {
+  applySpeakerNamesFromInputs();
+  if (!appState.transcriptSegments || appState.transcriptSegments.length === 0) {
+    showToast('尚無逐字稿可供生成會議紀錄');
+    return;
+  }
+  showToast('正在依更新後逐字稿生成標準會議紀錄...');
+  await runDocumentInspection();
+}
+
 function handleModelDropdownChange() {
   const dropdown = document.getElementById('selected-model-dropdown');
   const customContainer = document.getElementById('custom-model-container');
@@ -619,6 +746,27 @@ function bindEvents() {
   document.getElementById('file-upload-input')?.addEventListener('change', handleFileUpload);
   document.getElementById('basis-files-input')?.addEventListener('change', handleBasisFilesUpload);
   document.getElementById('attachment-file-input')?.addEventListener('change', handleAttachmentUpload);
+  document.getElementById('audio-file-input')?.addEventListener('change', e => {
+    const f = e.target.files?.[0];
+    if (f) handleAudioFileSelect(f);
+  });
+  document.getElementById('btn-run-audio-transcribe')?.addEventListener('click', runAudioTranscription);
+  document.getElementById('btn-clear-audio')?.addEventListener('click', () => clearAudioFile(true));
+  document.getElementById('btn-apply-speakers')?.addEventListener('click', applySpeakerNamesFromInputs);
+  document.getElementById('btn-generate-minutes-from-transcript')?.addEventListener('click', generateMinutesFromTranscript);
+
+  // Click timestamp in transcript to seek & play local audio immediately
+  document.getElementById('transcript-list-container')?.addEventListener('click', e => {
+    const seekBtn = e.target.closest('[data-seek-sec]');
+    if (!seekBtn) return;
+    const player = document.getElementById('meeting-audio-player');
+    if (!player || !appState.audioObjectUrl) {
+      showToast('找不到本機錄音檔，無法播放');
+      return;
+    }
+    player.currentTime = Number(seekBtn.dataset.seekSec) || 0;
+    player.play().catch(() => {});
+  });
 
   // Dynamic list remove delegation
   document.getElementById('basis-files-list-container')?.addEventListener('click', e => {
@@ -742,6 +890,9 @@ function bindEvents() {
   });
   attachDropZone('attachment-upload-section', files => {
     handleAttachmentUpload({ target: { files, value: '' } });
+  });
+  attachDropZone('audio-dropzone', files => {
+    if (files[0]) handleAudioFileSelect(files[0]);
   });
 }
 

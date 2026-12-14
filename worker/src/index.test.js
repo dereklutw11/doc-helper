@@ -230,6 +230,27 @@ describe('Cloudflare Worker Security & Failover', () => {
     expect(calledUrls[2]).toContain('paid-key-2');
   });
 
+  it('enforces 200MB limit on /api/audio/init and blocks SSRF on /api/audio/chunk', async () => {
+    const oversizedReq = new Request('https://doc-ai-proxy.example.workers.dev/api/audio/init', {
+      method: 'POST',
+      headers: { Origin: ALLOWED_ORIGIN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fileName: 'huge.wav', mimeType: 'audio/wav', fileSize: 205 * 1024 * 1024 })
+    });
+    expect((await worker.fetch(oversizedReq, createEnv())).status).toBe(413);
+
+    const ssrfReq = new Request('https://doc-ai-proxy.example.workers.dev/api/audio/chunk', {
+      method: 'POST',
+      headers: {
+        Origin: ALLOWED_ORIGIN,
+        'X-Upload-Url': 'https://evil.example.com/steal',
+        'X-Upload-Offset': '0',
+        'X-Upload-Command': 'upload'
+      },
+      body: new Uint8Array([1, 2, 3])
+    });
+    expect((await worker.fetch(ssrfReq, createEnv())).status).toBe(403);
+  });
+
   it('returns 503 with D1_NOT_CONFIGURED on /api/history when DB binding is absent', async () => {
     const req = new Request('https://doc-ai-proxy.example.workers.dev/api/history', {
       method: 'GET',

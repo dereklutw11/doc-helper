@@ -1,0 +1,198 @@
+/**
+ * Gemini Files API 錄音檔分塊續傳代理模組（支援至多 200MB）
+ * - POST /api/audio/init   ：初始化 Google Resumable Upload Session（檢查 <= 200MB）
+ * - POST /api/audio/chunk  ：轉發單塊 4MB 音檔位元組至 Google（嚴格驗證 URL 防 SSRF）
+ * - POST /api/audio/status ：查詢上傳檔案是否已轉為 ACTIVE 狀態可供轉錄
+ */
+
+const MAX_AUDIO_BYTES = 200 * 1024 * 1024; // 200MB
+const MAX_CHUNK_BYTES = 8 * 1024 * 1024;   // 單塊上限 8MB（前端預設每塊 4MB）
+const ALLOWED_UPLOAD_PREFIX = 'https://generativelanguage.googleapis.com/upload/';
+
+function jsonResponse(data, status, corsHeaders) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      ...corsHeaders,
+      'Content-Type': 'application/json; charset=utf-8'
+    }
+  });
+}
+
+function getPrimaryKey(env) {
+  const rawKeys = env.GEMINI_API_KEY || '';
+  const keys = rawKeys
+    .split(',')
+    .map(k => k.trim())
+    .filter(Boolean);
+  return keys;
+}
+
+export async function handleAudioRequest(request, env, corsHeaders) {
+  if (request.method !== 'POST') {
+    return jsonResponse({ error: 'Method Not Allowed' }, 405, corsHeaders);
+  }
+
+  const keys = getPrimaryKey(env);
+  if (keys.length === 0) {
+    return jsonResponse({ error: '伺服器未設定 GEMINI_API_KEY 環境變數。' }, 500, corsHeaders);
+  }
+
+  const url = new URL(request.url);
+  const pathname = url.pathname.replace(/\/+$/, '');
+
+  // 1. POST /api/audio/init — 建立 Google Resumable Upload Session
+  if (pathname === '/api/audio/init') {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return jsonResponse({ error: 'Bad Request: 需提供合法 JSON' }, 400, corsHeaders);
+    }
+
+    const fileSize = Number(body.fileSize || 0);
+    const mimeType = String(body.mimeType || 'audio/mpeg').trim();
+    const displayName = String(body.fileName || 'meeting-audio').slice(0, 120);
+
+    if (!Number.isFinite(fileSize) || fileSize <= 0) {
+      return jsonResponse({ error: '無效的音檔大小' }, 400, corsHeaders);
+    }
+    if (fileSize > MAX_AUDIO_BYTES) {
+      return jsonResponse({ error: '音檔大小超過 200MB 上限' }, 413, corsHeaders);
+    }
+    if (!mimeType.startsWith('audio/') && mimeType !== 'video/mp4' && mimeType !== 'video/webm') {
+      return jsonResponse({ error: '僅支援音訊格式檔案（.mp3 / .m4a / .wav / .ogg / .webm）' }, 400, corsHeaders);
+    }
+
+    // 依序嘗試金鑰（優先免費層，429/503 切換下一把）
+    let lastStatus = 500;
+    let lastErr = '';
+    for (let i = 0; i < keys.length; i++) {
+      const apiKey = keys[i];
+      const initRes = await fetch(
+        `https://generativelanguage.googleapis.com/upload/v1beta/files?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: {
+            'X-Goog-Upload-Protocol': 'resumable',
+            'X-Goog-Upload-Command': 'start',
+            'X-Goog-Upload-Header-Content-Length': String(fileSize),
+            'X-Goog-Upload-Header-Content-Type': mimeType,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ file: { display_name: displayName } })
+        }
+      );
+
+      lastStatus = initRes.status;
+      if (initRes.ok) {
+        const uploadUrl = initRes.headers.get('x-goog-upload-url');
+        if (!uploadUrl) {
+          return jsonResponse({ error: 'Google Files API 未回傳上傳網址' }, 502, corsHeaders);
+        }
+        return jsonResponse(
+          {
+            uploadUrl,
+            keyIndex: i,
+            tier: i === keys.length - 1 && keys.length > 1 ? 'Paid-Tier' : 'Free-Tier'
+          },
+          200,
+          corsHeaders
+        );
+      }
+
+      lastErr = await initRes.text();
+      if (initRes.status !== 429 && initRes.status !== 503) {
+        break;
+      }
+    }
+
+    return jsonResponse({ error: `無法初始化音檔上傳 (${lastStatus}): ${lastErr.slice(0, 200)}` }, lastStatus, corsHeaders);
+  }
+
+  // 2. POST /api/audio/chunk — 轉發單塊位元組至 Google Resumable URL
+  if (pathname === '/api/audio/chunk') {
+    const uploadUrl = request.headers.get('X-Upload-Url') || '';
+    const offset = request.headers.get('X-Upload-Offset') || '0';
+    const command = request.headers.get('X-Upload-Command') || 'upload';
+
+    // SSRF 防護：僅允許轉發至 Google 官方上傳網域
+    if (!uploadUrl.startsWith(ALLOWED_UPLOAD_PREFIX)) {
+      return jsonResponse({ error: 'Forbidden: 非法的上傳目標網址' }, 403, corsHeaders);
+    }
+
+    const chunkBuf = await request.arrayBuffer();
+    if (chunkBuf.byteLength > MAX_CHUNK_BYTES) {
+      return jsonResponse({ error: '單一分塊大小不得超過 8MB' }, 413, corsHeaders);
+    }
+
+    const res = await fetch(uploadUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Length': String(chunkBuf.byteLength),
+        'X-Goog-Upload-Offset': offset,
+        'X-Goog-Upload-Command': command
+      },
+      body: chunkBuf
+    });
+
+    const uploadStatus = res.headers.get('x-goog-upload-status') || '';
+    const rawText = await res.text();
+    let parsed = null;
+    try {
+      parsed = rawText ? JSON.parse(rawText) : null;
+    } catch {
+      parsed = { raw: rawText };
+    }
+
+    if (!res.ok) {
+      return jsonResponse(
+        { error: `分塊上傳失敗 (${res.status})`, details: parsed },
+        res.status,
+        corsHeaders
+      );
+    }
+
+    return jsonResponse(
+      {
+        uploadStatus,
+        file: parsed?.file || null
+      },
+      200,
+      corsHeaders
+    );
+  }
+
+  // 3. POST /api/audio/status — 查詢音檔處理狀態是否 ACTIVE
+  if (pathname === '/api/audio/status') {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return jsonResponse({ error: 'Bad Request' }, 400, corsHeaders);
+    }
+
+    const fileName = String(body.fileName || '').trim();
+    const keyIndex = Number(body.keyIndex || 0);
+    if (!/^files\/[a-zA-Z0-9_-]+$/.test(fileName)) {
+      return jsonResponse({ error: '無效的檔案識別碼' }, 400, corsHeaders);
+    }
+
+    const apiKey = keys[keyIndex] || keys[0];
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/${fileName}?key=${encodeURIComponent(apiKey)}`
+    );
+    const data = await res.json();
+    return jsonResponse(
+      {
+        state: data?.state || 'UNKNOWN',
+        uri: data?.uri || '',
+        mimeType: data?.mimeType || ''
+      },
+      res.ok ? 200 : res.status,
+      corsHeaders
+    );
+  }
+
+  return jsonResponse({ error: 'Not Found' }, 404, corsHeaders);
+}
