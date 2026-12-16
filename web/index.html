@@ -137,13 +137,13 @@
 
           <!-- Minutes Mode Dual-Source Switcher (Hidden outside minutes mode) -->
           <div id="minutes-source-tabs" class="hidden grid grid-cols-2 gap-1 p-1 rounded-lg bg-stone-100 dark:bg-stone-800/80 border border-stone-200/80 dark:border-stone-700/70 mt-0.5">
-            <button type="button" id="btn-minutes-source-audio" class="py-1.5 px-2.5 rounded-md text-xs font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-400 shadow-2xs flex items-center justify-center gap-1.5 transition">
-              <i class="ph ph-microphone"></i>
-              <span>錄音轉紀錄</span>
-            </button>
-            <button type="button" id="btn-minutes-source-text" class="py-1.5 px-2.5 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center gap-1.5 transition">
+            <button type="button" id="btn-minutes-source-text" class="py-1.5 px-2.5 rounded-md text-xs font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-400 shadow-2xs flex items-center justify-center gap-1.5 transition">
               <i class="ph ph-file-text"></i>
               <span>貼上文字／檔案</span>
+            </button>
+            <button type="button" id="btn-minutes-source-audio" class="py-1.5 px-2.5 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center gap-1.5 transition">
+              <i class="ph ph-microphone"></i>
+              <span>錄音轉紀錄</span>
             </button>
           </div>
         </div>
@@ -226,7 +226,7 @@
               會議錄音轉逐字稿（上限 200MB）
             </span>
             <select id="audio-transcribe-model" aria-label="語音辨識模型" class="bg-white dark:bg-stone-900 border border-brand-200 dark:border-stone-700 rounded-md text-[11px] text-stone-700 dark:text-stone-200 py-1 px-2 outline-none">
-              <option value="gemini-3.5-flash-lite" selected>3.5 Flash Lite（預設省費）</option>
+              <option value="gemini-3.5-flash-lite" selected>3.5 Flash Lite（預設）</option>
               <option value="gemini-4-hydrogen">4 Hydrogen（高難度/多人）</option>
             </select>
           </div>
@@ -250,7 +250,7 @@
           <div id="audio-action-row" class="hidden flex items-center gap-2">
             <button type="button" id="btn-run-audio-transcribe" class="flex-1 py-2 px-3 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition">
               <i class="ph-bold ph-sparkle"></i>
-              <span>開始語音辨識（長錄音自動每 3 分鐘分段）</span>
+              <span>開始語音辨識（智慧靜音切段校準時間軸）</span>
             </button>
             <button type="button" id="btn-stop-audio-transcribe" class="hidden px-2.5 py-2 rounded-lg border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-xs font-medium transition">停止</button>
             <button type="button" id="btn-clear-audio" class="px-2.5 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 hover:text-rose-600 text-xs transition">移除</button>

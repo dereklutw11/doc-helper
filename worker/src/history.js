@@ -50,8 +50,9 @@ export async function handleHistoryRequest(request, env, corsHeaders, user) {
     const rawLimit = parseInt(url.searchParams.get('limit') || '50', 10);
     const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), MAX_LIMIT) : 50;
 
-    const conditions = [];
-    const bindings = [];
+    const currentAuthor = (user?.email || 'anonymous').trim().toLowerCase();
+    const conditions = ['author_email = ?'];
+    const bindings = [currentAuthor];
 
     if (mode && VALID_MODES.includes(mode)) {
       conditions.push('mode = ?');
@@ -94,14 +95,15 @@ export async function handleHistoryRequest(request, env, corsHeaders, user) {
     return jsonResponse({ items, storage: 'd1' }, 200, corsHeaders);
   }
 
-  // GET /api/history/:id — 取得單筆完整檢核結果
+  // GET /api/history/:id — 取得單筆完整檢核結果（僅限本人）
   if (request.method === 'GET' && idMatch) {
     const recordId = idMatch[1];
+    const currentAuthor = (user?.email || 'anonymous').trim().toLowerCase();
     const row = await env.DB.prepare(
       `SELECT id, mode, categories, title, input_summary, score, status, model_used, result_json, author_email, created_at
-       FROM audit_history WHERE id = ?`
+       FROM audit_history WHERE id = ? AND author_email = ?`
     )
-      .bind(recordId)
+      .bind(recordId, currentAuthor)
       .first();
 
     if (!row) {
@@ -186,10 +188,13 @@ export async function handleHistoryRequest(request, env, corsHeaders, user) {
     );
   }
 
-  // DELETE /api/history/:id — 刪除指定紀錄
+  // DELETE /api/history/:id — 刪除指定紀錄（僅限本人）
   if (request.method === 'DELETE' && idMatch) {
     const recordId = idMatch[1];
-    await env.DB.prepare('DELETE FROM audit_history WHERE id = ?').bind(recordId).run();
+    const currentAuthor = (user?.email || 'anonymous').trim().toLowerCase();
+    await env.DB.prepare('DELETE FROM audit_history WHERE id = ? AND author_email = ?')
+      .bind(recordId, currentAuthor)
+      .run();
     return jsonResponse({ deleted: true, id: recordId }, 200, corsHeaders);
   }
 

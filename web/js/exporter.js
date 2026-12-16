@@ -9,6 +9,65 @@
 import { MODE_SPECS } from './modes.js';
 import { appState } from './state.js';
 import { escapeHtml, formatImprovedText, showToast } from './ui-renderer.js';
+import { buildTranscriptPlainText } from './audio-transcriber.js';
+
+function isViewingTranscriptTab() {
+  return (
+    appState.currentMode === 'minutes' &&
+    appState.activeResultTab === 'transcript' &&
+    Array.isArray(appState.transcriptSegments) &&
+    appState.transcriptSegments.length > 0
+  );
+}
+
+function buildTranscriptExportHtml({ forWord = false } = {}) {
+  const today = new Date().toLocaleDateString('zh-TW');
+  const fileLabel = appState.audioFile?.name || '會議錄音逐字稿';
+  const rowsHtml = appState.transcriptSegments
+    .map(seg => {
+      const displayName = (appState.speakerMap[seg.speakerId] || '').trim() || seg.speakerId;
+      return `<tr>
+        <td style="width:14%;text-align:center;font-family:Consolas,monospace;color:#0f172a;vertical-align:top;">${escapeHtml(seg.timestamp)}</td>
+        <td style="width:18%;font-weight:bold;color:#065f46;vertical-align:top;">${escapeHtml(displayName)}</td>
+        <td style="width:68%;line-height:1.7;vertical-align:top;">${escapeHtml(seg.text)}</td>
+      </tr>`;
+    })
+    .join('\n');
+
+  const officeXml = forWord
+    ? `xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"`
+    : '';
+
+  return `<html ${officeXml} xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8">
+  <title>會議語音逐字稿</title>
+  <style>
+    @page { size: A4; margin: 2cm; }
+    body { font-family: "DFKai-SB", "標楷體", "Noto Sans TC", "Microsoft JhengHei", serif; color: #0f172a; font-size: 11.5pt; line-height: 1.65; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8pt; }
+    th, td { border: 1px solid #cbd5e1; padding: 6pt 7pt; text-align: left; }
+    th { background: #f1f5f9; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h2 style="text-align:center;font-size:16pt;margin:0 0 6pt 0;letter-spacing:2pt;">會議語音逐字稿</h2>
+  <p style="text-align:center;font-size:10pt;color:#475569;margin:0 0 12pt 0;">來源檔案：${escapeHtml(fileLabel)}&#12288;｜&#12288;匯出日期：${escapeHtml(today)}&#12288;｜&#12288;共 ${appState.transcriptSegments.length} 段發言</p>
+  <table border="1" cellspacing="0" cellpadding="6">
+    <thead>
+      <tr>
+        <th style="text-align:center;">時間</th>
+        <th>發言人</th>
+        <th>逐字內容</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rowsHtml}
+    </tbody>
+  </table>
+</body>
+</html>`;
+}
 
 async function copyTextToClipboard(text) {
   if (navigator.clipboard && window.isSecureContext) {
@@ -37,6 +96,13 @@ export async function copySelectedPortion() {
 }
 
 export async function copyImprovedVersion() {
+  if (isViewingTranscriptTab()) {
+    const transcriptText = buildTranscriptPlainText(appState.transcriptSegments, appState.speakerMap);
+    await copyTextToClipboard(transcriptText);
+    showToast(`已複製會議逐字稿（共 ${appState.transcriptSegments.length} 段發言）！`);
+    return;
+  }
+
   const text = document.getElementById('improved-text-box').textContent.trim();
   if (!text || text === '尚未產出修訂內容。') {
     showToast('尚無可複製的修訂文稿');
@@ -316,35 +382,43 @@ function buildAuditReportHtml({ forWord = false } = {}) {
 }
 
 export function exportAuditToWord() {
-  if (!appState.lastAuditResult) {
-    showToast('請先執行檢核後再匯出 Word 報告');
+  const exportingTranscript = isViewingTranscriptTab();
+  if (!exportingTranscript && !appState.lastAuditResult) {
+    showToast('請先執行檢核或語音轉錄後再匯出 Word');
     return;
   }
 
   const spec = MODE_SPECS[appState.currentMode];
-  const htmlDoc = buildAuditReportHtml({ forWord: true });
+  const htmlDoc = exportingTranscript
+    ? buildTranscriptExportHtml({ forWord: true })
+    : buildAuditReportHtml({ forWord: true });
+  const exportTitle = exportingTranscript ? '會議語音逐字稿' : spec.title;
 
   const blob = new Blob(['\ufeff', htmlDoc], { type: 'application/msword;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `${spec.title}_${new Date().toISOString().slice(0, 10)}.doc`;
+  link.download = `${exportTitle}_${new Date().toISOString().slice(0, 10)}.doc`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
-  showToast(`已匯出標準格式 Word（${spec.title}）！`);
+  showToast(`已匯出標準格式 Word（${exportTitle}）！`);
 }
 
 export async function exportAuditToPdf() {
-  if (!appState.lastAuditResult) {
-    showToast('請先執行檢核後再匯出 PDF 報告');
+  const exportingTranscript = isViewingTranscriptTab();
+  if (!exportingTranscript && !appState.lastAuditResult) {
+    showToast('請先執行檢核或語音轉錄後再匯出 PDF');
     return;
   }
 
   const spec = MODE_SPECS[appState.currentMode];
-  const fileName = `${spec.title}_${new Date().toISOString().slice(0, 10)}.pdf`;
-  const htmlDoc = buildAuditReportHtml({ forWord: false });
+  const exportTitle = exportingTranscript ? '會議語音逐字稿' : spec.title;
+  const fileName = `${exportTitle}_${new Date().toISOString().slice(0, 10)}.pdf`;
+  const htmlDoc = exportingTranscript
+    ? buildTranscriptExportHtml({ forWord: false })
+    : buildAuditReportHtml({ forWord: false });
 
   if (typeof html2pdf === 'function') {
     showToast('正在產生 PDF 檔案，請稍候...');
@@ -377,7 +451,7 @@ export async function exportAuditToPdf() {
         })
         .from(wrapper)
         .save();
-      showToast(`已下載標準格式 PDF（${spec.title}）！`);
+      showToast(`已下載標準格式 PDF（${exportTitle}）！`);
       return;
     } catch (err) {
       console.error('PDF 產生異常，改用列印備援:', err);

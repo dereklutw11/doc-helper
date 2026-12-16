@@ -9,6 +9,36 @@ import { appState } from './state.js';
 
 const MAX_LOCAL_RECORDS = 50;
 
+export async function resolveCurrentUserIdentity() {
+  if (appState.currentUserEmail) return appState.currentUserEmail;
+  try {
+    const res = await fetch('/cdn-cgi/access/get-identity', {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' }
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const email = String(data?.email || '').trim().toLowerCase();
+      if (email) {
+        appState.currentUserEmail = email;
+        return email;
+      }
+    }
+  } catch {
+    // 非 Zero Trust 環境（如本機預覽）時忽略
+  }
+  return '';
+}
+
+function buildHistoryHeaders(extra = {}) {
+  const headers = { ...extra };
+  if (appState.currentUserEmail) {
+    headers['X-User-Email'] = appState.currentUserEmail;
+  }
+  return headers;
+}
+
 export function extractCategoriesFromResult(result) {
   const tags = new Set();
   if (!result) return ['合規通過'];
@@ -95,6 +125,7 @@ function filterLocalHistory(items, { mode, category, keyword }) {
 }
 
 export async function loadHistoryList(filter = appState.historyFilter) {
+  await resolveCurrentUserIdentity();
   const params = new URLSearchParams();
   if (filter.mode && filter.mode !== 'all') params.set('mode', filter.mode);
   if (filter.category && filter.category !== 'all') params.set('category', filter.category);
@@ -104,7 +135,7 @@ export async function loadHistoryList(filter = appState.historyFilter) {
   try {
     const res = await fetch(`${PROXY_BASE_URL}/api/history?${params.toString()}`, {
       method: 'GET',
-      headers: { Accept: 'application/json' }
+      headers: buildHistoryHeaders({ Accept: 'application/json' })
     });
 
     if (res.ok) {
@@ -124,6 +155,7 @@ export async function loadHistoryList(filter = appState.historyFilter) {
 }
 
 export async function saveHistoryRecord({ mode, title, inputSummary, modelUsed, result }) {
+  await resolveCurrentUserIdentity();
   const categories = extractCategoriesFromResult(result);
   const payload = {
     mode,
@@ -139,7 +171,7 @@ export async function saveHistoryRecord({ mode, title, inputSummary, modelUsed, 
   try {
     const res = await fetch(`${PROXY_BASE_URL}/api/history`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: buildHistoryHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload)
     });
     if (res.ok) {
@@ -164,10 +196,11 @@ export async function saveHistoryRecord({ mode, title, inputSummary, modelUsed, 
 }
 
 export async function fetchHistoryDetail(id) {
+  await resolveCurrentUserIdentity();
   if (appState.historyStorage === 'd1' && !String(id).startsWith('local-')) {
     const res = await fetch(`${PROXY_BASE_URL}/api/history/${encodeURIComponent(id)}`, {
       method: 'GET',
-      headers: { Accept: 'application/json' }
+      headers: buildHistoryHeaders({ Accept: 'application/json' })
     });
     if (res.ok) {
       return await res.json();
@@ -179,9 +212,11 @@ export async function fetchHistoryDetail(id) {
 }
 
 export async function removeHistoryRecord(id) {
+  await resolveCurrentUserIdentity();
   if (appState.historyStorage === 'd1' && !String(id).startsWith('local-')) {
     const res = await fetch(`${PROXY_BASE_URL}/api/history/${encodeURIComponent(id)}`, {
-      method: 'DELETE'
+      method: 'DELETE',
+      headers: buildHistoryHeaders()
     });
     if (res.ok) return true;
   }

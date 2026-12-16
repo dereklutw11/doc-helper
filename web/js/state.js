@@ -15,7 +15,9 @@ export function createEmptyModeWorkspace() {
 
 export const appState = {
   currentMode: 'anomaly',
-  minutesInputMode: 'audio',  // 'audio' | 'text'（紀錄模式專用雙來源切換）
+  activeResultTab: 'improved', // 'improved' | 'typos' | 'issues' | 'transcript'
+  minutesInputMode: 'text',    // 'text' | 'audio'（紀錄模式專用雙來源切換，預設左側「貼上文字／檔案」）
+  currentUserEmail: '',        // 由 Cloudflare Zero Trust /cdn-cgi/access/get-identity 取得之個人登入信箱
   uploadedImageBase64: null,
   uploadedImageMime: null,
   uploadedImageName: '',

@@ -12,7 +12,10 @@ import { requestCloudAiProxy } from './api-client.js';
 export const MAX_AUDIO_BYTES = 200 * 1024 * 1024; // 200MB
 const DEFAULT_CHUNK_SIZE = 8 * 1024 * 1024;       // 8MB（符合 Google Files API 8,388,608 bytes 最小分塊粒度）
 const MAX_CHUNK_RETRIES = 3;
-const SLICE_DURATION_SEC = 180;                   // 每段 3 分鐘（180 秒，大幅降低時間偏移且單段約 5.7MB 可一次上傳）
+const TARGET_SLICE_SEC = 60;                      // 目標每段約 60 秒（於真實靜音停頓處切段，單段約 1.9MB 並大幅縮減時間漂移）
+const MIN_SLICE_SEC = 45;
+const MAX_SLICE_SEC = 75;
+const VAD_FRAME_SEC = 0.1;                        // 100ms 能量偵測視窗
 const TARGET_SAMPLE_RATE = 16000;                 // 16kHz 語音辨識最佳取樣率（大幅降低記憶體與上傳體積）
 const MAX_SLICE_TRANSCRIBE_RETRIES = 2;
 
@@ -236,14 +239,99 @@ export async function uploadAudioResumable(file, onProgress = () => {}, { signal
   };
 }
 
+/**
+ * 計算每 100ms 的 RMS 能量曲線，並找出真實人聲起點與靜音切點：
+ * 1. 於 45~75 秒區間內尋找最安靜的 0.5 秒停頓處切段（不截斷字句）。
+ * 2. 每段自動裁切開頭與結尾靜音，以「真實開口秒數」作為精準 offset，徹底消除靜音造成的整體偏移。
+ */
+function buildSilenceAlignedSlices(audioBuffer) {
+  const sampleRate = audioBuffer.sampleRate;
+  const totalSamples = audioBuffer.length;
+  const totalDurationSec = audioBuffer.duration;
+  const frameSamples = Math.max(1, Math.floor(sampleRate * VAD_FRAME_SEC));
+  const numFrames = Math.ceil(totalSamples / frameSamples);
+  const channel = audioBuffer.getChannelData(0);
+
+  const rmsList = new Float32Array(numFrames);
+  for (let f = 0; f < numFrames; f++) {
+    const start = f * frameSamples;
+    const end = Math.min(totalSamples, start + frameSamples);
+    let sumSq = 0;
+    for (let i = start; i < end; i++) {
+      const v = channel[i];
+      sumSq += v * v;
+    }
+    rmsList[f] = Math.sqrt(sumSq / Math.max(1, end - start));
+  }
+
+  // 取第 15 百分位估算底噪，建立自適應人聲門檻
+  const sorted = Array.from(rmsList).sort((a, b) => a - b);
+  const noiseFloor = sorted[Math.floor(sorted.length * 0.15)] || 0.002;
+  const speechThreshold = Math.max(0.008, noiseFloor * 2.6);
+
+  const slices = [];
+  let cursorSec = 0;
+
+  while (cursorSec < totalDurationSec - 0.5) {
+    let rawEndSec = totalDurationSec;
+    if (totalDurationSec - cursorSec > MAX_SLICE_SEC) {
+      const searchStartFrame = Math.min(numFrames - 1, Math.floor((cursorSec + MIN_SLICE_SEC) / VAD_FRAME_SEC));
+      const searchEndFrame = Math.min(numFrames - 1, Math.floor((cursorSec + MAX_SLICE_SEC) / VAD_FRAME_SEC));
+      let bestFrame = Math.min(numFrames - 1, Math.floor((cursorSec + TARGET_SLICE_SEC) / VAD_FRAME_SEC));
+      let bestEnergy = Infinity;
+
+      // 找 0.5 秒（5 格）平均能量最低的停頓點
+      for (let f = searchStartFrame; f <= searchEndFrame - 4; f++) {
+        const avg = (rmsList[f] + rmsList[f + 1] + rmsList[f + 2] + rmsList[f + 3] + rmsList[f + 4]) / 5;
+        if (avg < bestEnergy) {
+          bestEnergy = avg;
+          bestFrame = f + 2;
+        }
+      }
+      rawEndSec = Math.min(totalDurationSec, bestFrame * VAD_FRAME_SEC);
+    }
+
+    const startFrame = Math.floor(cursorSec / VAD_FRAME_SEC);
+    const endFrame = Math.min(numFrames - 1, Math.ceil(rawEndSec / VAD_FRAME_SEC));
+
+    // 偵測本段真實人聲起點與終點，精準對齊開頭靜音
+    let firstSpeechFrame = -1;
+    let lastSpeechFrame = -1;
+    for (let f = startFrame; f <= endFrame; f++) {
+      if (rmsList[f] >= speechThreshold) {
+        if (firstSpeechFrame === -1) firstSpeechFrame = f;
+        lastSpeechFrame = f;
+      }
+    }
+
+    if (firstSpeechFrame !== -1 && lastSpeechFrame >= firstSpeechFrame) {
+      const trimmedStartSec = Math.max(cursorSec, firstSpeechFrame * VAD_FRAME_SEC - 0.2);
+      const trimmedEndSec = Math.min(rawEndSec, (lastSpeechFrame + 1) * VAD_FRAME_SEC + 0.3);
+      if (trimmedEndSec - trimmedStartSec >= 0.8) {
+        slices.push({
+          startSec: trimmedStartSec,
+          endSec: trimmedEndSec,
+          durationSec: trimmedEndSec - trimmedStartSec
+        });
+      }
+    }
+
+    cursorSec = rawEndSec;
+  }
+
+  return slices;
+}
+
 function parseRawSeconds(val) {
   if (typeof val === 'number' && Number.isFinite(val)) return Math.max(0, val);
   const str = String(val ?? '').trim();
   if (!str) return 0;
-  if (/^\d+:\d{1,2}(:\d{1,2})?$/.test(str)) {
-    const parts = str.split(':').map(Number);
-    if (parts.length === 2) return parts[0] * 60 + parts[1];
-    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  if (str.includes(':')) {
+    const parts = str.split(':');
+    if ((parts.length === 2 || parts.length === 3) && parts.every(p => /^\d{1,3}$/.test(p))) {
+      const nums = parts.map(Number);
+      return nums.length === 2 ? nums[0] * 60 + nums[1] : nums[0] * 3600 + nums[1] * 60 + nums[2];
+    }
   }
   const num = Number(str);
   return Number.isFinite(num) ? Math.max(0, num) : 0;
@@ -466,10 +554,8 @@ export async function transcribeAudioSmart(
 
   throwIfAborted(signal);
 
-  // 短錄音（≤ 10 分鐘）或瀏覽器無法解碼時，直接走單次上傳辨識
-  if (!audioBuffer || audioBuffer.duration <= SLICE_DURATION_SEC) {
-    const durationSec = audioBuffer ? audioBuffer.duration : 0;
-    audioBuffer = null;
+  // 若瀏覽器無法解碼，退回單檔直接上傳模式
+  if (!audioBuffer) {
     const { fileUri, mimeType } = await uploadAudioResumable(
       file,
       ({ percent, stage }) => onProgress({ percent: Math.round(percent * 0.8), stage }),
@@ -483,7 +569,7 @@ export async function transcribeAudioSmart(
       sliceIndex: 0,
       totalSlices: 1,
       sliceOffsetSec: 0,
-      sliceDurationSec: durationSec
+      sliceDurationSec: 0
     });
     onProgress({ percent: 100, stage: '語音辨識完成！' });
     onChunkComplete({
@@ -501,10 +587,14 @@ export async function transcribeAudioSmart(
     };
   }
 
-  // 長錄音（> 10 分鐘）：每 10 分鐘自動切片並逐段轉錄
-  const totalDurationSec = audioBuffer.duration;
+  // 以真實靜音停頓與人聲起點進行智慧切段（每段約 60 秒，大幅降低時間偏移）
   const sampleRate = audioBuffer.sampleRate;
-  const totalSlices = Math.ceil(totalDurationSec / SLICE_DURATION_SEC);
+  const slices = buildSilenceAlignedSlices(audioBuffer);
+  if (slices.length === 0) {
+    audioBuffer = null;
+    throw new Error('錄音檔中未偵測到明顯人聲，請確認檔案內容');
+  }
+  const totalSlices = slices.length;
   const baseName = (file.name || 'meeting').replace(/\.[^.]+$/, '');
 
   const allSegments = [];
@@ -516,15 +606,13 @@ export async function transcribeAudioSmart(
     for (let i = 0; i < totalSlices; i++) {
       throwIfAborted(signal);
 
-      const sliceOffsetSec = i * SLICE_DURATION_SEC;
-      const sliceEndSec = Math.min(totalDurationSec, (i + 1) * SLICE_DURATION_SEC);
-      const sliceDurationSec = Math.max(1, sliceEndSec - sliceOffsetSec);
+      const { startSec: sliceOffsetSec, endSec: sliceEndSec, durationSec: sliceDurationSec } = slices[i];
       const rangeLabel = `${formatSecondsToTimestamp(sliceOffsetSec)}–${formatSecondsToTimestamp(sliceEndSec)}`;
       const basePct = Math.round((i / totalSlices) * 100);
 
       onProgress({
         percent: Math.max(3, basePct),
-        stage: `第 ${i + 1}/${totalSlices} 段（${rangeLabel}）：正在切片封裝音訊...`
+        stage: `第 ${i + 1}/${totalSlices} 段（${rangeLabel}）：正在依靜音點封裝音訊...`
       });
 
       const startSample = Math.floor(sliceOffsetSec * sampleRate);

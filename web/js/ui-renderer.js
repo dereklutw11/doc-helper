@@ -71,6 +71,7 @@ export function setManualEditMode(isEditing) {
 }
 
 export function switchResultTab(tabKey) {
+  appState.activeResultTab = tabKey;
   const tabs = ['improved', 'typos', 'issues', 'transcript'];
   tabs.forEach(key => {
     const btn = document.getElementById(`tab-btn-${key}`);
@@ -471,7 +472,13 @@ export function renderHistoryDrawer(items, storage) {
   }
 
   if (badge) {
-    badge.textContent = storage === 'd1' ? '雲端共享紀錄庫 (Cloudflare D1)' : '本機暫存模式';
+    if (storage === 'd1') {
+      badge.textContent = appState.currentUserEmail
+        ? `個人雲端紀錄庫（${appState.currentUserEmail}）`
+        : '個人雲端紀錄庫 (Cloudflare D1)';
+    } else {
+      badge.textContent = '本機暫存模式';
+    }
   }
 
   if (!listEl) return;

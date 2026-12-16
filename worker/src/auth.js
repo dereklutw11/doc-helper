@@ -97,7 +97,15 @@ export async function authenticateRequest(request, env) {
     };
   }
 
-  // 4. 尚未啟用權限控管時，允許匿名存取
+  // 4. 尚未啟用 Worker 端強制驗證時，讀取前端由 Cloudflare Access get-identity 帶入的登入帳號
+  const hintedEmail = (request.headers.get('X-User-Email') || '').trim().toLowerCase();
+  if (hintedEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(hintedEmail)) {
+    return {
+      ok: true,
+      user: { email: hintedEmail, provider: 'access-identity' }
+    };
+  }
+
   return {
     ok: true,
     user: { email: 'anonymous', provider: 'none' }
