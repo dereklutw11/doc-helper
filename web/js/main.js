@@ -37,7 +37,8 @@ import {
   setAuditLoading,
   setManualEditMode,
   showToast,
-  switchResultTab
+  switchResultTab,
+  syncTranscriptTabVisibility
 } from './ui-renderer.js';
 import { copyImprovedVersion, copySelectedPortion, exportAuditToPdf, exportAuditToWord } from './exporter.js';
 import { cycleThemePreference, initThemeWatcher } from './theme.js';
@@ -127,8 +128,48 @@ function clearSourceInput(notify = true) {
   if (notify) showToast('已清空所有輸入來源、依據與附件');
 }
 
+function saveCurrentModeWorkspace() {
+  const ws = appState.modeWorkspaces[appState.currentMode];
+  if (!ws) return;
+  ws.lastAuditResult = appState.lastAuditResult;
+  ws.revisionHistory = [...appState.revisionHistory];
+  ws.refinementMessages = [...appState.refinementMessages];
+  ws.isManuallyEdited = appState.isManuallyEdited;
+  const textEl = document.getElementById('document-text');
+  if (textEl) ws.textInput = textEl.value;
+}
+
+function updateMinutesSourceUI() {
+  const isMinutes = appState.currentMode === 'minutes';
+  const isAudioSource = isMinutes && appState.minutesInputMode === 'audio';
+
+  document.getElementById('minutes-source-tabs')?.classList.toggle('hidden', !isMinutes);
+  document.getElementById('audio-upload-section')?.classList.toggle('hidden', !isAudioSource);
+  document.getElementById('text-input-group')?.classList.toggle('hidden', isAudioSource);
+  document.getElementById('main-audit-action-row')?.classList.toggle('hidden', isAudioSource);
+
+  const audioTab = document.getElementById('btn-minutes-source-audio');
+  const textTab = document.getElementById('btn-minutes-source-text');
+  if (audioTab && textTab) {
+    const activeCls =
+      'py-1.5 px-2.5 rounded-md text-xs font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-400 shadow-2xs flex items-center justify-center gap-1.5 transition';
+    const inactiveCls =
+      'py-1.5 px-2.5 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center gap-1.5 transition';
+    audioTab.className = isAudioSource ? activeCls : inactiveCls;
+    textTab.className = isAudioSource ? inactiveCls : activeCls;
+  }
+}
+
+function setMinutesInputMode(sourceMode) {
+  appState.minutesInputMode = sourceMode === 'text' ? 'text' : 'audio';
+  updateMinutesSourceUI();
+}
+
 function switchMode(modeKey, { skipToast = false, preserveInput = false } = {}) {
   if (!MODE_SPECS[modeKey]) return;
+
+  // 先保存原模式的工作台內容，切換回來不遺失
+  saveCurrentModeWorkspace();
   appState.currentMode = modeKey;
   const spec = MODE_SPECS[modeKey];
 
@@ -176,7 +217,7 @@ function switchMode(modeKey, { skipToast = false, preserveInput = false } = {}) 
     const el = document.getElementById(id);
     if (el) el.classList.toggle('hidden', !showOfficialSections);
   });
-  document.getElementById('audio-upload-section')?.classList.toggle('hidden', modeKey !== 'minutes');
+  updateMinutesSourceUI();
 
   const improvedTitleEl = document.getElementById('improved-text-title');
   if (improvedTitleEl) {
@@ -190,9 +231,29 @@ function switchMode(modeKey, { skipToast = false, preserveInput = false } = {}) 
             : '修正後正式會議紀錄';
   }
 
-  if (!preserveInput) {
-    clearSourceInput(false);
-    resetAuditDashboardUI();
+  // 還原目標模式各自獨立保存的工作台狀態
+  const targetWs = appState.modeWorkspaces[modeKey];
+  if (!preserveInput && targetWs) {
+    const textEl = document.getElementById('document-text');
+    if (textEl) {
+      textEl.value = targetWs.textInput || '';
+      updateCharCounter();
+    }
+    appState.revisionHistory = [...targetWs.revisionHistory];
+    appState.refinementMessages = [...targetWs.refinementMessages];
+    appState.isManuallyEdited = Boolean(targetWs.isManuallyEdited);
+
+    if (targetWs.lastAuditResult) {
+      renderAuditDashboard(targetWs.lastAuditResult);
+    } else {
+      resetAuditDashboardUI();
+      if (modeKey === 'minutes' && appState.transcriptSegments.length > 0) {
+        syncTranscriptTabVisibility();
+        switchResultTab('transcript');
+      }
+    }
+  } else {
+    syncTranscriptTabVisibility();
   }
 
   if (!skipToast) {
@@ -326,8 +387,9 @@ async function restoreHistoryById(id) {
   showToast(`已還原歷史紀錄：「${detail.title}」`);
 }
 
-async function runDocumentInspection() {
-  const textVal = document.getElementById('document-text').value.trim();
+async function runDocumentInspection({ overrideText = null } = {}) {
+  const textVal =
+    overrideText !== null ? String(overrideText).trim() : document.getElementById('document-text').value.trim();
   const rawRefLinks = (document.getElementById('reference-link-input')?.value || '').trim();
   const refLinks = parseMultipleUrls(rawRefLinks);
   const hasImage = Boolean(appState.uploadedImageBase64);
@@ -404,6 +466,7 @@ async function runDocumentInspection() {
     appState.refinementMessages = [];
     appState.isManuallyEdited = false;
     renderAuditDashboard(result);
+    saveCurrentModeWorkspace();
 
     // 自動歸檔至共享/本機歷史紀錄庫
     const autoSaveToggle = document.getElementById('auto-save-history-checkbox');
@@ -481,6 +544,7 @@ function saveManualEdit() {
     appState.lastAuditResult.improvedText = editedText;
     appState.isManuallyEdited = true;
     renderAuditDashboard(appState.lastAuditResult);
+    saveCurrentModeWorkspace();
     showToast('已確認儲存手動編輯內容！匯出 Word / PDF 將採用此版本');
   } else {
     setManualEditMode(false);
@@ -533,6 +597,7 @@ async function runChatRefinement() {
     );
     appState.lastAuditResult.improvedText = parsed.improvedText;
     renderAuditDashboard(appState.lastAuditResult);
+    saveCurrentModeWorkspace();
     if (inputEl) inputEl.value = '';
     showToast(`修訂完成：${parsed.summaryNote || '已更新文稿'}`);
   } catch (err) {
@@ -551,6 +616,7 @@ function undoLastRevision() {
   const previousText = appState.revisionHistory.pop();
   appState.lastAuditResult.improvedText = previousText;
   renderAuditDashboard(appState.lastAuditResult);
+  saveCurrentModeWorkspace();
   showToast(`已還原至第 ${appState.revisionHistory.length + 1} 版`);
 }
 
@@ -562,13 +628,17 @@ async function convertMinutesToLetter() {
     return;
   }
 
-  switchMode('letter', { skipToast: true });
+  // 先完整保存目前的會議紀錄工作台，再切換到「函稿」模式生成
+  saveCurrentModeWorkspace();
+  appState.modeWorkspaces.letter.fromMinutesLink = true;
+  switchMode('letter', { skipToast: true, preserveInput: true });
+
   const textEl = document.getElementById('document-text');
   if (textEl) {
     textEl.value = `請依據以下確認後之會議紀錄，撰擬一份正式「檢送會議紀錄」對外函稿（含受文者、主旨、說明、附件、正本、副本）：\n\n${minutesText}`;
     updateCharCounter();
   }
-  showToast('已帶入會議紀錄，正在自動生成正式發文稿...');
+  showToast('已保留原會議紀錄，並帶入「函稿」模式自動生成發文稿...');
   await runDocumentInspection();
 }
 
@@ -623,13 +693,8 @@ function syncTranscriptToUI(segments, speakers, { switchTab = false } = {}) {
   });
   appState.speakerMap = nextSpeakerMap;
   renderTranscriptView(segments, appState.speakerMap);
-  if (switchTab) switchResultTab('transcript');
-
-  const plainText = buildTranscriptPlainText(segments, appState.speakerMap);
-  const textarea = document.getElementById('document-text');
-  if (textarea) {
-    textarea.value = plainText;
-    updateCharCounter();
+  if (switchTab && appState.currentMode === 'minutes') {
+    switchResultTab('transcript');
   }
 }
 
@@ -709,29 +774,24 @@ function stopAudioTranscription() {
   }
 }
 
-function applySpeakerNamesFromInputs() {
+function applySpeakerNamesFromInputs(silent = false) {
   document.querySelectorAll('[data-speaker-input]').forEach(input => {
     const spId = input.dataset.speakerInput;
     if (spId) appState.speakerMap[spId] = input.value.trim();
   });
   renderTranscriptView(appState.transcriptSegments, appState.speakerMap);
-  const plainText = buildTranscriptPlainText(appState.transcriptSegments, appState.speakerMap);
-  const textarea = document.getElementById('document-text');
-  if (textarea && plainText) {
-    textarea.value = plainText;
-    updateCharCounter();
-  }
-  showToast('已更新逐字稿中的所有發言人名稱！');
+  if (!silent) showToast('已批次更新逐字稿中的發言人名稱！');
 }
 
 async function generateMinutesFromTranscript() {
-  applySpeakerNamesFromInputs();
+  applySpeakerNamesFromInputs(true);
   if (!appState.transcriptSegments || appState.transcriptSegments.length === 0) {
     showToast('尚無逐字稿可供生成會議紀錄');
     return;
   }
-  showToast('正在依更新後逐字稿生成標準會議紀錄...');
-  await runDocumentInspection();
+  const plainText = buildTranscriptPlainText(appState.transcriptSegments, appState.speakerMap);
+  showToast('正在依確認後逐字稿生成正式會議紀錄...');
+  await runDocumentInspection({ overrideText: plainText });
 }
 
 function handleModelDropdownChange() {
@@ -860,11 +920,30 @@ function bindEvents() {
   document.getElementById('btn-run-audio-transcribe')?.addEventListener('click', runAudioTranscription);
   document.getElementById('btn-stop-audio-transcribe')?.addEventListener('click', stopAudioTranscription);
   document.getElementById('btn-clear-audio')?.addEventListener('click', () => clearAudioFile(true));
-  document.getElementById('btn-apply-speakers')?.addEventListener('click', applySpeakerNamesFromInputs);
+  document.getElementById('btn-apply-speakers')?.addEventListener('click', () => applySpeakerNamesFromInputs(false));
   document.getElementById('btn-generate-minutes-from-transcript')?.addEventListener('click', generateMinutesFromTranscript);
+  document.getElementById('btn-minutes-source-audio')?.addEventListener('click', () => setMinutesInputMode('audio'));
+  document.getElementById('btn-minutes-source-text')?.addEventListener('click', () => setMinutesInputMode('text'));
+  document.getElementById('btn-back-to-minutes')?.addEventListener('click', () => switchMode('minutes'));
 
-  // Click timestamp in transcript to seek & play local audio immediately
-  document.getElementById('transcript-list-container')?.addEventListener('click', e => {
+  // Quick -5s / +5s audio seek controls
+  document.getElementById('btn-audio-back-5')?.addEventListener('click', () => {
+    const player = document.getElementById('meeting-audio-player');
+    if (player && appState.audioObjectUrl) {
+      player.currentTime = Math.max(0, (player.currentTime || 0) - 5);
+    }
+  });
+  document.getElementById('btn-audio-fwd-5')?.addEventListener('click', () => {
+    const player = document.getElementById('meeting-audio-player');
+    if (player && appState.audioObjectUrl) {
+      const maxDur = Number.isFinite(player.duration) ? player.duration : Infinity;
+      player.currentTime = Math.min(maxDur, (player.currentTime || 0) + 5);
+    }
+  });
+
+  // Click timestamp in transcript to seek & play local audio immediately (1s pre-roll so first word isn't clipped)
+  const transcriptContainer = document.getElementById('transcript-list-container');
+  transcriptContainer?.addEventListener('click', e => {
     const seekBtn = e.target.closest('[data-seek-sec]');
     if (!seekBtn) return;
     const player = document.getElementById('meeting-audio-player');
@@ -872,8 +951,46 @@ function bindEvents() {
       showToast('找不到本機錄音檔，無法播放');
       return;
     }
-    player.currentTime = Number(seekBtn.dataset.seekSec) || 0;
+    const targetSec = Math.max(0, (Number(seekBtn.dataset.seekSec) || 0) - 1);
+    player.currentTime = targetSec;
     player.play().catch(() => {});
+  });
+
+  // Per-segment speaker reassignment (including adding a new speaker)
+  transcriptContainer?.addEventListener('change', e => {
+    const sel = e.target.closest('[data-segment-speaker-idx]');
+    if (!sel) return;
+    const segIdx = Number(sel.dataset.segmentSpeakerIdx);
+    const seg = appState.transcriptSegments[segIdx];
+    if (!seg) return;
+
+    if (sel.value === '__ADD_NEW__') {
+      const newName = window.prompt('請輸入新發言人名稱或代號（例如：陳科長、發言人 D）：', '');
+      const trimmed = (newName || '').trim();
+      if (!trimmed) {
+        sel.value = seg.speakerId;
+        return;
+      }
+      seg.speakerId = trimmed;
+      if (!(trimmed in appState.speakerMap)) {
+        appState.speakerMap[trimmed] = '';
+      }
+      renderTranscriptView(appState.transcriptSegments, appState.speakerMap);
+      showToast(`已將此句發言人變更為「${trimmed}」`);
+    } else {
+      seg.speakerId = sel.value;
+      showToast('已更新此句發言人');
+    }
+  });
+
+  // Per-segment inline text editing
+  transcriptContainer?.addEventListener('input', e => {
+    const ta = e.target.closest('[data-segment-text-idx]');
+    if (!ta) return;
+    const segIdx = Number(ta.dataset.segmentTextIdx);
+    if (appState.transcriptSegments[segIdx]) {
+      appState.transcriptSegments[segIdx].text = ta.value;
+    }
   });
 
   // Dynamic list remove delegation
@@ -892,8 +1009,8 @@ function bindEvents() {
   });
 
   // Inspection & Export buttons
-  document.getElementById('run-audit-btn')?.addEventListener('click', runDocumentInspection);
-  document.getElementById('btn-retry-audit')?.addEventListener('click', runDocumentInspection);
+  document.getElementById('run-audit-btn')?.addEventListener('click', () => runDocumentInspection());
+  document.getElementById('btn-retry-audit')?.addEventListener('click', () => runDocumentInspection());
   document.getElementById('btn-copy-full-top')?.addEventListener('click', () => {
     if (ensureManualEditCommitted('複製全文')) copyImprovedVersion();
   });

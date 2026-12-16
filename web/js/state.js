@@ -1,9 +1,21 @@
 /**
- * 前端應用程式集中狀態管理
+ * 前端應用程式集中狀態管理（各模式工作台獨立保存，切換不互蓋）
  */
+
+export function createEmptyModeWorkspace() {
+  return {
+    lastAuditResult: null,
+    revisionHistory: [],
+    refinementMessages: [],
+    isManuallyEdited: false,
+    textInput: '',
+    fromMinutesLink: false
+  };
+}
 
 export const appState = {
   currentMode: 'anomaly',
+  minutesInputMode: 'audio',  // 'audio' | 'text'（紀錄模式專用雙來源切換）
   uploadedImageBase64: null,
   uploadedImageMime: null,
   uploadedImageName: '',
@@ -17,6 +29,12 @@ export const appState = {
   refinementMessages: [],     // Array<{ role: 'user'|'assistant', text: string }>
   isManualEditing: false,     // Whether user is currently editing improvedText
   isManuallyEdited: false,    // Whether current improvedText includes confirmed manual edits
+  modeWorkspaces: {
+    anomaly: createEmptyModeWorkspace(),
+    letter: createEmptyModeWorkspace(),
+    memo: createEmptyModeWorkspace(),
+    minutes: createEmptyModeWorkspace()
+  },
   audioFile: null,            // Uploaded audio File object (local playback + resumable upload)
   audioObjectUrl: '',         // Blob URL for instant local audio seeking
   transcriptSegments: [],     // Array<{ startSec, endSec, timestamp, speakerId, text }>

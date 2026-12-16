@@ -129,12 +129,28 @@
     <!-- LEFT COLUMN: Clean Input Workbench (5 cols) -->
     <section class="min-w-0 w-full lg:col-span-5 flex flex-col gap-3 lg:sticky lg:top-20">
       <div class="surface-card p-4 flex flex-col gap-3">
-        <!-- Compact Header & 1-Line Mode Hint + Unified Sample Buttons -->
+        <!-- Compact Header & 1-Line Mode Hint -->
         <div class="flex flex-col gap-1.5">
-          <p id="mode-description" class="text-xs text-slate-500 dark:text-slate-400 leading-snug">
+          <p id="mode-description" class="text-xs text-stone-500 dark:text-stone-400 leading-snug">
             通泛排查文字與圖片 OCR 錯字、簡體、大陸用語及敏感特徵（不套用公文格式）。
           </p>
-          <div class="flex items-center justify-between gap-2 pt-0.5">
+
+          <!-- Minutes Mode Dual-Source Switcher (Hidden outside minutes mode) -->
+          <div id="minutes-source-tabs" class="hidden grid grid-cols-2 gap-1 p-1 rounded-lg bg-stone-100 dark:bg-stone-800/80 border border-stone-200/80 dark:border-stone-700/70 mt-0.5">
+            <button type="button" id="btn-minutes-source-audio" class="py-1.5 px-2.5 rounded-md text-xs font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-400 shadow-2xs flex items-center justify-center gap-1.5 transition">
+              <i class="ph ph-microphone"></i>
+              <span>錄音轉紀錄</span>
+            </button>
+            <button type="button" id="btn-minutes-source-text" class="py-1.5 px-2.5 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center gap-1.5 transition">
+              <i class="ph ph-file-text"></i>
+              <span>貼上文字／檔案</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Text / File Input Group (Hidden in minutes+audio mode to avoid duplicate draft box) -->
+        <div id="text-input-group" class="flex flex-col gap-3">
+          <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-1.5 flex-wrap">
               <button type="button" id="btn-load-sample" class="px-2 py-1 rounded-md bg-stone-100 dark:bg-stone-800 hover:bg-stone-200/80 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 text-[11px] font-medium flex items-center gap-1 transition">
                 <i class="ph ph-sparkle text-brand-600 dark:text-brand-400"></i>
@@ -150,57 +166,57 @@
               <button type="button" id="btn-clear-source" class="text-[11px] text-stone-400 dark:text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 transition">清空</button>
             </div>
           </div>
-        </div>
 
-        <!-- Spacious Primary Textarea -->
-        <textarea
-          id="document-text"
-          rows="12"
-          placeholder="貼上欲檢核的文字、草稿或簡述需求，也可直接 Ctrl+V 貼入圖片截圖..."
-          class="w-full p-3.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50/50 dark:bg-stone-950/60 focus:bg-white dark:focus:bg-stone-950 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600 dark:focus:border-brand-400 text-sm text-stone-800 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 leading-7 resize-y custom-scrollbar"
-        ></textarea>
+          <!-- Spacious Primary Textarea -->
+          <textarea
+            id="document-text"
+            rows="12"
+            placeholder="貼上欲檢核的文字、草稿或簡述需求，也可直接 Ctrl+V 貼入圖片截圖..."
+            class="w-full p-3.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50/50 dark:bg-stone-950/60 focus:bg-white dark:focus:bg-stone-950 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600 dark:focus:border-brand-400 text-sm text-stone-800 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 leading-7 resize-y custom-scrollbar"
+          ></textarea>
 
-        <!-- Image Preview (only when present) -->
-        <div id="image-preview-container" class="hidden p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex flex-col gap-2">
-          <div class="flex items-center justify-between text-xs">
-            <span id="uploaded-image-name" class="font-medium text-slate-700 dark:text-slate-200 truncate max-w-[240px]">image.png</span>
-            <button type="button" id="btn-remove-image" class="text-rose-600 dark:text-rose-400 hover:text-rose-700 font-medium">移除</button>
-          </div>
-          <div class="rounded-md overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 max-h-40 flex items-center justify-center">
-            <img id="image-preview-element" src="" alt="預覽圖檔" class="max-h-36 w-auto object-contain" />
-          </div>
-        </div>
-
-        <!-- Uploaded Document Badge (only when present) -->
-        <div id="doc-badge-container" class="hidden p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex flex-col gap-2">
-          <div class="flex items-center justify-between text-xs">
-            <div class="flex items-center gap-2 truncate">
-              <i class="ph ph-file-text text-slate-500 dark:text-slate-400 text-base shrink-0"></i>
-              <div class="truncate">
-                <p id="uploaded-doc-name" class="font-medium text-slate-800 dark:text-slate-100 truncate">document.docx</p>
-                <p id="uploaded-doc-meta" class="text-[11px] text-slate-500 dark:text-slate-400">已作為待檢核本文</p>
-              </div>
+          <!-- Image Preview (only when present) -->
+          <div id="image-preview-container" class="hidden p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex flex-col gap-2">
+            <div class="flex items-center justify-between text-xs">
+              <span id="uploaded-image-name" class="font-medium text-slate-700 dark:text-slate-200 truncate max-w-[240px]">image.png</span>
+              <button type="button" id="btn-remove-image" class="text-rose-600 dark:text-rose-400 hover:text-rose-700 font-medium">移除</button>
             </div>
-            <button type="button" id="btn-clear-doc" class="text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 font-medium shrink-0">移除</button>
+            <div class="rounded-md overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 max-h-40 flex items-center justify-center">
+              <img id="image-preview-element" src="" alt="預覽圖檔" class="max-h-36 w-auto object-contain" />
+            </div>
           </div>
-          <div id="doc-basis-option-row" class="hidden pt-1.5 border-t border-slate-200/70 dark:border-slate-700 flex items-center gap-4 text-[11px] text-slate-600 dark:text-slate-300">
-            <label class="inline-flex items-center gap-1 cursor-pointer">
-              <input type="radio" name="uploaded-file-role" value="source" checked class="text-brand-600 focus:ring-brand-500">
-              <span>待檢核本文</span>
-            </label>
-            <label class="inline-flex items-center gap-1 cursor-pointer">
-              <input type="radio" name="uploaded-file-role" value="basis" class="text-brand-600 focus:ring-brand-500">
-              <span>檢核依據（法規/要點）</span>
-            </label>
-          </div>
-        </div>
 
-        <!-- Compact Upload Bar (Supports Click & Drag-and-Drop) -->
-        <label id="file-dropzone" for="file-upload-input" class="cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition text-xs text-slate-600 dark:text-slate-300">
-          <i class="ph ph-upload-simple text-sm text-slate-500 dark:text-slate-400"></i>
-          <span>點擊或拖拉上傳 Word / 簡報 / 圖片（單檔上限 50MB）</span>
-          <input id="file-upload-input" type="file" accept=".docx,.pptx,.txt,image/*" class="hidden" />
-        </label>
+          <!-- Uploaded Document Badge (only when present) -->
+          <div id="doc-badge-container" class="hidden p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex flex-col gap-2">
+            <div class="flex items-center justify-between text-xs">
+              <div class="flex items-center gap-2 truncate">
+                <i class="ph ph-file-text text-slate-500 dark:text-slate-400 text-base shrink-0"></i>
+                <div class="truncate">
+                  <p id="uploaded-doc-name" class="font-medium text-slate-800 dark:text-slate-100 truncate">document.docx</p>
+                  <p id="uploaded-doc-meta" class="text-[11px] text-slate-500 dark:text-slate-400">已作為待檢核本文</p>
+                </div>
+              </div>
+              <button type="button" id="btn-clear-doc" class="text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 font-medium shrink-0">移除</button>
+            </div>
+            <div id="doc-basis-option-row" class="hidden pt-1.5 border-t border-slate-200/70 dark:border-slate-700 flex items-center gap-4 text-[11px] text-slate-600 dark:text-slate-300">
+              <label class="inline-flex items-center gap-1 cursor-pointer">
+                <input type="radio" name="uploaded-file-role" value="source" checked class="text-brand-600 focus:ring-brand-500">
+                <span>待檢核本文</span>
+              </label>
+              <label class="inline-flex items-center gap-1 cursor-pointer">
+                <input type="radio" name="uploaded-file-role" value="basis" class="text-brand-600 focus:ring-brand-500">
+                <span>檢核依據（法規/要點）</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Compact Upload Bar (Supports Click & Drag-and-Drop) -->
+          <label id="file-dropzone" for="file-upload-input" class="cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border border-dashed border-stone-300 dark:border-stone-700 hover:border-stone-400 dark:hover:border-stone-500 hover:bg-stone-50 dark:hover:bg-stone-800/60 transition text-xs text-stone-600 dark:text-stone-300">
+            <i class="ph ph-upload-simple text-sm text-stone-500 dark:text-stone-400"></i>
+            <span>點擊或拖拉上傳 Word / 簡報 / 圖片（單檔上限 50MB）</span>
+            <input id="file-upload-input" type="file" accept=".docx,.pptx,.txt,image/*" class="hidden" />
+          </label>
+        </div>
 
         <!-- Meeting Audio Upload Card (Minutes mode only, up to 200MB) -->
         <div id="audio-upload-section" class="hidden p-3 rounded-lg border border-brand-200/80 dark:border-brand-900/70 bg-brand-50/40 dark:bg-brand-900/20 flex flex-col gap-2.5">
@@ -234,7 +250,7 @@
           <div id="audio-action-row" class="hidden flex items-center gap-2">
             <button type="button" id="btn-run-audio-transcribe" class="flex-1 py-2 px-3 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition">
               <i class="ph-bold ph-sparkle"></i>
-              <span>開始語音辨識（長錄音自動每 10 分鐘分段）</span>
+              <span>開始語音辨識（長錄音自動每 3 分鐘分段）</span>
             </button>
             <button type="button" id="btn-stop-audio-transcribe" class="hidden px-2.5 py-2 rounded-lg border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-xs font-medium transition">停止</button>
             <button type="button" id="btn-clear-audio" class="px-2.5 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 hover:text-rose-600 text-xs transition">移除</button>
@@ -286,8 +302,8 @@
           </details>
         </div>
 
-        <!-- Bottom Action Row -->
-        <div class="pt-1 flex items-center justify-between gap-3">
+        <!-- Bottom Action Row (Hidden in minutes+audio mode; right transcript pane drives generation) -->
+        <div id="main-audit-action-row" class="pt-1 flex items-center justify-between gap-3">
           <label class="inline-flex items-center gap-1.5 text-xs text-stone-500 dark:text-stone-400 cursor-pointer select-none">
             <input type="checkbox" id="auto-save-history-checkbox" checked class="rounded border-stone-300 dark:border-stone-600 accent-brand-600 text-brand-600 focus:ring-brand-500">
             <span>自動存紀錄</span>
@@ -322,6 +338,18 @@
           <button type="button" id="btn-retry-audit" class="px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-xs font-medium transition">重試</button>
         </div>
         <p id="ai-error-detail" class="text-xs text-rose-800 dark:text-rose-200 leading-relaxed"></p>
+      </div>
+
+      <!-- Return-to-Minutes Link Banner (Shown in Letter mode when generated from Minutes) -->
+      <div id="letter-from-minutes-banner" class="hidden px-3.5 py-2.5 rounded-xl bg-brand-50/70 dark:bg-brand-900/25 border border-brand-200/80 dark:border-brand-700/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span class="text-brand-900 dark:text-brand-200 flex items-center gap-1.5">
+          <i class="ph-fill ph-check-circle text-brand-600 dark:text-brand-400 text-base shrink-0"></i>
+          <span>已由「會議紀錄」自動帶入生成發文稿（原會議紀錄與逐字稿皆完整保留）</span>
+        </span>
+        <button type="button" id="btn-back-to-minutes" class="px-2.5 py-1 rounded-md bg-white dark:bg-stone-900 border border-brand-200 dark:border-brand-700 text-brand-700 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-900/50 font-medium flex items-center gap-1 transition">
+          <i class="ph ph-arrow-left"></i>
+          <span>返回查看原會議紀錄</span>
+        </button>
       </div>
 
       <!-- Main Results Surface -->
@@ -364,10 +392,6 @@
               <button type="button" id="btn-export-pdf" class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-medium flex items-center gap-1 transition">
                 <i class="ph ph-file-pdf text-sm text-rose-600 dark:text-rose-400"></i>
                 <span>PDF</span>
-              </button>
-              <button type="button" id="btn-minutes-to-letter" class="hidden px-2.5 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-medium flex items-center gap-1 transition">
-                <i class="ph ph-envelope-simple-open text-sm"></i>
-                <span>產出發文稿</span>
               </button>
             </div>
           </div>
@@ -443,6 +467,24 @@
             <div id="procurement-note-box" class="hidden p-3 rounded-lg bg-brand-50/60 dark:bg-brand-900/25 border border-brand-200/80 dark:border-brand-800/60 text-xs text-brand-900 dark:text-brand-200 flex items-start gap-2">
               <i class="ph ph-scales text-brand-600 dark:text-brand-400 text-base shrink-0"></i>
               <span id="procurement-note-text"></span>
+            </div>
+
+            <!-- Next-Step Guidance Card for Minutes -> Letter (Minutes mode only) -->
+            <div id="minutes-next-step-card" class="hidden p-3.5 rounded-lg bg-brand-50/50 dark:bg-brand-900/20 border border-brand-200/80 dark:border-brand-700/60 flex flex-wrap items-center justify-between gap-3">
+              <div class="min-w-0 flex-1 text-xs">
+                <p class="font-semibold text-brand-900 dark:text-brand-200 flex items-center gap-1.5">
+                  <i class="ph-fill ph-sparkle text-brand-600 dark:text-brand-400"></i>
+                  <span>下一步建議：依此會議紀錄擬定檢送公文</span>
+                </p>
+                <p class="text-[11px] text-stone-600 dark:text-stone-300 mt-0.5 leading-relaxed">
+                  可先點擊上方「手動編輯」微調內容，確認後一鍵轉往「函稿」模式產出發文稿（本頁會議紀錄與逐字稿會完整保留）。
+                </p>
+              </div>
+              <button type="button" id="btn-minutes-to-letter" class="px-3.5 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1.5 shrink-0 transition">
+                <i class="ph ph-envelope-simple-open text-sm"></i>
+                <span>依此紀錄產出發文稿</span>
+                <i class="ph-bold ph-arrow-right"></i>
+              </button>
             </div>
 
             <!-- Interactive Chat Refinement Panel (Letter / Memo only) -->
@@ -537,20 +579,27 @@
 
           <!-- TAB 4: Interactive Audio Transcript & Speaker Tagging (Minutes mode) -->
           <div id="tab-panel-transcript" role="tabpanel" class="hidden p-4 flex flex-col gap-3">
-            <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex flex-col gap-2.5">
-              <audio id="meeting-audio-player" controls class="w-full h-9"></audio>
-              <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200/70 dark:border-slate-700">
-                <span class="text-[11px] font-medium text-slate-600 dark:text-slate-300">點任一句時間軸聽取原音後，於下方備註發言人姓名：</span>
+            <div class="p-3 rounded-lg bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-700 flex flex-col gap-2.5">
+              <div class="flex items-center gap-2">
+                <button type="button" id="btn-audio-back-5" title="倒退 5 秒" class="px-2 py-1.5 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-[11px] font-mono font-medium text-stone-700 dark:text-stone-200 shrink-0 transition">-5s</button>
+                <audio id="meeting-audio-player" controls class="flex-1 h-9 min-w-0"></audio>
+                <button type="button" id="btn-audio-fwd-5" title="快轉 5 秒" class="px-2 py-1.5 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-[11px] font-mono font-medium text-stone-700 dark:text-stone-200 shrink-0 transition">+5s</button>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-stone-200/70 dark:border-stone-700">
+                <span class="text-[11px] text-stone-600 dark:text-stone-300">點時間軸聽原音（自動微退 1 秒）；可批次改名，或於下方逐句切換發言人／直接改錯字：</span>
                 <div class="flex items-center gap-1.5">
-                  <button type="button" id="btn-apply-speakers" class="px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 transition">套用發言人名稱</button>
-                  <button type="button" id="btn-generate-minutes-from-transcript" class="px-2.5 py-1 rounded-md bg-brand-600 hover:bg-brand-700 text-white text-xs font-medium transition">依逐字稿生成會議紀錄</button>
+                  <button type="button" id="btn-apply-speakers" class="px-2.5 py-1.5 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-xs font-medium text-stone-700 dark:text-stone-200 transition">批次套用姓名</button>
+                  <button type="button" id="btn-generate-minutes-from-transcript" class="px-3 py-1.5 rounded-md bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1 transition">
+                    <span>確認逐字稿，生成會議紀錄</span>
+                    <i class="ph-bold ph-arrow-right"></i>
+                  </button>
                 </div>
               </div>
               <div id="speaker-mapping-container" class="flex flex-wrap gap-2"></div>
             </div>
 
-            <div id="transcript-list-container" class="space-y-2 max-h-[420px] overflow-y-auto custom-scrollbar pr-1 text-xs">
-              <div class="p-6 rounded-lg bg-slate-50 dark:bg-slate-800/40 text-slate-400 text-center">尚無語音逐字稿</div>
+            <div id="transcript-list-container" class="space-y-2 max-h-[460px] overflow-y-auto custom-scrollbar pr-1 text-xs">
+              <div class="p-6 rounded-lg bg-stone-50 dark:bg-stone-800/40 text-stone-400 text-center">尚無語音逐字稿</div>
             </div>
           </div>
 

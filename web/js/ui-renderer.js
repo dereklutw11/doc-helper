@@ -81,32 +81,44 @@ export function switchResultTab(tabKey) {
   });
 }
 
-export function renderTranscriptView(segments, speakerMap = {}) {
+export function syncTranscriptTabVisibility() {
   const tabBtn = document.getElementById('tab-btn-transcript');
+  const hasSegments = Array.isArray(appState.transcriptSegments) && appState.transcriptSegments.length > 0;
+  const shouldShow = appState.currentMode === 'minutes' && hasSegments;
+  if (tabBtn) tabBtn.classList.toggle('hidden', !shouldShow);
+  if (!shouldShow && tabBtn?.getAttribute('aria-selected') === 'true') {
+    switchResultTab('improved');
+  }
+}
+
+export function renderTranscriptView(segments, speakerMap = {}) {
   const badge = document.getElementById('tab-badge-transcript');
   const mapEl = document.getElementById('speaker-mapping-container');
   const listEl = document.getElementById('transcript-list-container');
 
   const hasSegments = Array.isArray(segments) && segments.length > 0;
-  if (tabBtn) tabBtn.classList.toggle('hidden', !hasSegments);
+  syncTranscriptTabVisibility();
   if (badge) badge.textContent = String(hasSegments ? segments.length : 0);
 
   if (!hasSegments) {
     if (mapEl) mapEl.innerHTML = '';
-    if (listEl) listEl.innerHTML = `<div class="p-6 rounded-lg bg-slate-50 dark:bg-slate-800/40 text-slate-400 text-center">尚無語音逐字稿</div>`;
+    if (listEl) listEl.innerHTML = `<div class="p-6 rounded-lg bg-stone-50 dark:bg-stone-800/40 text-stone-400 text-center">尚無語音逐字稿</div>`;
     return;
   }
 
-  const uniqueSpeakers = Array.from(new Set(segments.map(s => s.speakerId)));
+  const uniqueSpeakers = Array.from(
+    new Set([...Object.keys(speakerMap || {}), ...segments.map(s => s.speakerId)].filter(Boolean))
+  );
+
   if (mapEl) {
     mapEl.innerHTML = uniqueSpeakers
       .map(sp => {
         const currentName = speakerMap[sp] || '';
         return `
-          <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px]">
+          <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-[11px]">
             <span class="font-semibold text-brand-700 dark:text-brand-400 shrink-0">${escapeHtml(sp)}</span>
-            <span class="text-slate-400">→</span>
-            <input type="text" data-speaker-input="${escapeHtml(sp)}" value="${escapeHtml(currentName)}" placeholder="輸入姓名/職稱" class="w-24 bg-transparent text-slate-800 dark:text-slate-100 outline-none placeholder:text-slate-400" />
+            <span class="text-stone-400">→</span>
+            <input type="text" data-speaker-input="${escapeHtml(sp)}" value="${escapeHtml(currentName)}" placeholder="輸入姓名/職稱" class="w-24 bg-transparent text-stone-800 dark:text-stone-100 outline-none placeholder:text-stone-400" />
           </label>
         `;
       })
@@ -115,17 +127,37 @@ export function renderTranscriptView(segments, speakerMap = {}) {
 
   if (listEl) {
     listEl.innerHTML = segments
-      .map(seg => {
-        const displayName = (speakerMap[seg.speakerId] || '').trim() || seg.speakerId;
+      .map((seg, idx) => {
+        const optionsHtml = uniqueSpeakers
+          .map(sp => {
+            const mapped = (speakerMap[sp] || '').trim();
+            const label = mapped ? `${mapped} (${sp})` : sp;
+            const selected = sp === seg.speakerId ? 'selected' : '';
+            return `<option value="${escapeHtml(sp)}" ${selected}>${escapeHtml(label)}</option>`;
+          })
+          .join('');
+        const approxRows = Math.max(2, Math.min(6, Math.ceil((seg.text || '').length / 40)));
+
         return `
-          <div class="p-2.5 rounded-lg bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 flex items-start gap-2.5">
-            <button type="button" data-seek-sec="${escapeHtml(seg.startSec)}" title="點擊從 ${escapeHtml(seg.timestamp)} 開始播放" class="shrink-0 px-2 py-1 rounded-md bg-brand-50 dark:bg-brand-900/50 hover:bg-brand-100 dark:hover:bg-brand-900/70 text-brand-700 dark:text-brand-400 font-mono text-[11px] font-semibold flex items-center gap-1 transition">
+          <div class="p-2.5 rounded-lg bg-stone-50/80 dark:bg-stone-800/50 border border-stone-200/80 dark:border-stone-700/70 flex items-start gap-2.5">
+            <button type="button" data-seek-sec="${escapeHtml(seg.startSec)}" title="點擊從 ${escapeHtml(seg.timestamp)} 開始播放" class="shrink-0 px-2 py-1 rounded-md bg-brand-50 dark:bg-brand-900/50 hover:bg-brand-100 dark:hover:bg-brand-900/70 text-brand-700 dark:text-brand-400 font-mono text-[11px] font-semibold flex items-center gap-1 transition mt-0.5">
               <i class="ph-fill ph-play text-[10px]"></i>
               <span>${escapeHtml(seg.timestamp)}</span>
             </button>
-            <div class="min-w-0 flex-1">
-              <span class="inline-block px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-[11px] mb-1">${escapeHtml(displayName)}</span>
-              <p class="text-slate-800 dark:text-slate-100 leading-relaxed">${escapeHtml(seg.text)}</p>
+            <div class="min-w-0 flex-1 flex flex-col gap-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <select data-segment-speaker-idx="${idx}" aria-label="切換此句發言人" class="px-2 py-0.5 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-stone-800 dark:text-stone-100 font-semibold text-[11px] outline-none focus:border-brand-600 dark:focus:border-brand-400 cursor-pointer">
+                  ${optionsHtml}
+                  <option value="__ADD_NEW__">+ 新增發言人...</option>
+                </select>
+                <span class="text-[10px] text-stone-400 dark:text-stone-500">可直接點字修正</span>
+              </div>
+              <textarea
+                data-segment-text-idx="${idx}"
+                rows="${approxRows}"
+                aria-label="編輯此句逐字稿"
+                class="w-full px-2 py-1 rounded-md bg-transparent hover:bg-white/70 dark:hover:bg-stone-900/50 focus:bg-white dark:focus:bg-stone-900 border border-transparent focus:border-brand-600 dark:focus:border-brand-400 text-xs text-stone-800 dark:text-stone-100 leading-relaxed outline-none resize-y transition"
+              >${escapeHtml(seg.text)}</textarea>
             </div>
           </div>
         `;
@@ -201,7 +233,9 @@ export function resetAuditDashboardUI() {
   document.getElementById('improved-text-box').textContent = '尚未產出修訂內容。';
   document.getElementById('procurement-note-box').classList.add('hidden');
   document.getElementById('chat-refinement-panel')?.classList.add('hidden');
-  document.getElementById('btn-minutes-to-letter')?.classList.add('hidden');
+  document.getElementById('minutes-next-step-card')?.classList.add('hidden');
+  document.getElementById('letter-from-minutes-banner')?.classList.add('hidden');
+  syncTranscriptTabVisibility();
   switchResultTab('improved');
 }
 
@@ -301,10 +335,14 @@ export function renderAuditDashboard(result, customTimestamp = null) {
     procBox.classList.add('hidden');
   }
 
-  // Show chat refinement panel in letter/memo modes, and minutes-to-letter button in minutes mode
+  // Show chat refinement panel in letter/memo modes, next-step card in minutes mode, and return banner in letter mode
   const showRefinement = appState.currentMode === 'letter' || appState.currentMode === 'memo';
   document.getElementById('chat-refinement-panel')?.classList.toggle('hidden', !showRefinement);
-  document.getElementById('btn-minutes-to-letter')?.classList.toggle('hidden', appState.currentMode !== 'minutes');
+  document.getElementById('minutes-next-step-card')?.classList.toggle('hidden', appState.currentMode !== 'minutes');
+  const showReturnToMinutes =
+    appState.currentMode === 'letter' && Boolean(appState.modeWorkspaces?.letter?.fromMinutesLink);
+  document.getElementById('letter-from-minutes-banner')?.classList.toggle('hidden', !showReturnToMinutes);
+  syncTranscriptTabVisibility();
   const verBadge = document.getElementById('revision-version-badge');
   if (verBadge) verBadge.textContent = `第 ${appState.revisionHistory.length + 1} 版`;
   document.getElementById('btn-undo-revision')?.classList.toggle('hidden', appState.revisionHistory.length === 0);

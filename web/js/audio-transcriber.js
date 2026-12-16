@@ -12,7 +12,7 @@ import { requestCloudAiProxy } from './api-client.js';
 export const MAX_AUDIO_BYTES = 200 * 1024 * 1024; // 200MB
 const DEFAULT_CHUNK_SIZE = 8 * 1024 * 1024;       // 8MB（符合 Google Files API 8,388,608 bytes 最小分塊粒度）
 const MAX_CHUNK_RETRIES = 3;
-const SLICE_DURATION_SEC = 600;                   // 每段 10 分鐘（600 秒）
+const SLICE_DURATION_SEC = 180;                   // 每段 3 分鐘（180 秒，大幅降低時間偏移且單段約 5.7MB 可一次上傳）
 const TARGET_SAMPLE_RATE = 16000;                 // 16kHz 語音辨識最佳取樣率（大幅降低記憶體與上傳體積）
 const MAX_SLICE_TRANSCRIBE_RETRIES = 2;
 
@@ -236,6 +236,119 @@ export async function uploadAudioResumable(file, onProgress = () => {}, { signal
   };
 }
 
+function parseRawSeconds(val) {
+  if (typeof val === 'number' && Number.isFinite(val)) return Math.max(0, val);
+  const str = String(val ?? '').trim();
+  if (!str) return 0;
+  if (/^\d+:\d{1,2}(:\d{1,2})?$/.test(str)) {
+    const parts = str.split(':').map(Number);
+    if (parts.length === 2) return parts[0] * 60 + parts[1];
+    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  }
+  const num = Number(str);
+  return Number.isFinite(num) ? Math.max(0, num) : 0;
+}
+
+/**
+ * 三道時間軸校準防呆：
+ * 1. 若模型估計時間超出本段長度，改採「等比例縮放」而非硬性截斷，避免多句擠在切片邊界（例如 03:00 / 10:00）。
+ * 2. 確保時間單調遞增，不出現倒退。
+ * 3. 若偵測到連續多句完全相同秒數（如皆回傳 0），依該區間與各句字數比例自動插值分配。
+ */
+function normalizeSliceSegments(rawSegments, sliceDurationSec, sliceOffsetSec) {
+  const cleaned = (rawSegments || [])
+    .filter(seg => String(seg.text || '').trim().length > 0)
+    .map(seg => {
+      const start = parseRawSeconds(seg.startSec);
+      const end = Math.max(start, parseRawSeconds(seg.endSec));
+      return {
+        localStart: start,
+        localEnd: end,
+        speakerId: String(seg.speakerId || '發言人 A').trim(),
+        text: String(seg.text || '').trim()
+      };
+    });
+
+  if (cleaned.length === 0) return [];
+
+  // 1. 等比例縮放（取代硬性截斷）
+  if (sliceDurationSec > 0) {
+    const maxStart = Math.max(...cleaned.map(s => s.localStart));
+    const maxEnd = Math.max(...cleaned.map(s => s.localEnd));
+    const maxObserved = Math.max(maxStart, maxEnd);
+    if (maxObserved > sliceDurationSec) {
+      const scale = sliceDurationSec / maxObserved;
+      cleaned.forEach(s => {
+        s.localStart *= scale;
+        s.localEnd *= scale;
+      });
+    }
+  }
+
+  // 2. 確保單調不倒退
+  for (let i = 1; i < cleaned.length; i++) {
+    if (cleaned[i].localStart < cleaned[i - 1].localStart) {
+      cleaned[i].localStart = cleaned[i - 1].localStart;
+    }
+    if (cleaned[i].localEnd < cleaned[i].localStart) {
+      cleaned[i].localEnd = cleaned[i].localStart;
+    }
+  }
+
+  // 3. 連續同秒數自動依字數比例插值展開
+  let idx = 0;
+  while (idx < cleaned.length) {
+    let runEnd = idx + 1;
+    while (
+      runEnd < cleaned.length &&
+      Math.round(cleaned[runEnd].localStart) === Math.round(cleaned[idx].localStart)
+    ) {
+      runEnd += 1;
+    }
+    const runLen = runEnd - idx;
+    if (runLen > 1) {
+      const baseSec = cleaned[idx].localStart;
+      const nextBound =
+        runEnd < cleaned.length
+          ? cleaned[runEnd].localStart
+          : sliceDurationSec > baseSec
+            ? sliceDurationSec
+            : baseSec + runLen * 8;
+      const span = Math.max(0, nextBound - baseSec);
+      if (span > 0) {
+        const weights = cleaned.slice(idx, runEnd).map(s => Math.max(4, s.text.length));
+        const totalWeight = weights.reduce((a, b) => a + b, 0);
+        let acc = 0;
+        for (let k = 0; k < runLen; k++) {
+          const startPos = baseSec + (acc / totalWeight) * span;
+          acc += weights[k];
+          const endPos = baseSec + (acc / totalWeight) * span;
+          cleaned[idx + k].localStart = startPos;
+          cleaned[idx + k].localEnd = Math.max(startPos, endPos);
+        }
+      }
+    }
+    idx = runEnd;
+  }
+
+  // 4. 加上全域偏移量並格式化
+  return cleaned.map(seg => {
+    const clampedStart =
+      sliceDurationSec > 0 ? Math.min(sliceDurationSec, Math.max(0, seg.localStart)) : seg.localStart;
+    const clampedEnd =
+      sliceDurationSec > 0 ? Math.min(sliceDurationSec, Math.max(clampedStart, seg.localEnd)) : seg.localEnd;
+    const globalStart = Math.round(sliceOffsetSec + clampedStart);
+    const globalEnd = Math.round(sliceOffsetSec + clampedEnd);
+    return {
+      startSec: globalStart,
+      endSec: globalEnd,
+      timestamp: formatSecondsToTimestamp(globalStart),
+      speakerId: seg.speakerId,
+      text: seg.text
+    };
+  });
+}
+
 export async function transcribeUploadedAudio({
   fileUri,
   mimeType,
@@ -314,24 +427,7 @@ ${durationHint}${continuityHint}
   const apiKey = (localStorage.getItem(STORAGE_KEYS.CUSTOM_API_KEY) || '').trim();
   const { parsed, usedModel } = await requestCloudAiProxy(modelId, payload, apiKey);
 
-  const maxLocalSec = sliceDurationSec > 0 ? sliceDurationSec : Infinity;
-  const segments = (parsed.segments || [])
-    .filter(seg => String(seg.text || '').trim().length > 0)
-    .map(seg => {
-      const rawStart = Math.max(0, Number(seg.startSec) || 0);
-      const rawEnd = Math.max(rawStart, Number(seg.endSec) || rawStart);
-      const localStart = Math.min(maxLocalSec, rawStart);
-      const localEnd = Math.min(maxLocalSec, rawEnd);
-      const globalStart = Math.round(sliceOffsetSec + localStart);
-      const globalEnd = Math.round(sliceOffsetSec + localEnd);
-      return {
-        startSec: globalStart,
-        endSec: globalEnd,
-        timestamp: formatSecondsToTimestamp(globalStart),
-        speakerId: String(seg.speakerId || '發言人 A').trim(),
-        text: String(seg.text || '').trim()
-      };
-    });
+  const segments = normalizeSliceSegments(parsed.segments || [], sliceDurationSec, sliceOffsetSec);
 
   const uniqueSpeakers = Array.from(
     new Set([
