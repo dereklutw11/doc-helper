@@ -27,6 +27,7 @@ import {
   saveHistoryRecord
 } from './history.js';
 import {
+  formatImprovedText,
   renderAttachmentList,
   renderAuditDashboard,
   renderBasisFilesList,
@@ -34,6 +35,7 @@ import {
   renderTranscriptView,
   resetAuditDashboardUI,
   setAuditLoading,
+  setManualEditMode,
   showToast,
   switchResultTab
 } from './ui-renderer.js';
@@ -136,16 +138,16 @@ function switchMode(modeKey, { skipToast = false, preserveInput = false } = {}) 
     if (!btn) return;
     btn.className =
       k === modeKey
-        ? 'mode-btn px-3.5 py-1 rounded-md text-xs font-semibold bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs transition'
-        : 'mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition';
+        ? 'mode-btn px-3.5 py-1 rounded-md text-xs font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-400 shadow-2xs transition'
+        : 'mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition';
   });
 
   // Mobile segmented switcher
   document.querySelectorAll('[data-mobile-mode]').forEach(btn => {
     const isActive = btn.dataset.mobileMode === modeKey;
     btn.className = isActive
-      ? 'mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-semibold bg-slate-900 dark:bg-indigo-600 text-white'
-      : 'mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
+      ? 'mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-semibold bg-brand-600 text-white'
+      : 'mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300';
   });
 
   const descEl = document.getElementById('mode-description');
@@ -398,6 +400,9 @@ async function runDocumentInspection() {
     result._missingAttachment = isMissingAttachment;
     result._attachmentCount = appState.uploadedAttachments.length;
 
+    appState.revisionHistory = [];
+    appState.refinementMessages = [];
+    appState.isManuallyEdited = false;
     renderAuditDashboard(result);
 
     // 自動歸檔至共享/本機歷史紀錄庫
@@ -432,7 +437,64 @@ async function runDocumentInspection() {
   }
 }
 
+function updateManualEditCharCount() {
+  const textarea = document.getElementById('manual-edit-textarea');
+  const counter = document.getElementById('manual-edit-char-count');
+  if (textarea && counter) {
+    counter.textContent = `${textarea.value.length} 字`;
+  }
+}
+
+function ensureManualEditCommitted(actionLabel) {
+  if (!appState.isManualEditing) return true;
+  showToast(`您正在手動編輯中，請先點擊「確認儲存」或「取消」再${actionLabel}`);
+  document.getElementById('manual-edit-textarea')?.focus();
+  return false;
+}
+
+function enterManualEditMode() {
+  if (!appState.lastAuditResult?.improvedText) {
+    showToast('尚無可編輯的修訂內容');
+    return;
+  }
+  const textarea = document.getElementById('manual-edit-textarea');
+  if (textarea) {
+    textarea.value = formatImprovedText(appState.lastAuditResult.improvedText, appState.currentMode);
+    updateManualEditCharCount();
+  }
+  setManualEditMode(true);
+  textarea?.focus();
+}
+
+function saveManualEdit() {
+  if (!appState.lastAuditResult) return;
+  const textarea = document.getElementById('manual-edit-textarea');
+  const editedText = (textarea?.value || '').trim();
+  if (!editedText) {
+    showToast('內容不可為空白，若要放棄修改請點擊「取消」');
+    return;
+  }
+
+  const prevFormatted = formatImprovedText(appState.lastAuditResult.improvedText, appState.currentMode);
+  if (editedText !== prevFormatted) {
+    appState.revisionHistory.push(appState.lastAuditResult.improvedText);
+    appState.lastAuditResult.improvedText = editedText;
+    appState.isManuallyEdited = true;
+    renderAuditDashboard(appState.lastAuditResult);
+    showToast('已確認儲存手動編輯內容！匯出 Word / PDF 將採用此版本');
+  } else {
+    setManualEditMode(false);
+    showToast('內容未變更，已退出編輯模式');
+  }
+}
+
+function cancelManualEdit() {
+  setManualEditMode(false);
+  showToast('已取消本次手動編輯');
+}
+
 async function runChatRefinement() {
+  if (!ensureManualEditCommitted('執行對話修訂')) return;
   const inputEl = document.getElementById('chat-refinement-input');
   const sendBtn = document.getElementById('btn-send-refinement');
   const instruction = (inputEl?.value || '').trim();
@@ -493,6 +555,7 @@ function undoLastRevision() {
 }
 
 async function convertMinutesToLetter() {
+  if (!ensureManualEditCommitted('產出發文稿')) return;
   const minutesText = document.getElementById('improved-text-box')?.textContent?.trim();
   if (!minutesText || minutesText === '尚未產出修訂內容。') {
     showToast('請先產出會議紀錄後再轉換發文稿');
@@ -831,11 +894,24 @@ function bindEvents() {
   // Inspection & Export buttons
   document.getElementById('run-audit-btn')?.addEventListener('click', runDocumentInspection);
   document.getElementById('btn-retry-audit')?.addEventListener('click', runDocumentInspection);
-  document.getElementById('btn-copy-full-top')?.addEventListener('click', copyImprovedVersion);
-  document.getElementById('btn-copy-full-bottom')?.addEventListener('click', copyImprovedVersion);
+  document.getElementById('btn-copy-full-top')?.addEventListener('click', () => {
+    if (ensureManualEditCommitted('複製全文')) copyImprovedVersion();
+  });
+  document.getElementById('btn-copy-full-bottom')?.addEventListener('click', () => {
+    if (ensureManualEditCommitted('複製全文')) copyImprovedVersion();
+  });
   document.getElementById('btn-copy-selected')?.addEventListener('click', copySelectedPortion);
-  document.getElementById('btn-export-word')?.addEventListener('click', exportAuditToWord);
-  document.getElementById('btn-export-pdf')?.addEventListener('click', exportAuditToPdf);
+  document.getElementById('btn-export-word')?.addEventListener('click', () => {
+    if (ensureManualEditCommitted('匯出 Word')) exportAuditToWord();
+  });
+  document.getElementById('btn-export-pdf')?.addEventListener('click', () => {
+    if (ensureManualEditCommitted('匯出 PDF')) exportAuditToPdf();
+  });
+  document.getElementById('btn-edit-improved')?.addEventListener('click', enterManualEditMode);
+  document.getElementById('btn-save-improved-edit')?.addEventListener('click', saveManualEdit);
+  document.getElementById('btn-cancel-improved-edit')?.addEventListener('click', cancelManualEdit);
+  document.getElementById('btn-undo-improved-top')?.addEventListener('click', undoLastRevision);
+  document.getElementById('manual-edit-textarea')?.addEventListener('input', updateManualEditCharCount);
   document.getElementById('btn-minutes-to-letter')?.addEventListener('click', convertMinutesToLetter);
   document.getElementById('btn-send-refinement')?.addEventListener('click', runChatRefinement);
   document.getElementById('btn-undo-revision')?.addEventListener('click', undoLastRevision);
@@ -908,7 +984,7 @@ function bindEvents() {
   function attachDropZone(elementId, onFilesDropped) {
     const el = document.getElementById(elementId);
     if (!el) return;
-    const highlightClasses = ['border-brand-500', 'bg-brand-50/40', 'dark:bg-indigo-950/40'];
+    const highlightClasses = ['border-brand-600', 'bg-brand-50/40', 'dark:bg-brand-900/25'];
     el.addEventListener('dragover', e => {
       e.preventDefault();
       el.classList.add(...highlightClasses);

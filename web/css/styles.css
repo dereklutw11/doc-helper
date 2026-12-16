@@ -1,21 +1,29 @@
 :root {
   color-scheme: light;
-  --surface-bg: #f8fafc;
+  --surface-bg: #f7f6f2;
   --surface-card: #ffffff;
-  --border-subtle: #e2e8f0;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --accent: #3730a3;
+  --surface-subtle: #f2f0ea;
+  --border-subtle: #e5e2da;
+  --border-strong: #d4d0c5;
+  --text-primary: #1c1b18;
+  --text-secondary: #5c5a54;
+  --text-muted: #8a877f;
+  --accent: #007a53;
+  --accent-hover: #006242;
 }
 
 html.dark {
   color-scheme: dark;
-  --surface-bg: #0b1120;
-  --surface-card: #111827;
-  --border-subtle: #1e293b;
-  --text-primary: #f1f5f9;
-  --text-secondary: #cbd5e1;
-  --accent: #818cf8;
+  --surface-bg: #141413;
+  --surface-card: #1d1d1b;
+  --surface-subtle: #262623;
+  --border-subtle: #2e2e2a;
+  --border-strong: #3f3f3a;
+  --text-primary: #f4f3ee;
+  --text-secondary: #b7b4aa;
+  --text-muted: #858278;
+  --accent: #34d399;
+  --accent-hover: #10b981;
 }
 
 body {
@@ -25,15 +33,30 @@ body {
   transition: background-color 180ms ease, color 180ms ease;
 }
 
+.app-header {
+  background-color: rgba(255, 255, 255, 0.88);
+  border-bottom: 1px solid var(--border-subtle);
+  backdrop-filter: blur(12px);
+}
+
+html.dark .app-header {
+  background-color: rgba(20, 20, 19, 0.88);
+}
+
 .surface-card {
   background: var(--surface-card);
   border: 1px solid var(--border-subtle);
   border-radius: 0.75rem;
-  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.04);
+  box-shadow: 0 1px 2px 0 rgba(28, 27, 24, 0.04);
 }
 
 html.dark .surface-card {
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.35);
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.4);
+}
+
+.surface-subtle {
+  background-color: var(--surface-subtle);
+  border-color: var(--border-subtle);
 }
 
 .result-tab-btn {
@@ -53,12 +76,8 @@ html.dark .surface-card {
   right: 0;
   bottom: -1px;
   height: 2px;
-  background-color: #4f46e5;
+  background-color: var(--accent);
   border-radius: 9999px;
-}
-
-html.dark .result-tab-btn[aria-selected="true"]::after {
-  background-color: #818cf8;
 }
 
 details > summary {
@@ -83,18 +102,18 @@ details[open] .chevron-rotate {
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #d4d0c5;
   border-radius: 9999px;
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #b5b0a2;
 }
 
 html.dark .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #334155;
+  background: #3f3f3a;
 }
 
 html.dark .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: #57564f;
 }

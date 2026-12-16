@@ -57,6 +57,19 @@ export function showToast(msg) {
   }, 3200);
 }
 
+export function setManualEditMode(isEditing) {
+  appState.isManualEditing = Boolean(isEditing);
+  const viewBox = document.getElementById('improved-text-box');
+  const editContainer = document.getElementById('manual-edit-container');
+  const editBtn = document.getElementById('btn-edit-improved');
+  const copySelBtn = document.getElementById('btn-copy-selected');
+
+  if (viewBox) viewBox.classList.toggle('hidden', isEditing);
+  if (editContainer) editContainer.classList.toggle('hidden', !isEditing);
+  if (editBtn) editBtn.classList.toggle('hidden', isEditing || !appState.lastAuditResult?.improvedText);
+  if (copySelBtn) copySelBtn.classList.toggle('hidden', isEditing);
+}
+
 export function switchResultTab(tabKey) {
   const tabs = ['improved', 'typos', 'issues', 'transcript'];
   tabs.forEach(key => {
@@ -91,7 +104,7 @@ export function renderTranscriptView(segments, speakerMap = {}) {
         const currentName = speakerMap[sp] || '';
         return `
           <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px]">
-            <span class="font-semibold text-indigo-700 dark:text-indigo-300 shrink-0">${escapeHtml(sp)}</span>
+            <span class="font-semibold text-brand-700 dark:text-brand-400 shrink-0">${escapeHtml(sp)}</span>
             <span class="text-slate-400">→</span>
             <input type="text" data-speaker-input="${escapeHtml(sp)}" value="${escapeHtml(currentName)}" placeholder="輸入姓名/職稱" class="w-24 bg-transparent text-slate-800 dark:text-slate-100 outline-none placeholder:text-slate-400" />
           </label>
@@ -106,7 +119,7 @@ export function renderTranscriptView(segments, speakerMap = {}) {
         const displayName = (speakerMap[seg.speakerId] || '').trim() || seg.speakerId;
         return `
           <div class="p-2.5 rounded-lg bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 flex items-start gap-2.5">
-            <button type="button" data-seek-sec="${escapeHtml(seg.startSec)}" title="點擊從 ${escapeHtml(seg.timestamp)} 開始播放" class="shrink-0 px-2 py-1 rounded-md bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/70 text-indigo-700 dark:text-indigo-300 font-mono text-[11px] font-semibold flex items-center gap-1 transition">
+            <button type="button" data-seek-sec="${escapeHtml(seg.startSec)}" title="點擊從 ${escapeHtml(seg.timestamp)} 開始播放" class="shrink-0 px-2 py-1 rounded-md bg-brand-50 dark:bg-brand-900/50 hover:bg-brand-100 dark:hover:bg-brand-900/70 text-brand-700 dark:text-brand-400 font-mono text-[11px] font-semibold flex items-center gap-1 transition">
               <i class="ph-fill ph-play text-[10px]"></i>
               <span>${escapeHtml(seg.timestamp)}</span>
             </button>
@@ -148,6 +161,13 @@ function updateTabBadge(elId, count, highlightClass) {
 
 export function resetAuditDashboardUI() {
   appState.lastAuditResult = null;
+  appState.isManualEditing = false;
+  appState.isManuallyEdited = false;
+  setManualEditMode(false);
+  document.getElementById('btn-edit-improved')?.classList.add('hidden');
+  document.getElementById('manual-edited-badge')?.classList.add('hidden');
+  document.getElementById('improved-version-badge')?.classList.add('hidden');
+  document.getElementById('btn-undo-improved-top')?.classList.add('hidden');
   document.getElementById('ai-error-banner')?.classList.add('hidden');
   document.getElementById('audit-score').textContent = '--';
 
@@ -253,11 +273,24 @@ export function renderAuditDashboard(result, customTimestamp = null) {
 
   // 4. Tab Count Badges
   updateTabBadge('tab-badge-typos', typoCount + imgAnomalyCount, 'bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200');
-  updateTabBadge('tab-badge-issues', issueCount, 'bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-200');
+  updateTabBadge('tab-badge-issues', issueCount, 'bg-brand-100 dark:bg-brand-900/60 text-brand-700 dark:text-brand-400');
 
   // 5. Tab 1: Improved Text
   const formattedImproved = formatImprovedText(result.improvedText, appState.currentMode);
   document.getElementById('improved-text-box').textContent = formattedImproved || '（無修訂文字內容）';
+  setManualEditMode(false);
+
+  const hasImprovedText = Boolean(formattedImproved && formattedImproved.trim());
+  document.getElementById('btn-edit-improved')?.classList.toggle('hidden', !hasImprovedText);
+  document.getElementById('manual-edited-badge')?.classList.toggle('hidden', !appState.isManuallyEdited);
+
+  const versionText = `第 ${appState.revisionHistory.length + 1} 版`;
+  const topVerBadge = document.getElementById('improved-version-badge');
+  if (topVerBadge) {
+    topVerBadge.textContent = versionText;
+    topVerBadge.classList.toggle('hidden', appState.revisionHistory.length === 0);
+  }
+  document.getElementById('btn-undo-improved-top')?.classList.toggle('hidden', appState.revisionHistory.length === 0);
 
   const procBox = document.getElementById('procurement-note-box');
   const procText = document.getElementById('procurement-note-text');
@@ -340,7 +373,7 @@ export function renderAuditDashboard(result, customTimestamp = null) {
         </div>
         ${iss.originalText ? `<div class="text-[11px] text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-900 px-2.5 py-1 rounded border border-slate-200/60 dark:border-slate-700">原文：「${escapeHtml(iss.originalText)}」</div>` : ''}
         <p class="text-slate-700 dark:text-slate-200 leading-relaxed">${escapeHtml(iss.comment)}</p>
-        <div class="text-brand-700 dark:text-indigo-300 font-medium">建議：${escapeHtml(iss.recommendation)}</div>
+        <div class="text-brand-700 dark:text-brand-400 font-medium">建議：${escapeHtml(iss.recommendation)}</div>
       </div>
     `
       )
@@ -431,7 +464,7 @@ export function renderHistoryDrawer(items, storage) {
                 <span class="text-[11px] font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(item.score)} 分</span>
                 <span class="text-[10px] text-slate-400 dark:text-slate-500 ml-auto">${escapeHtml(formattedTime)}</span>
               </div>
-              <p class="text-xs font-semibold text-slate-800 dark:text-slate-100 group-hover:text-brand-600 dark:group-hover:text-indigo-400 line-clamp-1">${escapeHtml(item.title)}</p>
+              <p class="text-xs font-semibold text-slate-800 dark:text-slate-100 group-hover:text-brand-600 dark:group-hover:text-brand-400 line-clamp-1">${escapeHtml(item.title)}</p>
               ${item.inputSummary ? `<p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2">${escapeHtml(item.inputSummary)}</p>` : ''}
             </button>
             <button type="button" data-delete-history="${escapeHtml(item.id)}" title="刪除" class="p-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition shrink-0">
