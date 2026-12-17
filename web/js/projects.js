@@ -662,12 +662,15 @@ function renderProjectDetailPanel(proj) {
         <div id="whatif-result-strip" class="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1 text-xs"></div>
       </div>
 
-      <!-- Collapsible Edit Form (Closed by default; Both Admin & Assigned PM can update project data; Archive/Delete is Admin-only) -->
+      <!-- Collapsible Edit Form (Admin-only; Closed by default) -->
+      ${
+        isAdmin
+          ? `
       <details class="rounded-lg bg-white dark:bg-stone-900/70 border border-stone-200 dark:border-stone-800 overflow-hidden">
         <summary class="flex items-center justify-between px-3.5 py-2.5 cursor-pointer select-none hover:bg-stone-50/80 dark:hover:bg-stone-800/40 transition">
           <span class="text-xs font-semibold text-stone-800 dark:text-stone-100 flex items-center gap-1.5">
             <i class="ph-bold ph-caret-down chevron-rotate text-stone-400 transition-transform"></i>
-            ${isAdmin ? '更新計畫數據（管理員完整權限）' : '更新本計畫數據與人數（計畫主辦權限）'}
+            更新計畫數據（管理員完整權限）
             <span class="text-[10px] font-normal text-stone-400 ml-1">點擊展開編輯</span>
           </span>
           <span class="text-[11px] text-stone-400">全組人數上限：${cachedSettings.unitHeadcountLimit} 人</span>
@@ -724,19 +727,13 @@ function renderProjectDetailPanel(proj) {
                 ${pmOptionsHtml}
               </select>
             </label>
-            ${
-              isAdmin
-                ? `
-              <label class="flex flex-col gap-1">
-                <span class="text-[11px] text-stone-600 dark:text-stone-300">計畫狀態</span>
-                <select name="status" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">
-                  <option value="active" ${proj.status === 'active' ? 'selected' : ''}>進行中</option>
-                  <option value="archived" ${proj.status === 'archived' ? 'selected' : ''}>已結案</option>
-                </select>
-              </label>
-            `
-                : ''
-            }
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] text-stone-600 dark:text-stone-300">計畫狀態</span>
+              <select name="status" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">
+                <option value="active" ${proj.status === 'active' ? 'selected' : ''}>進行中</option>
+                <option value="archived" ${proj.status === 'archived' ? 'selected' : ''}>已結案</option>
+              </select>
+            </label>
           </div>
 
           <label class="flex flex-col gap-1 text-xs">
@@ -745,15 +742,14 @@ function renderProjectDetailPanel(proj) {
           </label>
 
           <div class="flex items-center justify-between pt-1">
-            ${
-              isAdmin
-                ? `<button type="button" id="btn-delete-project" class="px-2.5 py-1.5 rounded-md text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition">刪除此計畫</button>`
-                : '<span></span>'
-            }
+            <button type="button" id="btn-delete-project" class="px-2.5 py-1.5 rounded-md text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition">刪除此計畫</button>
             <button type="submit" class="px-4 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold transition">儲存更新</button>
           </div>
         </form>
       </details>
+          `
+          : ''
+      }
     </div>
   `;
 

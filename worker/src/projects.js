@@ -520,20 +520,18 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
     return jsonResponse({ synced, count: synced.length, updatedAt: now }, 200, corsHeaders);
   }
 
-  // PUT /api/projects/:projNo — 更新單一計畫（管理員與該計畫主辦皆可更新數據，歸檔狀態僅限管理員）
+  // PUT /api/projects/:projNo — 更新單一計畫（僅限管理員手動修改）
   const projMatch = path.match(/^\/api\/projects\/([A-Za-z0-9_-]{3,20})$/);
   if (request.method === 'PUT' && projMatch) {
+    if (access.role !== 'admin') {
+      return jsonResponse({ error: 'Forbidden: 僅管理員可修改計畫數據' }, 403, corsHeaders);
+    }
     const projNo = projMatch[1].toUpperCase();
     const existing = await env.DB.prepare('SELECT * FROM managed_projects WHERE proj_no = ?')
       .bind(projNo)
       .first();
     if (!existing) {
       return jsonResponse({ error: '找不到指定的控管計畫' }, 404, corsHeaders);
-    }
-
-    const isAssignedPm = access.role === 'pm' && access.assignedProjects.includes(projNo);
-    if (access.role !== 'admin' && !isAssignedPm) {
-      return jsonResponse({ error: 'Forbidden: 您無權修改此計畫資料' }, 403, corsHeaders);
     }
 
     const body = await request.json();
