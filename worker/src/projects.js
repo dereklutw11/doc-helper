@@ -328,12 +328,22 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
       projects = projects.filter(p => allowedSet.has(p.projNo));
     }
 
+    const unitMembersRes = await env.DB.prepare(
+      'SELECT emp_no, display_name, email FROM user_permissions WHERE is_in_unit = 1 ORDER BY emp_no ASC, display_name ASC'
+    ).all();
+    const unitMembers = (unitMembersRes.results || []).map(m => ({
+      empNo: m.emp_no || '',
+      displayName: m.display_name || '',
+      email: m.email || ''
+    }));
+
     return jsonResponse(
       {
         role: access.role,
         projects,
         settings,
-        usedHeadcount: Math.round(usedHeadcount * 100) / 100
+        usedHeadcount: Math.round(usedHeadcount * 100) / 100,
+        unitMembers
       },
       200,
       corsHeaders
@@ -550,6 +560,9 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
           ? Math.max(0, Math.min(1, toNum(body.customRecognizedProgress)))
           : existing.custom_recognized_progress;
 
+    const nextPmEmail =
+      body.pmEmail !== undefined ? String(body.pmEmail).trim().toLowerCase().slice(0, 100) : existing.pm_email;
+
     await env.DB.prepare(
       `UPDATE managed_projects SET
         proj_name = ?, client_name = ?, pm_name = ?, pm_email = ?, status = ?, data_ym = ?,
@@ -563,7 +576,7 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
         body.projName !== undefined ? String(body.projName).trim().slice(0, 150) : existing.proj_name,
         body.clientName !== undefined ? String(body.clientName).trim().slice(0, 100) : existing.client_name,
         body.pmName !== undefined ? String(body.pmName).trim().slice(0, 40) : existing.pm_name,
-        body.pmEmail !== undefined ? String(body.pmEmail).trim().toLowerCase().slice(0, 100) : existing.pm_email,
+        nextPmEmail,
         nextStatus,
         body.dataYm !== undefined ? String(body.dataYm).trim().slice(0, 20) : existing.data_ym,
         nextHeadcount,
@@ -590,10 +603,32 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
       )
       .run();
 
+    // 連動把該計畫的檢視權限（Email）指派給新主辦（不更動管理員角色）
+    let pmPermissionSynced = false;
+    if (nextPmEmail && nextPmEmail.includes('@')) {
+      const pmUser = await env.DB.prepare(
+        'SELECT email, role, assigned_projects FROM user_permissions WHERE email = ?'
+      )
+        .bind(nextPmEmail)
+        .first();
+      if (pmUser && pmUser.role !== 'admin') {
+        const assigned = parseAssignedProjects(pmUser.assigned_projects);
+        if (!assigned.includes(projNo) || pmUser.role !== 'pm') {
+          if (!assigned.includes(projNo)) assigned.push(projNo);
+          await env.DB.prepare(
+            "UPDATE user_permissions SET role = 'pm', assigned_projects = ?, updated_at = ? WHERE email = ?"
+          )
+            .bind(JSON.stringify(assigned), now, nextPmEmail)
+            .run();
+          pmPermissionSynced = true;
+        }
+      }
+    }
+
     const updated = await env.DB.prepare('SELECT * FROM managed_projects WHERE proj_no = ?')
       .bind(projNo)
       .first();
-    return jsonResponse({ project: mapProjectRow(updated) }, 200, corsHeaders);
+    return jsonResponse({ project: mapProjectRow(updated), pmPermissionSynced }, 200, corsHeaders);
   }
 
   // DELETE /api/projects/:projNo — 刪除控管計畫（僅限管理員）

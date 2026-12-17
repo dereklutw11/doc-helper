@@ -11,6 +11,7 @@ import { resolveCurrentUserIdentity } from './history.js';
 import { escapeHtml, showToast } from './ui-renderer.js';
 
 let cachedProjects = [];
+let cachedUnitMembers = [];
 let cachedSettings = {
   unitName: '營運管理組',
   unitHeadcountLimit: 52,
@@ -23,6 +24,8 @@ let selectedProjNo = null;
 let showArchivedProjects = false;
 let projSortCol = 'projNo';
 let projSortDir = 'asc';
+// 僅存於瀏覽器記憶體的整組 What-if 暫時套用狀態（不更動雲端資料庫，重整即還原）
+const whatIfOverrides = new Map();
 
 function buildAuthHeaders(extra = {}) {
   const headers = { ...extra };
@@ -209,6 +212,7 @@ export async function loadProjectsDashboard() {
     }
 
     cachedProjects = Array.isArray(data.projects) ? data.projects : [];
+    cachedUnitMembers = Array.isArray(data.unitMembers) ? data.unitMembers : [];
     if (data.settings) cachedSettings = data.settings;
     cachedUsedHeadcount = Number(data.usedHeadcount || 0);
     renderProjectsDashboard();
@@ -247,10 +251,40 @@ function renderProjectsDashboard() {
       : 'px-2.5 py-1 rounded-md text-[11px] font-semibold bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 font-mono';
   }
 
-  const enriched = cachedProjects.map(p => ({
-    proj: p,
-    calc: calculateBR208(p, cachedSettings)
-  }));
+  // What-if 整組暫時套用橫幅（僅檢視確認，不寫入資料庫）
+  const whatIfBanner = document.getElementById('projects-whatif-banner');
+  const activeSimNos = Array.from(whatIfOverrides.keys()).filter(no => cachedProjects.some(p => p.projNo === no));
+  if (whatIfBanner) {
+    if (activeSimNos.length > 0) {
+      whatIfBanner.classList.remove('hidden');
+      whatIfBanner.innerHTML = `
+        <div class="px-3.5 py-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2 text-amber-900 dark:text-amber-200 font-medium">
+            <i class="ph-fill ph-flask text-amber-600 dark:text-amber-400 text-base"></i>
+            <span>整組模擬檢視中（未寫入資料庫）— 已暫時套用 ${activeSimNos.length} 案試算：<span class="font-mono font-bold">${escapeHtml(activeSimNos.join('、'))}</span></span>
+          </div>
+          <button type="button" id="btn-clear-all-whatif" class="px-2.5 py-1 rounded-md bg-white dark:bg-stone-900 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-[11px] font-semibold transition">
+            還原所有真實數據
+          </button>
+        </div>
+      `;
+      document.getElementById('btn-clear-all-whatif')?.addEventListener('click', () => {
+        whatIfOverrides.clear();
+        renderProjectsDashboard();
+        showToast('已還原全部真實數據');
+      });
+    } else {
+      whatIfBanner.classList.add('hidden');
+      whatIfBanner.innerHTML = '';
+    }
+  }
+
+  const enriched = cachedProjects.map(p => {
+    const baseCalc = calculateBR208(p, cachedSettings);
+    const ov = whatIfOverrides.get(p.projNo);
+    const calc = ov ? calculateBR208(p, cachedSettings, { isWhatIf: true, ...ov }) : baseCalc;
+    return { proj: p, calc, baseCalc, isSimulated: Boolean(ov) };
+  });
 
   // 僅管理員顯示全組加總 KPI
   if (kpiRow) {
@@ -268,29 +302,40 @@ function renderProjectsDashboard() {
       const unitPeople = Number(cachedSettings.unitHeadcountLimit || cachedSettings.unitMemberCount || 0);
       const avgPerCapita = unitPeople > 0 ? totalProfit / unitPeople : 0;
 
+      const hasSim = activeSimNos.length > 0;
+      const baseYearRec = activeOnly.reduce((s, x) => s + x.baseCalc.F, 0);
+      const baseProfit = activeOnly.reduce((s, x) => s + x.baseCalc.K, 0);
+      const baseCumProfit = activeOnly.reduce((s, x) => s + x.baseCalc.cumK, 0);
+      const basePerCapita = unitPeople > 0 ? baseProfit / unitPeople : 0;
+      const fmtDelta = diff => {
+        if (!hasSim || Math.abs(diff) < 1) return '';
+        const cls = diff >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400';
+        return `<span class="ml-1 text-[10px] font-semibold ${cls}">(${diff >= 0 ? '+' : ''}${formatWan(diff)})</span>`;
+      };
+
       kpiRow.innerHTML = `
         <div class="surface-card p-3.5">
           <div class="text-[11px] text-stone-500 dark:text-stone-400">控管計畫總服務費（${activeOnly.length} 案）</div>
           <div class="text-lg font-bold text-stone-900 dark:text-stone-100 font-mono mt-1">${formatWan(totalServiceFee)}</div>
           <div class="text-[10px] text-stone-400 font-mono mt-0.5">NT$ ${formatMoney(totalServiceFee)}</div>
         </div>
-        <div class="surface-card p-3.5">
-          <div class="text-[11px] text-stone-500 dark:text-stone-400">年度累計認列 / 實耗成本</div>
+        <div class="surface-card p-3.5 ${hasSim ? 'ring-1 ring-amber-300/80 dark:ring-amber-700/60' : ''}">
+          <div class="text-[11px] text-stone-500 dark:text-stone-400">年度累計認列 / 實耗成本${fmtDelta(totalYearRecognized - baseYearRec)}</div>
           <div class="text-lg font-bold text-stone-900 dark:text-stone-100 font-mono mt-1">${formatWan(totalYearRecognized)}</div>
           <div class="text-[10px] text-stone-400 font-mono mt-0.5">成本 NT$ ${formatMoney(totalYearCost)}</div>
         </div>
-        <div class="surface-card p-3.5">
-          <div class="text-[11px] text-stone-500 dark:text-stone-400">年度總達成值（淨利）</div>
+        <div class="surface-card p-3.5 ${hasSim ? 'ring-1 ring-amber-300/80 dark:ring-amber-700/60' : ''}">
+          <div class="text-[11px] text-stone-500 dark:text-stone-400">年度總達成值（淨利）${fmtDelta(totalProfit - baseProfit)}</div>
           <div class="text-lg font-bold font-mono mt-1 ${totalProfit >= 0 ? 'text-brand-700 dark:text-brand-400' : 'text-rose-600 dark:text-rose-400'}">${formatWan(totalProfit)}</div>
           <div class="text-[10px] text-stone-400 font-mono mt-0.5">NT$ ${formatMoney(totalProfit)}</div>
         </div>
-        <div class="surface-card p-3.5">
-          <div class="text-[11px] text-stone-500 dark:text-stone-400">累積總達成值（全期累計）</div>
+        <div class="surface-card p-3.5 ${hasSim ? 'ring-1 ring-amber-300/80 dark:ring-amber-700/60' : ''}">
+          <div class="text-[11px] text-stone-500 dark:text-stone-400">累積總達成值（全期累計）${fmtDelta(totalCumProfit - baseCumProfit)}</div>
           <div class="text-lg font-bold font-mono mt-1 ${totalCumProfit >= 0 ? 'text-brand-700 dark:text-brand-400' : 'text-rose-600 dark:text-rose-400'}">${formatWan(totalCumProfit)}</div>
           <div class="text-[10px] text-stone-400 font-mono mt-0.5">NT$ ${formatMoney(totalCumProfit)}</div>
         </div>
-        <div class="surface-card p-3.5">
-          <div class="text-[11px] text-stone-500 dark:text-stone-400">全組人均獲利（${unitPeople} 人）</div>
+        <div class="surface-card p-3.5 ${hasSim ? 'ring-1 ring-amber-300/80 dark:ring-amber-700/60' : ''}">
+          <div class="text-[11px] text-stone-500 dark:text-stone-400">全組人均獲利（${unitPeople} 人）${fmtDelta(avgPerCapita - basePerCapita)}</div>
           <div class="text-lg font-bold font-mono mt-1 ${avgPerCapita >= 0 ? 'text-brand-700 dark:text-brand-400' : 'text-rose-600 dark:text-rose-400'}">${formatWan(avgPerCapita)}</div>
           <div class="text-[10px] text-stone-400 font-mono mt-0.5">NT$ ${formatMoney(avgPerCapita)} / 人</div>
         </div>
@@ -335,19 +380,24 @@ function renderProjectsDashboard() {
   };
 
   const rowsHtml = enriched
-    .map(({ proj, calc }) => {
+    .map(({ proj, calc, isSimulated }) => {
       const archivedBadge =
         proj.status === 'archived'
           ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-stone-200 dark:bg-stone-700 text-stone-600 dark:text-stone-300 text-[10px]">已結案</span>'
           : '';
+      const simBadge = isSimulated
+        ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 text-[10px] font-semibold">模擬中</span>'
+        : '';
       const isSelected = selectedProjNo === proj.projNo;
       const rowCls = isSelected
         ? 'bg-brand-50/60 dark:bg-brand-900/25 border-l-4 border-l-brand-600 cursor-pointer transition'
-        : 'hover:bg-stone-50/90 dark:hover:bg-stone-800/50 cursor-pointer transition';
+        : isSimulated
+          ? 'bg-amber-50/40 dark:bg-amber-950/20 hover:bg-amber-50/70 dark:hover:bg-amber-950/35 cursor-pointer transition'
+          : 'hover:bg-stone-50/90 dark:hover:bg-stone-800/50 cursor-pointer transition';
       return `
         <tr data-open-project="${escapeHtml(proj.projNo)}" title="點擊展開明細與 What-if 試算" class="${rowCls}">
           <td class="py-2.5 px-3">
-            <div class="font-semibold text-stone-900 dark:text-stone-100 font-mono text-xs">${escapeHtml(proj.projNo)}${archivedBadge}</div>
+            <div class="font-semibold text-stone-900 dark:text-stone-100 font-mono text-xs">${escapeHtml(proj.projNo)}${archivedBadge}${simBadge}</div>
             <div class="text-[11px] text-stone-500 dark:text-stone-400 line-clamp-1 max-w-[240px]" title="${escapeHtml(proj.projName)}">${escapeHtml(proj.projName || '待 MIS 同步')}</div>
           </td>
           <td class="py-2.5 px-2 text-xs text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(proj.pmName || '-')}</td>
@@ -433,6 +483,57 @@ function renderProjectDetailPanel(proj) {
   const paidPct03 = est03 > 0 ? ((paid03 / est03) * 100).toFixed(2) : null;
   const paidPct08 = est08 > 0 ? ((paid08 / est08) * 100).toFixed(2) : null;
 
+  const isMinN = calc.A > 0 && Math.abs(calc.M_cap - calc.N) < 1e-6;
+  const isMinP = calc.A > 0 && !isMinN && Math.abs(calc.M_cap - calc.P) < 1e-6;
+  const isMinT = calc.A > 0 && !isMinN && !isMinP && Math.abs(calc.M_cap - calc.T) < 1e-6;
+
+  // 模擬「計畫累計認列收入計算說明」的成本指定進度採計說明
+  let costSpecNote = '';
+  if (calc.A > 0) {
+    if (calc.Q >= 0.85) {
+      costSpecNote = `已請款進度 (${formatPct(calc.Q)}) ≧ 85%（依 B300010813 解除 35% 上限），取已請款與原值 20% (${formatPct(calc.S)}) 較大值 → ${formatPct(calc.T)}。`;
+    } else if (calc.Q > calc.R) {
+      costSpecNote = `已請款 (${formatPct(calc.Q)}) 高於上限 35% (${formatPct(calc.R)})，受 35% 盈餘上限管控 → 取 ${formatPct(calc.T)}。`;
+    } else if (calc.Q > calc.S) {
+      costSpecNote = `已請款 (${formatPct(calc.Q)}) 介於原值 20% (${formatPct(calc.S)}) 與上限 35% (${formatPct(calc.R)}) 之間 → 取已請款進度 ${formatPct(calc.T)}。`;
+    } else {
+      costSpecNote = `原值 20% (${formatPct(calc.S)}) 高於已請款 (${formatPct(calc.Q)}) → 取原值「成本指定進度」${formatPct(calc.T)}。`;
+    }
+  }
+
+  const savedSim = whatIfOverrides.get(proj.projNo);
+  const initSimActualPct =
+    savedSim?.actualProgress !== undefined
+      ? (savedSim.actualProgress * 100).toFixed(2)
+      : (proj.actualProgress * 100).toFixed(2);
+  const initSimExtraBilled = savedSim?.extraBilled ? String(savedSim.extraBilled / 10000) : '0';
+  const initSimOut03 = savedSim?.out03Raw ?? '';
+  const initSimOut08 = savedSim?.out08Raw ?? '';
+  const initSimCustomProg =
+    savedSim?.customRecognizedProgress !== undefined && savedSim?.customRecognizedProgress !== null
+      ? (savedSim.customRecognizedProgress * 100).toFixed(2)
+      : '';
+
+  // 主辦下拉選單（營運管理組本組同仁）
+  const matchedMember = cachedUnitMembers.find(
+    m =>
+      (proj.pmEmail && m.email && m.email.toLowerCase() === proj.pmEmail.toLowerCase()) ||
+      (proj.pmName && m.displayName === proj.pmName)
+  );
+  const pmOptionsHtml = [
+    '<option value="">-- 請選擇本組主辦 --</option>',
+    ...cachedUnitMembers.map(m => {
+      const val = `${m.displayName}||${m.email}`;
+      const selected = matchedMember && matchedMember.email === m.email ? 'selected' : '';
+      return `<option value="${escapeHtml(val)}" ${selected}>${escapeHtml(m.displayName)}${m.empNo ? ` (${escapeHtml(m.empNo)})` : ''}</option>`;
+    }),
+    !matchedMember && proj.pmName
+      ? `<option value="${escapeHtml(`${proj.pmName}||${proj.pmEmail || ''}`)}" selected>${escapeHtml(proj.pmName)}（原資料）</option>`
+      : ''
+  ].join('');
+
+  const revenueExpUrl = `https://nts1191.ceci.com.tw/Application/PJM/ComprehensiveData/PrjPortal/NET/PrjPortal/Pages/ProjRevenueExp.aspx?ProjNo=${encodeURIComponent(proj.projNo)}&DeptCode=IS`;
+
   panel.innerHTML = `
     <div class="surface-card p-4 sm:p-5 flex flex-col gap-4">
       <div class="flex flex-wrap items-start justify-between gap-3 border-b border-stone-200 dark:border-stone-800 pb-3">
@@ -446,7 +547,13 @@ function renderProjectDetailPanel(proj) {
             主辦：${escapeHtml(proj.pmName || '未設定')} ｜ 資料年月：${escapeHtml(proj.dataYm || '尚未同步')} ｜ 最後更新：${proj.updatedAt ? new Date(proj.updatedAt).toLocaleString('zh-TW', { hour12: false }) : '尚未更新'}
           </p>
         </div>
-        <button type="button" id="btn-close-project-detail" class="px-2.5 py-1 rounded-md border border-stone-200 dark:border-stone-700 text-xs text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 transition">關閉明細</button>
+        <div class="flex items-center gap-2">
+          <a href="${revenueExpUrl}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-[11px] text-brand-700 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-900/30 transition inline-flex items-center gap-1" title="開啟公司內網「計畫累計認列收入計算說明」核對">
+            <span>官方計算說明</span>
+            <i class="ph ph-arrow-square-out"></i>
+          </a>
+          <button type="button" id="btn-close-project-detail" class="px-2.5 py-1 rounded-md border border-stone-200 dark:border-stone-700 text-xs text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 transition">關閉明細</button>
+        </div>
       </div>
 
       <!-- Progress & BR208 Formula Breakdown -->
@@ -474,23 +581,27 @@ function renderProjectDetailPanel(proj) {
           </div>
         </div>
 
-        <div class="p-3.5 rounded-lg bg-stone-50/80 dark:bg-stone-800/40 border border-stone-200/80 dark:border-stone-800 space-y-2">
+        <div class="p-3.5 rounded-lg bg-stone-50/80 dark:bg-stone-800/40 border border-stone-200/80 dark:border-stone-800 space-y-2.5">
           <div class="text-xs font-semibold text-stone-800 dark:text-stone-100">BR208 認列上限三關比對（取最小值）</div>
           <div class="grid grid-cols-3 gap-2 text-center">
-            <div class="p-2 rounded-md bg-white dark:bg-stone-900 border ${calc.M === calc.N ? 'border-brand-500' : 'border-stone-200 dark:border-stone-700'}">
-              <div class="text-[10px] text-stone-500">1. 實際計畫進度 N</div>
-              <div class="font-mono font-bold text-sm text-stone-900 dark:text-stone-100 mt-0.5">${formatPct(calc.N)}</div>
+            <div class="p-2.5 rounded-lg transition ${isMinN ? 'bg-emerald-100/90 dark:bg-emerald-900/50 border-2 border-emerald-500 shadow-sm' : 'bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700'}">
+              <div class="text-[10px] ${isMinN ? 'text-emerald-800 dark:text-emerald-200 font-semibold' : 'text-stone-500'}">1. 實際計畫進度 N</div>
+              <div class="font-mono font-bold text-sm mt-0.5 ${isMinN ? 'text-emerald-900 dark:text-emerald-100' : 'text-stone-900 dark:text-stone-100'}">${formatPct(calc.N)}</div>
+              ${isMinN ? '<span class="inline-block mt-1 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-semibold">★ 最小值（上限）</span>' : '<span class="inline-block mt-1 text-[9px] text-transparent select-none">-</span>'}
             </div>
-            <div class="p-2 rounded-md bg-white dark:bg-stone-900 border ${calc.M === calc.P ? 'border-amber-500' : 'border-stone-200 dark:border-stone-700'}">
-              <div class="text-[10px] text-stone-500">2. 請款+容許差異 P</div>
-              <div class="font-mono font-bold text-sm text-stone-900 dark:text-stone-100 mt-0.5">${formatPct(calc.P)}</div>
+            <div class="p-2.5 rounded-lg transition ${isMinP ? 'bg-amber-100/90 dark:bg-amber-900/50 border-2 border-amber-500 shadow-sm' : 'bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700'}">
+              <div class="text-[10px] ${isMinP ? 'text-amber-900 dark:text-amber-200 font-semibold' : 'text-stone-500'}">2. 請款+容許差異 P</div>
+              <div class="font-mono font-bold text-sm mt-0.5 ${isMinP ? 'text-amber-950 dark:text-amber-100' : 'text-stone-900 dark:text-stone-100'}">${formatPct(calc.P)}</div>
+              ${isMinP ? '<span class="inline-block mt-1 px-1.5 py-0.5 rounded bg-amber-600 text-white text-[9px] font-semibold">★ 最小值（瓶頸）</span>' : '<span class="inline-block mt-1 text-[9px] text-transparent select-none">-</span>'}
             </div>
-            <div class="p-2 rounded-md bg-white dark:bg-stone-900 border ${calc.M === calc.T ? 'border-sky-500' : 'border-stone-200 dark:border-stone-700'}">
-              <div class="text-[10px] text-stone-500">3. 成本指定進度 T</div>
-              <div class="font-mono font-bold text-sm text-stone-900 dark:text-stone-100 mt-0.5">${formatPct(calc.T)}</div>
+            <div class="p-2.5 rounded-lg transition ${isMinT ? 'bg-sky-100/90 dark:bg-sky-900/50 border-2 border-sky-500 shadow-sm' : 'bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700'}">
+              <div class="text-[10px] ${isMinT ? 'text-sky-900 dark:text-sky-200 font-semibold' : 'text-stone-500'}">3. 成本指定進度 T</div>
+              <div class="font-mono font-bold text-sm mt-0.5 ${isMinT ? 'text-sky-950 dark:text-sky-100' : 'text-stone-900 dark:text-stone-100'}">${formatPct(calc.T)}</div>
+              ${isMinT ? '<span class="inline-block mt-1 px-1.5 py-0.5 rounded bg-sky-600 text-white text-[9px] font-semibold">★ 最小值（瓶頸）</span>' : '<span class="inline-block mt-1 text-[9px] text-transparent select-none">-</span>'}
             </div>
           </div>
-          <div class="text-[11px] text-stone-500 dark:text-stone-400 space-y-1 pt-1">
+          ${costSpecNote ? `<div class="text-[11px] text-sky-800 dark:text-sky-300 bg-sky-50/70 dark:bg-sky-950/30 px-2.5 py-1.5 rounded border border-sky-200/70 dark:border-sky-800/50">※ 成本指定進度採計：${escapeHtml(costSpecNote)}</div>` : ''}
+          <div class="text-[11px] text-stone-500 dark:text-stone-400 space-y-1 pt-0.5">
             <div>・可容許差異 (O)：<span class="font-mono">${formatPct(calc.O)}</span>（≤2.5 億為 20%，超過 2.5 億固定 5,000 萬）</div>
             <div>・成本指定原值 (20%)：<span class="font-mono">${formatPct(calc.S)}</span> ｜ 上限 (${Math.round(calc.profitCap * 100)}%)：<span class="font-mono">${formatPct(calc.R)}</span></div>
             <div>・委外預估結算：<span class="font-mono">${formatWan(proj.outsourcingEstSettlement)}</span> ｜ 委外已付：<span class="font-mono">${formatWan(proj.outsourcingPaid)}</span> ｜ 帳上委外應付：<span class="font-mono">${formatWan(proj.outsourcingPayable)}</span></div>
@@ -510,30 +621,42 @@ function renderProjectDetailPanel(proj) {
             <i class="ph-bold ph-sliders text-brand-600 dark:text-brand-400"></i>
             What-if 情境模擬試算（不更動資料庫，即時看結果）
           </span>
-          <button type="button" id="btn-reset-whatif" class="text-[11px] text-brand-700 dark:text-brand-400 hover:underline">重設試算</button>
+          <div class="flex items-center gap-2">
+            ${
+              savedSim
+                ? `<button type="button" id="btn-clear-whatif-proj" class="px-2.5 py-1 rounded-md border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 hover:bg-amber-100 text-[11px] font-medium transition">取消本案試算</button>`
+                : ''
+            }
+            <button type="button" id="btn-apply-whatif-team" class="px-2.5 py-1 rounded-md bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-semibold transition flex items-center gap-1" title="暫時套用到上方全組總表與 KPI 試算（不寫入資料庫）">
+              <i class="ph-bold ph-flask"></i>
+              <span>${savedSim ? '更新整組試算' : '套用至整組試算（僅檢視）'}</span>
+            </button>
+            <button type="button" id="btn-reset-whatif" class="text-[11px] text-brand-700 dark:text-brand-400 hover:underline">重設試算</button>
+          </div>
         </div>
         <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
           <label class="flex flex-col gap-1">
-            <span class="text-[11px] text-stone-600 dark:text-stone-300">模擬認列進度（%，上限 ${formatPct(calc.M_cap)}）</span>
-            <input type="number" step="0.01" min="0" max="100" id="whatif-custom-progress" value="" placeholder="留空採試算上限" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono text-xs" />
+            <span class="text-[11px] text-stone-600 dark:text-stone-300">假設實際計畫進度（%）</span>
+            <input type="number" step="0.01" min="0" max="100" id="whatif-actual-progress" value="${initSimActualPct}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono text-xs" />
           </label>
           <label class="flex flex-col gap-1">
             <span class="text-[11px] text-stone-600 dark:text-stone-300">假設新增請款金額（萬元）</span>
-            <input type="number" step="10" id="whatif-extra-billed" value="0" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono text-xs" />
+            <input type="number" step="10" id="whatif-extra-billed" value="${initSimExtraBilled}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono text-xs" />
           </label>
           <label class="flex flex-col gap-1">
             <span class="text-[11px] text-stone-600 dark:text-stone-300">03 委辦進度（%${paidPct03 ? `，已付 ${paidPct03}%` : ''}）</span>
-            <input type="number" step="0.01" min="0" max="100" id="whatif-out03-pct" value="" ${est03 <= 0 ? 'disabled' : ''} placeholder="${est03 > 0 ? '填月報03累計進度' : '無 03 委外（請先同步）'}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 disabled:bg-stone-100 dark:disabled:bg-stone-800/60 disabled:text-stone-400 font-mono text-xs" />
+            <input type="number" step="0.01" min="0" max="100" id="whatif-out03-pct" value="${escapeHtml(initSimOut03)}" ${est03 <= 0 ? 'disabled' : ''} placeholder="${est03 > 0 ? '填月報03累計進度' : '無 03 委外（請先同步）'}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 disabled:bg-stone-100 dark:disabled:bg-stone-800/60 disabled:text-stone-400 font-mono text-xs" />
           </label>
           <label class="flex flex-col gap-1">
             <span class="text-[11px] text-stone-600 dark:text-stone-300">08 勞務進度（%${paidPct08 ? `，已付 ${paidPct08}%` : ''}）</span>
-            <input type="number" step="0.01" min="0" max="100" id="whatif-out08-pct" value="" ${est08 <= 0 ? 'disabled' : ''} placeholder="${est08 > 0 ? '填月報08累計進度' : '無 08 勞務（請先同步）'}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 disabled:bg-stone-100 dark:disabled:bg-stone-800/60 disabled:text-stone-400 font-mono text-xs" />
+            <input type="number" step="0.01" min="0" max="100" id="whatif-out08-pct" value="${escapeHtml(initSimOut08)}" ${est08 <= 0 ? 'disabled' : ''} placeholder="${est08 > 0 ? '填月報08累計進度' : '無 08 勞務（請先同步）'}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 disabled:bg-stone-100 dark:disabled:bg-stone-800/60 disabled:text-stone-400 font-mono text-xs" />
           </label>
           <label class="flex flex-col gap-1">
-            <span class="text-[11px] text-stone-600 dark:text-stone-300">假設調整人數（人）</span>
-            <input type="number" step="0.5" min="0" id="whatif-headcount" value="${proj.headcount}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono text-xs" />
+            <span class="text-[11px] text-stone-600 dark:text-stone-300">模擬認列進度（<span id="whatif-cap-label" class="font-mono font-semibold text-brand-700 dark:text-brand-400">上限 ${formatPct(calc.M_cap)}</span>）</span>
+            <input type="number" step="0.01" min="0" max="100" id="whatif-custom-progress" value="${initSimCustomProg}" placeholder="留空採試算新上限" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono text-xs" />
           </label>
         </div>
+        <div id="whatif-gates-summary" class="text-[11px] text-stone-600 dark:text-stone-300 bg-white/75 dark:bg-stone-900/60 px-2.5 py-1.5 rounded border border-stone-200/80 dark:border-stone-700/70 font-mono"></div>
         <div id="whatif-outsourcing-summary" class="hidden text-[11px] text-brand-800 dark:text-brand-300 bg-white/70 dark:bg-stone-900/60 px-2.5 py-1.5 rounded border border-brand-200/70 dark:border-brand-800/50 font-mono"></div>
         <div id="whatif-cap-warning" class="hidden text-[11px] text-amber-700 dark:text-amber-300 font-medium"></div>
         <div id="whatif-result-strip" class="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1 text-xs"></div>
@@ -596,8 +719,10 @@ function renderProjectDetailPanel(proj) {
               <input type="text" inputmode="numeric" data-money-input name="outsourcingEstSettlement" value="${formatMoney(proj.outsourcingEstSettlement)}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono text-right" />
             </label>
             <label class="flex flex-col gap-1">
-              <span class="text-[11px] text-stone-600 dark:text-stone-300">主辦姓名</span>
-              <input type="text" name="pmName" value="${escapeHtml(proj.pmName)}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950" />
+              <span class="text-[11px] text-stone-600 dark:text-stone-300">主辦（連動指派檢視權限）</span>
+              <select name="pmSelect" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">
+                ${pmOptionsHtml}
+              </select>
             </label>
             ${
               isAdmin
@@ -632,46 +757,86 @@ function renderProjectDetailPanel(proj) {
     </div>
   `;
 
-  const updateWhatIf = () => {
+  const readWhatIfParams = () => {
+    const actualProgRaw = (document.getElementById('whatif-actual-progress')?.value || '').trim();
+    const actualProgress =
+      actualProgRaw !== '' ? Math.max(0, Math.min(100, Number(actualProgRaw) || 0)) / 100 : proj.actualProgress;
     const customProgRaw = (document.getElementById('whatif-custom-progress')?.value || '').trim();
-    const customProg = customProgRaw !== '' ? Number(customProgRaw) / 100 : null;
+    const customRecognizedProgress = customProgRaw !== '' ? Number(customProgRaw) / 100 : null;
     const extraBilled = (Number(document.getElementById('whatif-extra-billed')?.value) || 0) * 10000;
     const out03Raw = (document.getElementById('whatif-out03-pct')?.value || '').trim();
     const out08Raw = (document.getElementById('whatif-out08-pct')?.value || '').trim();
     const hasOutSim = out03Raw !== '' || out08Raw !== '';
     let overridePayable = null;
-
-    const outSummaryEl = document.getElementById('whatif-outsourcing-summary');
+    let pay03 = 0;
+    let pay08 = 0;
     if (hasOutSim) {
       const p03 = out03Raw !== '' ? Math.max(0, Math.min(100, Number(out03Raw) || 0)) / 100 : 0;
       const p08 = out08Raw !== '' ? Math.max(0, Math.min(100, Number(out08Raw) || 0)) / 100 : 0;
-      const pay03 = out03Raw !== '' && est03 > 0 ? Math.max(0, Math.round(est03 * p03 - paid03)) : 0;
-      const pay08 = out08Raw !== '' && est08 > 0 ? Math.max(0, Math.round(est08 * p08 - paid08)) : 0;
+      pay03 = out03Raw !== '' && est03 > 0 ? Math.max(0, Math.round(est03 * p03 - paid03)) : 0;
+      pay08 = out08Raw !== '' && est08 > 0 ? Math.max(0, Math.round(est08 * p08 - paid08)) : 0;
       overridePayable = pay03 + pay08;
-      const diffPay = overridePayable - (Number(proj.outsourcingPayable) || 0);
+    }
+    return {
+      actualProgress,
+      extraBilled,
+      out03Raw,
+      out08Raw,
+      hasOutSim,
+      pay03,
+      pay08,
+      overridePayable,
+      customRecognizedProgress
+    };
+  };
+
+  const updateWhatIf = () => {
+    const p = readWhatIfParams();
+    const outSummaryEl = document.getElementById('whatif-outsourcing-summary');
+    if (p.hasOutSim) {
+      const diffPay = p.overridePayable - (Number(proj.outsourcingPayable) || 0);
       if (outSummaryEl) {
         const parts = [];
-        if (out03Raw !== '' && est03 > 0) parts.push(`03 委辦應付 ${formatMoney(pay03)} 元`);
-        if (out08Raw !== '' && est08 > 0) parts.push(`08 勞務應付 ${formatMoney(pay08)} 元`);
-        outSummaryEl.textContent = `📌 委外應付自動換算：${parts.join(' ＋ ') || '0 元'} ＝ 試算總委外應付 ${formatMoney(overridePayable)} 元（較目前帳上 ${diffPay >= 0 ? '+' : ''}${formatMoney(diffPay)} 元）`;
+        if (p.out03Raw !== '' && est03 > 0) parts.push(`03 委辦應付 ${formatMoney(p.pay03)} 元`);
+        if (p.out08Raw !== '' && est08 > 0) parts.push(`08 勞務應付 ${formatMoney(p.pay08)} 元`);
+        outSummaryEl.textContent = `📌 委外應付自動換算：${parts.join(' ＋ ') || '0 元'} ＝ 試算總委外應付 ${formatMoney(p.overridePayable)} 元（較目前帳上 ${diffPay >= 0 ? '+' : ''}${formatMoney(diffPay)} 元）`;
         outSummaryEl.classList.remove('hidden');
       }
     } else if (outSummaryEl) {
       outSummaryEl.classList.add('hidden');
     }
 
-    const hc = Number(document.getElementById('whatif-headcount')?.value);
     const sim = calculateBR208(proj, cachedSettings, {
       isWhatIf: true,
-      customRecognizedProgress: customProg,
-      extraBilled,
-      overridePayable,
-      headcount: Number.isFinite(hc) ? hc : proj.headcount
+      actualProgress: p.actualProgress,
+      customRecognizedProgress: p.customRecognizedProgress,
+      extraBilled: p.extraBilled,
+      overridePayable: p.overridePayable
     });
+
+    // 即時更新「模擬認列進度」標題上的動態上限
+    const capLabelEl = document.getElementById('whatif-cap-label');
+    if (capLabelEl) {
+      capLabelEl.textContent = `上限 ${formatPct(sim.M_cap)}`;
+    }
+    // 即時顯示試算後三關變動與新上限
+    const gatesEl = document.getElementById('whatif-gates-summary');
+    if (gatesEl) {
+      const capDiff = sim.M_cap - calc.M_cap;
+      const diffText =
+        Math.abs(capDiff) >= 0.00005
+          ? `（較原上限 ${capDiff >= 0 ? '+' : ''}${(capDiff * 100).toFixed(2)}%）`
+          : '（與原上限相同）';
+      const simMinN = sim.A > 0 && Math.abs(sim.M_cap - sim.N) < 1e-6;
+      const simMinP = sim.A > 0 && !simMinN && Math.abs(sim.M_cap - sim.P) < 1e-6;
+      const simMinT = sim.A > 0 && !simMinN && !simMinP && Math.abs(sim.M_cap - sim.T) < 1e-6;
+      gatesEl.innerHTML = `試算三關：<span class="${simMinN ? 'font-bold text-emerald-700 dark:text-emerald-400 underline' : ''}">計畫進度 ${formatPct(sim.N)}</span> ｜ <span class="${simMinP ? 'font-bold text-amber-700 dark:text-amber-400 underline' : ''}">請款+容許 ${formatPct(sim.P)}</span> ｜ <span class="${simMinT ? 'font-bold text-sky-700 dark:text-sky-400 underline' : ''}">成本指定 ${formatPct(sim.T)}</span> → <span class="font-bold text-brand-700 dark:text-brand-400">試算認列上限 ${formatPct(sim.M_cap)}</span> ${diffText}`;
+    }
+
     const warnEl = document.getElementById('whatif-cap-warning');
     if (warnEl) {
       if (sim.customClamped) {
-        warnEl.textContent = `⚠ 輸入的認列進度已超過 BR208 認列上限（${formatPct(sim.M_cap)}），已自動依規定鎖定於上限值計算。`;
+        warnEl.textContent = `⚠ 輸入的認列進度已超過試算後的 BR208 認列上限（${formatPct(sim.M_cap)}），已自動依規定鎖定於上限值計算。`;
         warnEl.classList.remove('hidden');
       } else {
         warnEl.classList.add('hidden');
@@ -706,20 +871,38 @@ function renderProjectDetailPanel(proj) {
   };
   updateWhatIf();
 
-  ['whatif-custom-progress', 'whatif-extra-billed', 'whatif-out03-pct', 'whatif-out08-pct', 'whatif-headcount'].forEach(id => {
+  ['whatif-actual-progress', 'whatif-extra-billed', 'whatif-out03-pct', 'whatif-out08-pct', 'whatif-custom-progress'].forEach(id => {
     document.getElementById(id)?.addEventListener('input', updateWhatIf);
   });
+  document.getElementById('btn-apply-whatif-team')?.addEventListener('click', () => {
+    const p = readWhatIfParams();
+    whatIfOverrides.set(proj.projNo, {
+      actualProgress: p.actualProgress,
+      extraBilled: p.extraBilled,
+      out03Raw: p.out03Raw,
+      out08Raw: p.out08Raw,
+      overridePayable: p.overridePayable,
+      customRecognizedProgress: p.customRecognizedProgress
+    });
+    renderProjectsDashboard();
+    showToast(`已將計畫 ${proj.projNo} 試算結果暫時套用至整組總表（僅檢視，未寫入資料庫）`);
+  });
+  document.getElementById('btn-clear-whatif-proj')?.addEventListener('click', () => {
+    whatIfOverrides.delete(proj.projNo);
+    renderProjectsDashboard();
+    showToast(`已取消計畫 ${proj.projNo} 的整組試算套用`);
+  });
   document.getElementById('btn-reset-whatif')?.addEventListener('click', () => {
+    const ap = document.getElementById('whatif-actual-progress');
     const cp = document.getElementById('whatif-custom-progress');
     const b = document.getElementById('whatif-extra-billed');
     const o3 = document.getElementById('whatif-out03-pct');
     const o8 = document.getElementById('whatif-out08-pct');
-    const h = document.getElementById('whatif-headcount');
+    if (ap) ap.value = (proj.actualProgress * 100).toFixed(2);
     if (cp) cp.value = '';
     if (b) b.value = '0';
     if (o3) o3.value = '';
     if (o8) o8.value = '';
-    if (h) h.value = String(proj.headcount);
     updateWhatIf();
   });
 
@@ -741,6 +924,8 @@ function renderProjectDetailPanel(proj) {
     e.preventDefault();
     const fd = new FormData(e.target);
     const rawCustomPct = String(fd.get('customRecognizedProgressPct') || '').trim();
+    const pmSelectVal = String(fd.get('pmSelect') || '');
+    const [selectedPmName = '', selectedPmEmail = ''] = pmSelectVal.split('||');
     const payload = {
       headcount: Number(fd.get('headcount') || 0),
       notes: String(fd.get('notes') || ''),
@@ -754,7 +939,8 @@ function renderProjectDetailPanel(proj) {
       cumBilledAmount: parseMoneyInput(fd.get('cumBilledAmount')),
       cumCollectedAmount: parseMoneyInput(fd.get('cumCollectedAmount')),
       outsourcingEstSettlement: parseMoneyInput(fd.get('outsourcingEstSettlement')),
-      pmName: String(fd.get('pmName') || '')
+      pmName: selectedPmName,
+      pmEmail: selectedPmEmail
     };
     if (isAdmin) {
       payload.status = String(fd.get('status') || 'active');
@@ -771,7 +957,11 @@ function renderProjectDetailPanel(proj) {
         showToast(data?.error || '儲存失敗');
         return;
       }
-      showToast(`已更新計畫 ${proj.projNo} 資料！`);
+      showToast(
+        data?.pmPermissionSynced
+          ? `已更新計畫 ${proj.projNo}，並自動指派檢視權限給新主辦 ${selectedPmName}！`
+          : `已更新計畫 ${proj.projNo} 資料！`
+      );
       await loadProjectsDashboard();
     } catch {
       showToast('儲存失敗，請檢查網路連線');
