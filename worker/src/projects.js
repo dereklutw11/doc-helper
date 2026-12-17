@@ -430,8 +430,8 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
           cum_billed_amount, cum_collected_amount, cost_salary, cost_support, cost_indirect,
           outsourcing_est_settlement, outsourcing_paid,
           outsourcing_est_03, outsourcing_paid_03, outsourcing_est_08, outsourcing_paid_08,
-          notes, updated_by, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          custom_recognized_progress, notes, updated_by, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(proj_no) DO UPDATE SET
           proj_name = excluded.proj_name,
           client_name = excluded.client_name,
@@ -456,6 +456,7 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
           outsourcing_paid_03 = excluded.outsourcing_paid_03,
           outsourcing_est_08 = excluded.outsourcing_est_08,
           outsourcing_paid_08 = excluded.outsourcing_paid_08,
+          custom_recognized_progress = COALESCE(excluded.custom_recognized_progress, managed_projects.custom_recognized_progress),
           updated_by = excluded.updated_by,
           updated_at = excluded.updated_at`
       )
@@ -487,6 +488,12 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
           pickNum(item.outsourcingPaid03, existing?.outsourcing_paid_03),
           pickNum(item.outsourcingEst08, existing?.outsourcing_est_08),
           pickNum(item.outsourcingPaid08, existing?.outsourcing_paid_08),
+          item.customRecognizedProgress !== undefined &&
+            item.customRecognizedProgress !== null &&
+            Number.isFinite(Number(item.customRecognizedProgress)) &&
+            Number(item.customRecognizedProgress) > 0
+            ? Math.max(0, Math.min(1, Number(item.customRecognizedProgress)))
+            : existing?.custom_recognized_progress ?? null,
           existing?.notes || '',
           access.email,
           now
