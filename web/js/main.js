@@ -1152,6 +1152,9 @@ function bindEvents() {
       toggleHistoryDrawer(false);
       document.getElementById('modal-api-settings')?.classList.add('hidden');
       document.getElementById('modal-image-lightbox')?.classList.add('hidden');
+      document.getElementById('modal-add-project')?.classList.add('hidden');
+      document.getElementById('modal-mis-sync')?.classList.add('hidden');
+      document.getElementById('modal-dir-sync')?.classList.add('hidden');
     }
   });
 

@@ -1,12 +1,13 @@
 /**
  * 控管計畫履約成本儀表板 (/api/projects) 與人員權限／組別管理 (/api/permissions)
  * - 角色權限隔離：
- *   * admin：檢視全部控管計畫＋全組加總、增刪計畫、同步 MIS 數據、管理人員權限與組別
- *   * pm   ：僅能檢視被指派的計畫、執行 What-if 試算、更新該計畫人數（受本組總人數上限檢核）與備註
+ *   * admin：檢視全部控管計畫＋全組加總、增刪計畫、同步 MIS 數據、管理人員權限與組別、同步通訊錄與 Zero Trust 大門名單
+ *   * pm   ：僅能檢視與更新自己被指派的計畫（含書籤同步與手動更新，人數受本組總人數上限檢核）
  *   * user ：無法存取任何計畫或權限資料（403 Forbidden）
  */
 
 const DEFAULT_ADMIN_EMAILS = ['derek.lu@ceci.com.tw'];
+const DEFAULT_ACCESS_POLICY_NAME = '公文小老師允許名單';
 
 function jsonResponse(data, status, corsHeaders) {
   return new Response(JSON.stringify(data), {
@@ -46,7 +47,9 @@ async function getUnitSettingsMap(db) {
     unit_name: '營運管理組',
     unit_headcount_limit: '52',
     br208_profit_cap_rate: '0.35',
-    br208_base_profit_rate: '0.20'
+    br208_base_profit_rate: '0.20',
+    directory_last_synced_at: '',
+    projects_last_synced_at: ''
   };
   for (const row of results || []) {
     map[row.key] = row.value;
@@ -60,9 +63,90 @@ async function getUnitSettingsMap(db) {
     unitName: map.unit_name,
     unitHeadcountLimit: Math.max(1, toNum(map.unit_headcount_limit, 52)),
     unitMemberCount,
-    br208ProfitCapRate: toNum(map.br208_profit_cap_rate, 0.35),
-    br208BaseProfitRate: toNum(map.br208_base_profit_rate, 0.2)
+    br208ProfitCapRate: 0.35,
+    br208BaseProfitRate: 0.2,
+    directoryLastSyncedAt: map.directory_last_synced_at || '',
+    projectsLastSyncedAt: map.projects_last_synced_at || ''
   };
+}
+
+async function upsertUnitSetting(db, key, value, nowIso) {
+  await db
+    .prepare(
+      `INSERT INTO unit_settings (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+    )
+    .bind(key, String(value), nowIso)
+    .run();
+}
+
+/**
+ * 自動將系統權限表中的所有信箱（加上管理員）同步至 Cloudflare Zero Trust Access Policy，
+ * 讓網頁「權限」頁直接取代本機 allowed-emails.txt。
+ */
+async function syncCloudflareAccessAllowlist(env, db) {
+  const token = (env?.CF_ACCESS_SYNC_TOKEN || '').trim();
+  const accountId = (env?.CF_ACCOUNT_ID || '').trim();
+  if (!token || !accountId) {
+    return { synced: false, configured: false, reason: '尚未於 Worker Secrets 設定 CF_ACCESS_SYNC_TOKEN / CF_ACCOUNT_ID' };
+  }
+
+  try {
+    const { results } = await db.prepare('SELECT email FROM user_permissions').all();
+    const emailSet = new Set(getConfiguredAdmins(env));
+    for (const r of results || []) {
+      const em = String(r.email || '').trim().toLowerCase();
+      if (em) emailSet.add(em);
+    }
+    const allEmails = Array.from(emailSet).sort();
+    if (allEmails.length === 0) {
+      return { synced: false, configured: true, reason: '名單為空，略過同步' };
+    }
+
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    };
+
+    let policyId = (env?.CF_ACCESS_POLICY_ID || '').trim();
+    const policyName = (env?.CF_ACCESS_POLICY_NAME || DEFAULT_ACCESS_POLICY_NAME).trim();
+
+    if (!policyId) {
+      const listRes = await fetch(
+        `https://api.cloudflare.com/client/v4/accounts/${accountId}/access/policies`,
+        { method: 'GET', headers }
+      );
+      if (!listRes.ok) {
+        return { synced: false, configured: true, reason: `無法讀取 Access Policies (${listRes.status})` };
+      }
+      const listJson = await listRes.json();
+      const matched = (listJson.result || []).find(p => p.name === policyName);
+      if (!matched?.id) {
+        return { synced: false, configured: true, reason: `找不到名稱為「${policyName}」的 Access Policy` };
+      }
+      policyId = matched.id;
+    }
+
+    const putRes = await fetch(
+      `https://api.cloudflare.com/client/v4/accounts/${accountId}/access/policies/${policyId}`,
+      {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({
+          name: policyName,
+          decision: 'allow',
+          include: allEmails.map(email => ({ email: { email } }))
+        })
+      }
+    );
+
+    if (!putRes.ok) {
+      return { synced: false, configured: true, reason: `Zero Trust 更新失敗 (${putRes.status})` };
+    }
+    return { synced: true, configured: true, count: allEmails.length };
+  } catch (err) {
+    return { synced: false, configured: true, reason: err?.message || '同步異常' };
+  }
 }
 
 async function resolveUserAccess(env, user) {
@@ -82,7 +166,7 @@ async function resolveUserAccess(env, user) {
   let row = null;
   if (env.DB) {
     row = await env.DB.prepare(
-      'SELECT email, display_name, is_in_unit, role, assigned_projects FROM user_permissions WHERE email = ?'
+      'SELECT email, emp_no, display_name, is_in_unit, role, assigned_projects FROM user_permissions WHERE email = ?'
     )
       .bind(email)
       .first();
@@ -92,11 +176,12 @@ async function resolveUserAccess(env, user) {
   const role = isEnvAdmin ? 'admin' : row?.role || 'user';
   const isInUnit = row ? Boolean(row.is_in_unit) : isEnvAdmin;
   const assignedProjects = Array.isArray(parseJsonSafe(row?.assigned_projects, []))
-    ? parseJsonSafe(row?.assigned_projects, []).map(p => String(p).trim()).filter(Boolean)
+    ? parseJsonSafe(row?.assigned_projects, []).map(p => String(p).trim().toUpperCase()).filter(Boolean)
     : [];
 
   return {
     email,
+    empNo: row?.emp_no || '',
     displayName: row?.display_name || '',
     role,
     isInUnit,
@@ -203,6 +288,19 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
 
   const settings = await getUnitSettingsMap(env.DB);
 
+  // GET /api/projects/targets — 供 Chrome 書籤動態查詢最新欲同步的計畫編號清單（新增計畫免重裝書籤）
+  if (request.method === 'GET' && path === '/api/projects/targets') {
+    const { results } = await env.DB.prepare(
+      "SELECT proj_no FROM managed_projects WHERE status = 'active' ORDER BY proj_no ASC"
+    ).all();
+    let targets = (results || []).map(r => r.proj_no);
+    if (access.role !== 'admin') {
+      const allowedSet = new Set(access.assignedProjects);
+      targets = targets.filter(no => allowedSet.has(no));
+    }
+    return jsonResponse({ targets, role: access.role }, 200, corsHeaders);
+  }
+
   // GET /api/projects — 依角色回傳全部或僅指派計畫
   if (request.method === 'GET' && path === '/api/projects') {
     const includeArchived = url.searchParams.get('includeArchived') === 'true';
@@ -212,7 +310,6 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
     const { results } = await env.DB.prepare(sql).all();
     let projects = (results || []).map(mapProjectRow);
 
-    // 計算目前全組進行中計畫總填報人數（供檢核顯示）
     const activeRows = await env.DB.prepare(
       "SELECT proj_no, headcount FROM managed_projects WHERE status = 'active'"
     ).all();
@@ -235,7 +332,7 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
     );
   }
 
-  // POST /api/projects — 新增控管計畫（僅限管理員）
+  // POST /api/projects — 新增控管計畫（只需輸入計畫編號即可建立，其餘待 MIS 書籤自動帶出）
   if (request.method === 'POST' && path === '/api/projects') {
     if (access.role !== 'admin') {
       return jsonResponse({ error: 'Forbidden: 僅管理員可新增控管計畫' }, 403, corsHeaders);
@@ -253,22 +350,21 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
     }
 
     const now = new Date().toISOString();
+    const projName = String(body.projName || '').trim().slice(0, 150) || `待 MIS 同步（${projNo}）`;
+
     await env.DB.prepare(
       `INSERT INTO managed_projects
         (proj_no, proj_name, client_name, pm_name, pm_email, status, data_ym, headcount, dept_service_fee, notes, updated_by, updated_at)
        VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)
        ON CONFLICT(proj_no) DO UPDATE SET
-         proj_name = excluded.proj_name,
-         client_name = excluded.client_name,
-         pm_name = excluded.pm_name,
-         pm_email = excluded.pm_email,
+         proj_name = CASE WHEN excluded.proj_name LIKE '待 MIS 同步%' AND managed_projects.proj_name != '' THEN managed_projects.proj_name ELSE excluded.proj_name END,
          status = 'active',
          updated_by = excluded.updated_by,
          updated_at = excluded.updated_at`
     )
       .bind(
         projNo,
-        String(body.projName || '').trim().slice(0, 150),
+        projName,
         String(body.clientName || '').trim().slice(0, 100),
         String(body.pmName || '').trim().slice(0, 40),
         String(body.pmEmail || '').trim().toLowerCase().slice(0, 100),
@@ -287,30 +383,31 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
     return jsonResponse({ project: mapProjectRow(saved) }, 201, corsHeaders);
   }
 
-  // POST /api/projects/sync — Chrome 書籤小工具批次同步 MIS 數據（僅限管理員）
+  // POST /api/projects/sync — Chrome 書籤批次同步 MIS 數據（管理員可同步全部；計畫主辦僅同步其負責計畫）
   if (request.method === 'POST' && path === '/api/projects/sync') {
-    if (access.role !== 'admin') {
-      return jsonResponse({ error: 'Forbidden: 僅管理員可執行 MIS 批次同步' }, 403, corsHeaders);
-    }
     const body = await request.json();
     const list = Array.isArray(body.projects) ? body.projects : [];
     if (list.length === 0) {
       return jsonResponse({ error: '未提供欲同步的計畫資料' }, 400, corsHeaders);
     }
 
+    const allowedSet = access.role === 'admin' ? null : new Set(access.assignedProjects);
     const now = new Date().toISOString();
     const synced = [];
 
     for (const item of list) {
       const projNo = String(item.projNo || '').trim().toUpperCase();
       if (!/^[A-Z0-9_-]{3,20}$/.test(projNo)) continue;
+      if (allowedSet && !allowedSet.has(projNo)) continue;
 
       const existing = await env.DB.prepare('SELECT * FROM managed_projects WHERE proj_no = ?')
         .bind(projNo)
         .first();
 
-      const pickStr = (val, oldVal) => (val !== undefined && val !== null && String(val).trim() !== '' ? String(val).trim() : oldVal || '');
-      const pickNum = (val, oldVal) => (val !== undefined && val !== null && Number.isFinite(Number(val)) ? Number(val) : toNum(oldVal));
+      const pickStr = (val, oldVal) =>
+        val !== undefined && val !== null && String(val).trim() !== '' ? String(val).trim() : oldVal || '';
+      const pickNum = (val, oldVal) =>
+        val !== undefined && val !== null && Number.isFinite(Number(val)) ? Number(val) : toNum(oldVal);
 
       await env.DB.prepare(
         `INSERT INTO managed_projects (
@@ -374,10 +471,14 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
       synced.push(projNo);
     }
 
+    if (synced.length > 0) {
+      await upsertUnitSetting(env.DB, 'projects_last_synced_at', now, now);
+    }
+
     return jsonResponse({ synced, count: synced.length, updatedAt: now }, 200, corsHeaders);
   }
 
-  // PUT /api/projects/:projNo — 更新單一計畫（主辦僅能改人數與備註；管理員可改全部）
+  // PUT /api/projects/:projNo — 更新單一計畫（管理員與該計畫主辦皆可更新數據，歸檔狀態僅限管理員）
   const projMatch = path.match(/^\/api\/projects\/([A-Za-z0-9_-]{3,20})$/);
   if (request.method === 'PUT' && projMatch) {
     const projNo = projMatch[1].toUpperCase();
@@ -394,10 +495,12 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
     }
 
     const body = await request.json();
-    const nextHeadcount = body.headcount !== undefined ? toNum(body.headcount, existing.headcount) : toNum(existing.headcount);
-    const nextStatus = access.role === 'admin' && (body.status === 'active' || body.status === 'archived')
-      ? body.status
-      : existing.status;
+    const nextHeadcount =
+      body.headcount !== undefined ? toNum(body.headcount, existing.headcount) : toNum(existing.headcount);
+    const nextStatus =
+      access.role === 'admin' && (body.status === 'active' || body.status === 'archived')
+        ? body.status
+        : existing.status;
 
     if (nextStatus === 'active') {
       const capCheck = await checkHeadcountCap(env.DB, projNo, nextHeadcount, settings.unitHeadcountLimit);
@@ -408,59 +511,44 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
 
     const now = new Date().toISOString();
 
-    if (access.role !== 'admin') {
-      // 計畫主辦僅允許更新 headcount 與 notes
-      await env.DB.prepare(
-        'UPDATE managed_projects SET headcount = ?, notes = ?, updated_by = ?, updated_at = ? WHERE proj_no = ?'
+    await env.DB.prepare(
+      `UPDATE managed_projects SET
+        proj_name = ?, client_name = ?, pm_name = ?, pm_email = ?, status = ?, data_ym = ?,
+        headcount = ?, dept_service_fee = ?, budget_amount = ?, actual_progress = ?, planned_progress = ?,
+        prev_year_cum_recognized = ?, cum_actual_cost = ?, prev_year_cum_cost = ?, outsourcing_payable = ?,
+        cum_billed_amount = ?, cum_collected_amount = ?, cost_salary = ?, cost_support = ?, cost_indirect = ?,
+        outsourcing_est_settlement = ?, outsourcing_paid = ?, notes = ?, updated_by = ?, updated_at = ?
+      WHERE proj_no = ?`
+    )
+      .bind(
+        body.projName !== undefined ? String(body.projName).trim().slice(0, 150) : existing.proj_name,
+        body.clientName !== undefined ? String(body.clientName).trim().slice(0, 100) : existing.client_name,
+        body.pmName !== undefined ? String(body.pmName).trim().slice(0, 40) : existing.pm_name,
+        body.pmEmail !== undefined ? String(body.pmEmail).trim().toLowerCase().slice(0, 100) : existing.pm_email,
+        nextStatus,
+        body.dataYm !== undefined ? String(body.dataYm).trim().slice(0, 20) : existing.data_ym,
+        nextHeadcount,
+        body.deptServiceFee !== undefined ? toNum(body.deptServiceFee) : existing.dept_service_fee,
+        body.budgetAmount !== undefined ? toNum(body.budgetAmount) : existing.budget_amount,
+        body.actualProgress !== undefined ? toNum(body.actualProgress) : existing.actual_progress,
+        body.plannedProgress !== undefined ? toNum(body.plannedProgress) : existing.planned_progress,
+        body.prevYearCumRecognized !== undefined ? toNum(body.prevYearCumRecognized) : existing.prev_year_cum_recognized,
+        body.cumActualCost !== undefined ? toNum(body.cumActualCost) : existing.cum_actual_cost,
+        body.prevYearCumCost !== undefined ? toNum(body.prevYearCumCost) : existing.prev_year_cum_cost,
+        body.outsourcingPayable !== undefined ? toNum(body.outsourcingPayable) : existing.outsourcing_payable,
+        body.cumBilledAmount !== undefined ? toNum(body.cumBilledAmount) : existing.cum_billed_amount,
+        body.cumCollectedAmount !== undefined ? toNum(body.cumCollectedAmount) : existing.cum_collected_amount,
+        body.costSalary !== undefined ? toNum(body.costSalary) : existing.cost_salary,
+        body.costSupport !== undefined ? toNum(body.costSupport) : existing.cost_support,
+        body.costIndirect !== undefined ? toNum(body.costIndirect) : existing.cost_indirect,
+        body.outsourcingEstSettlement !== undefined ? toNum(body.outsourcingEstSettlement) : existing.outsourcing_est_settlement,
+        body.outsourcingPaid !== undefined ? toNum(body.outsourcingPaid) : existing.outsourcing_paid,
+        body.notes !== undefined ? String(body.notes).trim().slice(0, 500) : existing.notes,
+        access.email,
+        now,
+        projNo
       )
-        .bind(
-          nextHeadcount,
-          body.notes !== undefined ? String(body.notes).trim().slice(0, 500) : existing.notes,
-          access.email,
-          now,
-          projNo
-        )
-        .run();
-    } else {
-      await env.DB.prepare(
-        `UPDATE managed_projects SET
-          proj_name = ?, client_name = ?, pm_name = ?, pm_email = ?, status = ?, data_ym = ?,
-          headcount = ?, dept_service_fee = ?, budget_amount = ?, actual_progress = ?, planned_progress = ?,
-          prev_year_cum_recognized = ?, cum_actual_cost = ?, prev_year_cum_cost = ?, outsourcing_payable = ?,
-          cum_billed_amount = ?, cum_collected_amount = ?, cost_salary = ?, cost_support = ?, cost_indirect = ?,
-          outsourcing_est_settlement = ?, outsourcing_paid = ?, notes = ?, updated_by = ?, updated_at = ?
-        WHERE proj_no = ?`
-      )
-        .bind(
-          body.projName !== undefined ? String(body.projName).trim().slice(0, 150) : existing.proj_name,
-          body.clientName !== undefined ? String(body.clientName).trim().slice(0, 100) : existing.client_name,
-          body.pmName !== undefined ? String(body.pmName).trim().slice(0, 40) : existing.pm_name,
-          body.pmEmail !== undefined ? String(body.pmEmail).trim().toLowerCase().slice(0, 100) : existing.pm_email,
-          nextStatus,
-          body.dataYm !== undefined ? String(body.dataYm).trim().slice(0, 20) : existing.data_ym,
-          nextHeadcount,
-          body.deptServiceFee !== undefined ? toNum(body.deptServiceFee) : existing.dept_service_fee,
-          body.budgetAmount !== undefined ? toNum(body.budgetAmount) : existing.budget_amount,
-          body.actualProgress !== undefined ? toNum(body.actualProgress) : existing.actual_progress,
-          body.plannedProgress !== undefined ? toNum(body.plannedProgress) : existing.planned_progress,
-          body.prevYearCumRecognized !== undefined ? toNum(body.prevYearCumRecognized) : existing.prev_year_cum_recognized,
-          body.cumActualCost !== undefined ? toNum(body.cumActualCost) : existing.cum_actual_cost,
-          body.prevYearCumCost !== undefined ? toNum(body.prevYearCumCost) : existing.prev_year_cum_cost,
-          body.outsourcingPayable !== undefined ? toNum(body.outsourcingPayable) : existing.outsourcing_payable,
-          body.cumBilledAmount !== undefined ? toNum(body.cumBilledAmount) : existing.cum_billed_amount,
-          body.cumCollectedAmount !== undefined ? toNum(body.cumCollectedAmount) : existing.cum_collected_amount,
-          body.costSalary !== undefined ? toNum(body.costSalary) : existing.cost_salary,
-          body.costSupport !== undefined ? toNum(body.costSupport) : existing.cost_support,
-          body.costIndirect !== undefined ? toNum(body.costIndirect) : existing.cost_indirect,
-          body.outsourcingEstSettlement !== undefined ? toNum(body.outsourcingEstSettlement) : existing.outsourcing_est_settlement,
-          body.outsourcingPaid !== undefined ? toNum(body.outsourcingPaid) : existing.outsourcing_paid,
-          body.notes !== undefined ? String(body.notes).trim().slice(0, 500) : existing.notes,
-          access.email,
-          now,
-          projNo
-        )
-        .run();
-    }
+      .run();
 
     const updated = await env.DB.prepare('SELECT * FROM managed_projects WHERE proj_no = ?')
       .bind(projNo)
@@ -501,10 +589,11 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
   // GET /api/permissions — 取得所有人員權限清單、組別人數與設定
   if (request.method === 'GET' && path === '/api/permissions') {
     const { results } = await env.DB.prepare(
-      'SELECT email, display_name, is_in_unit, role, assigned_projects, updated_at FROM user_permissions ORDER BY is_in_unit DESC, role ASC, email ASC'
+      'SELECT email, emp_no, display_name, is_in_unit, role, assigned_projects, updated_at FROM user_permissions ORDER BY is_in_unit DESC, emp_no ASC, email ASC'
     ).all();
     const users = (results || []).map(r => ({
       email: r.email,
+      empNo: r.emp_no || '',
       displayName: r.display_name,
       isInUnit: Boolean(r.is_in_unit),
       role: r.role,
@@ -512,16 +601,83 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
       updatedAt: r.updated_at
     }));
     const settings = await getUnitSettingsMap(env.DB);
-    return jsonResponse({ users, settings }, 200, corsHeaders);
+    const zeroTrustConfigured = Boolean((env?.CF_ACCESS_SYNC_TOKEN || '').trim() && (env?.CF_ACCOUNT_ID || '').trim());
+    return jsonResponse({ users, settings, zeroTrustConfigured }, 200, corsHeaders);
   }
 
-  // POST /api/permissions — 新增或更新單一人員權限與組別
+  // POST /api/permissions/sync-directory — Chrome 書籤一鍵同步公司通訊錄（營運管理組全員）
+  if (request.method === 'POST' && path === '/api/permissions/sync-directory') {
+    const body = await request.json();
+    const members = Array.isArray(body.members) ? body.members : [];
+    if (members.length === 0) {
+      return jsonResponse({ error: '通訊錄名單為空，請確認是否已開啟智慧系統部通訊錄頁面' }, 400, corsHeaders);
+    }
+
+    const now = new Date().toISOString();
+    const envAdmins = getConfiguredAdmins(env);
+    const incomingEmails = new Set();
+    let upserted = 0;
+
+    for (const m of members) {
+      const email = String(m.email || '').trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) continue;
+      incomingEmails.add(email);
+      const empNo = String(m.empNo || '').trim().slice(0, 20);
+      const displayName = String(m.displayName || '').trim().slice(0, 60);
+      const defaultRole = envAdmins.has(email) ? 'admin' : 'user';
+
+      await env.DB.prepare(
+        `INSERT INTO user_permissions (email, emp_no, display_name, is_in_unit, role, assigned_projects, updated_at)
+         VALUES (?, ?, ?, 1, ?, '[]', ?)
+         ON CONFLICT(email) DO UPDATE SET
+           emp_no = CASE WHEN excluded.emp_no != '' THEN excluded.emp_no ELSE user_permissions.emp_no END,
+           display_name = CASE WHEN excluded.display_name != '' THEN excluded.display_name ELSE user_permissions.display_name END,
+           is_in_unit = 1,
+           updated_at = excluded.updated_at`
+      )
+        .bind(email, empNo, displayName, defaultRole, now)
+        .run();
+      upserted += 1;
+    }
+
+    // 自動移出不在最新通訊錄中的原營運管理組同仁（保留管理員與其他組別 is_in_unit = 0 同仁）
+    const existingUnitRows = await env.DB.prepare(
+      'SELECT email FROM user_permissions WHERE is_in_unit = 1'
+    ).all();
+    let removed = 0;
+    for (const row of existingUnitRows.results || []) {
+      const em = String(row.email || '').trim().toLowerCase();
+      if (!incomingEmails.has(em) && !envAdmins.has(em)) {
+        await env.DB.prepare('DELETE FROM user_permissions WHERE email = ?').bind(em).run();
+        removed += 1;
+      }
+    }
+
+    // 自動更新營運管理組人數上限與通訊錄最後同步時間
+    const unitCountRow = await env.DB.prepare(
+      'SELECT COUNT(*) AS cnt FROM user_permissions WHERE is_in_unit = 1'
+    ).first();
+    const newUnitCount = Math.max(1, Number(unitCountRow?.cnt || upserted));
+    await upsertUnitSetting(env.DB, 'unit_headcount_limit', newUnitCount, now);
+    await upsertUnitSetting(env.DB, 'directory_last_synced_at', now, now);
+
+    const zeroTrust = await syncCloudflareAccessAllowlist(env, env.DB);
+    const settings = await getUnitSettingsMap(env.DB);
+    return jsonResponse(
+      { upserted, removed, unitCount: newUnitCount, updatedAt: now, zeroTrust, settings },
+      200,
+      corsHeaders
+    );
+  }
+
+  // POST /api/permissions — 新增或更新單一人員權限與組別（含員工編號）
   if (request.method === 'POST' && path === '/api/permissions') {
     const body = await request.json();
     const email = String(body.email || '').trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return jsonResponse({ error: '請輸入有效的 Email 地址' }, 400, corsHeaders);
     }
+    const empNo = String(body.empNo || '').trim().slice(0, 20);
     const role = ['admin', 'pm', 'user'].includes(body.role) ? body.role : 'user';
     const isInUnit = body.isInUnit === false ? 0 : 1;
     const displayName = String(body.displayName || '').trim().slice(0, 60);
@@ -531,22 +687,25 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
     const now = new Date().toISOString();
 
     await env.DB.prepare(
-      `INSERT INTO user_permissions (email, display_name, is_in_unit, role, assigned_projects, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?)
+      `INSERT INTO user_permissions (email, emp_no, display_name, is_in_unit, role, assigned_projects, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(email) DO UPDATE SET
+         emp_no = excluded.emp_no,
          display_name = excluded.display_name,
          is_in_unit = excluded.is_in_unit,
          role = excluded.role,
          assigned_projects = excluded.assigned_projects,
          updated_at = excluded.updated_at`
     )
-      .bind(email, displayName, isInUnit, role, JSON.stringify(assignedProjects), now)
+      .bind(email, empNo, displayName, isInUnit, role, JSON.stringify(assignedProjects), now)
       .run();
 
+    const zeroTrust = await syncCloudflareAccessAllowlist(env, env.DB);
     const settings = await getUnitSettingsMap(env.DB);
     return jsonResponse(
       {
-        user: { email, displayName, isInUnit: Boolean(isInUnit), role, assignedProjects, updatedAt: now },
+        user: { email, empNo, displayName, isInUnit: Boolean(isInUnit), role, assignedProjects, updatedAt: now },
+        zeroTrust,
         settings
       },
       200,
@@ -566,8 +725,8 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
       const email = String(raw || '').trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) continue;
       await env.DB.prepare(
-        `INSERT INTO user_permissions (email, display_name, is_in_unit, role, assigned_projects, updated_at)
-         VALUES (?, '', ?, 'user', '[]', ?)
+        `INSERT INTO user_permissions (email, emp_no, display_name, is_in_unit, role, assigned_projects, updated_at)
+         VALUES (?, '', '', ?, 'user', '[]', ?)
          ON CONFLICT(email) DO UPDATE SET
            is_in_unit = excluded.is_in_unit,
            updated_at = excluded.updated_at`
@@ -577,35 +736,22 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
       imported += 1;
     }
 
+    const zeroTrust = await syncCloudflareAccessAllowlist(env, env.DB);
     const settings = await getUnitSettingsMap(env.DB);
-    return jsonResponse({ imported, settings }, 200, corsHeaders);
+    return jsonResponse({ imported, zeroTrust, settings }, 200, corsHeaders);
   }
 
-  // PUT /api/permissions/settings — 更新營運管理組人數上限與 BR208 參數
+  // PUT /api/permissions/settings — 更新營運管理組人數上限
   if (request.method === 'PUT' && path === '/api/permissions/settings') {
     const body = await request.json();
     const now = new Date().toISOString();
-    const pairs = [];
 
     if (body.unitName !== undefined) {
-      pairs.push(['unit_name', String(body.unitName).trim().slice(0, 40) || '營運管理組']);
+      await upsertUnitSetting(env.DB, 'unit_name', String(body.unitName).trim().slice(0, 40) || '營運管理組', now);
     }
     if (body.unitHeadcountLimit !== undefined) {
       const limit = Math.max(1, Math.min(500, Math.round(toNum(body.unitHeadcountLimit, 52))));
-      pairs.push(['unit_headcount_limit', String(limit)]);
-    }
-    if (body.br208ProfitCapRate !== undefined) {
-      const rate = Math.max(0.1, Math.min(0.4, toNum(body.br208ProfitCapRate, 0.35)));
-      pairs.push(['br208_profit_cap_rate', String(rate)]);
-    }
-
-    for (const [k, v] of pairs) {
-      await env.DB.prepare(
-        `INSERT INTO unit_settings (key, value, updated_at) VALUES (?, ?, ?)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
-      )
-        .bind(k, v, now)
-        .run();
+      await upsertUnitSetting(env.DB, 'unit_headcount_limit', limit, now);
     }
 
     const settings = await getUnitSettingsMap(env.DB);
@@ -617,8 +763,9 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
   if (request.method === 'DELETE' && delMatch) {
     const email = decodeURIComponent(delMatch[1]).trim().toLowerCase();
     await env.DB.prepare('DELETE FROM user_permissions WHERE email = ?').bind(email).run();
+    const zeroTrust = await syncCloudflareAccessAllowlist(env, env.DB);
     const settings = await getUnitSettingsMap(env.DB);
-    return jsonResponse({ deleted: true, email, settings }, 200, corsHeaders);
+    return jsonResponse({ deleted: true, email, zeroTrust, settings }, 200, corsHeaders);
   }
 
   return jsonResponse({ error: 'Not Found' }, 404, corsHeaders);

@@ -625,25 +625,33 @@
   <section id="projects-workspace" class="hidden flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 py-5 flex flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h2 class="text-base font-bold text-stone-900 dark:text-stone-100 flex items-center gap-2">
+        <h2 class="text-base font-bold text-stone-900 dark:text-stone-100 flex items-center flex-wrap gap-2">
           <i class="ph-fill ph-chart-line-up text-brand-600 dark:text-brand-400"></i>
           <span>控管計畫履約成本與利潤儀表板</span>
           <span id="projects-headcount-pill" class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 font-mono">營運管理組 人數檢核中...</span>
         </h2>
-        <p class="text-xs text-stone-500 dark:text-stone-400 mt-0.5">依據 BR208 準則與備忘錄 B100011634 自動試算認列上限、達成值與人均獲利</p>
+        <p class="text-xs text-stone-500 dark:text-stone-400 mt-0.5 flex flex-wrap items-center gap-2">
+          <span>依據 BR208 準則與備忘錄 B100011634 自動試算認列上限、達成值與人均獲利</span>
+          <span class="text-stone-300 dark:text-stone-600">｜</span>
+          <span id="projects-sync-time" class="font-mono text-[11px] text-brand-700 dark:text-brand-400 font-medium">尚未執行 MIS 同步</span>
+        </p>
       </div>
 
       <div class="flex items-center flex-wrap gap-2">
+        <button type="button" id="btn-open-mis-sync" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+          <i class="ph-bold ph-lightning"></i>
+          <span>Chrome 一鍵同步 MIS</span>
+        </button>
+        <button type="button" id="btn-refresh-projects" class="px-3 py-1.5 rounded-lg bg-brand-50 dark:bg-brand-900/30 border border-brand-200 dark:border-brand-700/60 hover:bg-brand-100 dark:hover:bg-brand-900/50 text-brand-700 dark:text-brand-400 text-xs font-medium flex items-center gap-1 transition">
+          <i class="ph ph-arrows-clockwise"></i>
+          <span>重新載入最新數據</span>
+        </button>
         <div id="projects-admin-toolbar" class="hidden flex items-center flex-wrap gap-2">
-          <button type="button" id="btn-open-mis-sync" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1.5 transition">
-            <i class="ph-bold ph-lightning"></i>
-            <span>Chrome 一鍵同步 MIS</span>
-          </button>
           <button type="button" id="btn-open-add-project" class="px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-brand-600 text-stone-700 dark:text-stone-200 text-xs font-medium flex items-center gap-1 transition">
             <i class="ph ph-plus"></i>
             <span>新增計畫</span>
           </button>
-          <label class="inline-flex items-center gap-1.5 text-xs text-stone-600 dark:text-stone-300 cursor-pointer px-2">
+          <label class="inline-flex items-center gap-1.5 text-xs text-stone-600 dark:text-stone-300 cursor-pointer px-1.5">
             <input type="checkbox" id="toggle-archived-projects" class="accent-brand-600 rounded" />
             <span>顯示已歸檔</span>
           </label>
@@ -651,9 +659,6 @@
         <button type="button" id="btn-export-projects-csv" class="px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 text-xs font-medium flex items-center gap-1 transition">
           <i class="ph ph-file-csv"></i>
           <span>匯出 CSV</span>
-        </button>
-        <button type="button" id="btn-refresh-projects" class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-700 text-stone-600 dark:text-stone-300 text-xs transition" title="重新整理">
-          <i class="ph ph-arrows-clockwise"></i>
         </button>
       </div>
     </div>
@@ -672,30 +677,44 @@
 
   <!-- PHASE 2: Standalone Full-Width "權限" (Permissions & Unit Membership Management - Admin Only) -->
   <section id="permissions-workspace" class="hidden flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 py-5 flex flex-col gap-4">
-    <div>
-      <h2 class="text-base font-bold text-stone-900 dark:text-stone-100 flex items-center gap-2">
-        <i class="ph-fill ph-shield-check text-brand-600 dark:text-brand-400"></i>
-        <span>人員權限與營運管理組人數控管</span>
-      </h2>
-      <p class="text-xs text-stone-500 dark:text-stone-400 mt-0.5">區分「營運管理組」與「其他組別」同仁，確保計畫人數上限檢核與人均獲利統計不受跨組帳號干擾</p>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 class="text-base font-bold text-stone-900 dark:text-stone-100 flex items-center flex-wrap gap-2">
+          <i class="ph-fill ph-shield-check text-brand-600 dark:text-brand-400"></i>
+          <span>人員權限與營運管理組人數控管</span>
+          <span id="zerotrust-sync-status" class="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 text-[10px] font-medium">檢查同步狀態...</span>
+        </h2>
+        <p class="text-xs text-stone-500 dark:text-stone-400 mt-0.5 flex flex-wrap items-center gap-2">
+          <span>區分「營運管理組」與「其他組別」同仁，並自動連動 Cloudflare Zero Trust 登入名單</span>
+          <span class="text-stone-300 dark:text-stone-600">｜</span>
+          <span id="directory-sync-time" class="font-mono text-[11px] text-brand-700 dark:text-brand-400 font-medium">通訊錄尚未同步</span>
+        </p>
+      </div>
+
+      <div class="flex items-center flex-wrap gap-2">
+        <button type="button" id="btn-open-dir-sync" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+          <i class="ph-bold ph-address-book"></i>
+          <span>Chrome 一鍵同步通訊錄（營管組）</span>
+        </button>
+        <button type="button" id="btn-refresh-permissions" class="px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 text-xs font-medium flex items-center gap-1 transition">
+          <i class="ph ph-arrows-clockwise"></i>
+          <span>重新載入</span>
+        </button>
+      </div>
     </div>
 
-    <!-- Unit Headcount Limit & BR208 Config Card -->
+    <!-- Unit Headcount Limit Card -->
     <div class="surface-card p-4 flex flex-wrap items-end justify-between gap-4">
       <div class="flex flex-wrap items-end gap-3 text-xs">
         <label class="flex flex-col gap-1">
           <span class="font-medium text-stone-700 dark:text-stone-200">營運管理組總人數上限（人）</span>
           <input type="number" id="setting-unit-headcount-limit" min="1" max="500" value="52" class="w-32 px-2.5 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
         </label>
-        <label class="flex flex-col gap-1">
-          <span class="font-medium text-stone-700 dark:text-stone-200">BR208 盈餘認列率上限（%）</span>
-          <input type="number" id="setting-br208-cap-pct" min="10" max="40" value="35" class="w-28 px-2.5 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
-        </label>
         <button type="button" id="btn-sync-headcount-from-unit" class="px-3 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 font-medium transition">
           帶入本組名單人數
         </button>
         <button type="button" id="btn-save-unit-settings" class="px-3.5 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold transition">
-          儲存參數
+          儲存人數上限
         </button>
       </div>
       <div id="setting-unit-member-count" class="text-xs font-medium text-brand-700 dark:text-brand-400"></div>
@@ -705,8 +724,12 @@
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
       <form id="form-save-permission" class="lg:col-span-7 surface-card p-4 space-y-3 text-xs">
         <div class="font-semibold text-stone-800 dark:text-stone-100">新增／編輯人員權限與負責計畫</div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <label class="flex flex-col gap-1">
+            <span class="text-stone-600 dark:text-stone-300">員工編號</span>
+            <input type="text" name="empNo" placeholder="例：60006" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+          </label>
+          <label class="flex flex-col gap-1 sm:col-span-2">
             <span class="text-stone-600 dark:text-stone-300">公司信箱 Email *</span>
             <input type="email" name="email" required placeholder="claudine@ceci.com.tw" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
           </label>
@@ -725,7 +748,7 @@
             <span class="text-stone-600 dark:text-stone-300">系統角色</span>
             <select name="role" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">
               <option value="user">一般同仁（僅使用公文小老師）</option>
-              <option value="pm">計畫主辦（可檢視指派計畫＋更新人數）</option>
+              <option value="pm">計畫主辦（可檢視並更新指派計畫）</option>
               <option value="admin">總控管理員（檢視全部計畫＋權限管理）</option>
             </select>
           </label>
@@ -766,36 +789,26 @@
     </div>
   </section>
 
-  <!-- Add Project Modal -->
+  <!-- Add Project Modal (Only projNo required; MIS bookmarklet auto-fills name & financials) -->
   <div id="modal-add-project" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-    <form id="form-add-project" class="surface-card max-w-md w-full p-5 space-y-3 text-xs">
+    <form id="form-add-project" class="surface-card max-w-md w-full p-5 space-y-3.5 text-xs">
       <div class="flex items-center justify-between">
         <h3 class="font-semibold text-sm text-stone-900 dark:text-stone-100">新增控管計畫</h3>
-        <button type="button" id="btn-close-add-project" class="text-stone-400 hover:text-stone-700"><i class="ph ph-x text-base"></i></button>
+        <button type="button" id="btn-close-add-project" aria-label="關閉" class="w-7 h-7 rounded-md bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 font-bold flex items-center justify-center transition">✕</button>
       </div>
+      <p class="text-[11px] text-stone-500 dark:text-stone-400 leading-relaxed">
+        只需輸入<strong>計畫編號</strong>即可建立！建立後到公司內網點一下 Chrome 書籤，系統就會自動帶出計畫名稱、主辦工程師與所有成本／請款數據（免重裝書籤）。
+      </p>
       <label class="flex flex-col gap-1">
-        <span>計畫編號 *</span>
-        <input type="text" name="projNo" required placeholder="例：17001" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+        <span class="font-medium text-stone-700 dark:text-stone-200">計畫編號 *</span>
+        <input type="text" name="projNo" required placeholder="例：17001" class="px-2.5 py-2 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono text-sm" />
       </label>
       <label class="flex flex-col gap-1">
-        <span>計畫名稱 *</span>
-        <input type="text" name="projName" required placeholder="請輸入計畫全銜" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950" />
-      </label>
-      <div class="grid grid-cols-2 gap-2.5">
-        <label class="flex flex-col gap-1">
-          <span>主辦姓名</span>
-          <input type="text" name="pmName" placeholder="例：王小明" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950" />
-        </label>
-        <label class="flex flex-col gap-1">
-          <span>本年度人數</span>
-          <input type="number" step="0.5" min="0" name="headcount" value="0" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
-        </label>
-      </div>
-      <label class="flex flex-col gap-1">
-        <span>部門服務費（元，可先留 0 待 MIS 同步）</span>
-        <input type="number" name="deptServiceFee" value="0" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+        <span class="text-stone-500 dark:text-stone-400">計畫名稱（選填，留空由 MIS 自動帶出）</span>
+        <input type="text" name="projName" placeholder="可留空，由 MIS 同步自動填入" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950" />
       </label>
       <div class="flex justify-end gap-2 pt-2">
+        <button type="button" id="btn-cancel-add-project" class="px-3.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 font-medium transition">取消</button>
         <button type="submit" class="px-4 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold transition">建立計畫</button>
       </div>
     </form>
@@ -809,17 +822,17 @@
           <i class="ph-bold ph-lightning text-brand-600 dark:text-brand-400"></i>
           <span>Chrome 書籤一鍵同步公司 MIS 數據</span>
         </h3>
-        <button type="button" id="btn-close-mis-sync" class="text-stone-400 hover:text-stone-700"><i class="ph ph-x text-base"></i></button>
+        <button type="button" id="btn-close-mis-sync" aria-label="關閉" class="w-7 h-7 rounded-md bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 font-bold flex items-center justify-center transition">✕</button>
       </div>
       <p class="text-stone-600 dark:text-stone-300 leading-relaxed">
-        此書籤只在您的公司本機瀏覽器內執行（直接沿用您已登入的 <code>ona.ceci.com.tw</code> 狀態，<strong>不儲存任何公司密碼</strong>），會自動抓取所有進行中控管計畫的成本、請款、收款、進度與委外預估結算並同步到雲端。
+        此書籤只在您的公司本機瀏覽器內執行（直接沿用您已登入的 <code>ona.ceci.com.tw</code> 狀態，<strong>不儲存任何公司密碼</strong>）。每次點擊都會先動態取得最新控管計畫清單（新增計畫免重裝書籤！），同步完成切回本頁即自動刷新。
       </p>
       <div class="p-3 rounded-lg bg-brand-50/60 dark:bg-brand-900/25 border border-brand-200/80 dark:border-brand-700/60 space-y-2">
         <div class="font-semibold text-brand-900 dark:text-brand-200">安裝方式（只需做一次）：</div>
         <ol class="list-decimal list-inside space-y-1 text-stone-700 dark:text-stone-200">
           <li>直接把下方綠色按鈕<strong>拖曳到 Chrome 書籤列</strong>（或點「複製程式碼」手動貼到新書籤的網址欄）。</li>
           <li>開啟任一公司內網 <code>ona.ceci.com.tw</code> 頁面（例如計畫名單）。</li>
-          <li>點一下書籤列的「<strong>⚡ 一鍵同步 MIS 計畫</strong>」，等待約 10 秒顯示同步完成即可！</li>
+          <li>點一下書籤列的「<strong>⚡ 一鍵同步 MIS 計畫</strong>」，等待約 10 秒顯示同步完成即可切回本頁！</li>
         </ol>
         <div class="flex items-center gap-2 pt-1">
           <a id="mis-bookmarklet-link" href="#" class="px-3.5 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold inline-flex items-center gap-1.5 cursor-grab shadow-xs">
@@ -831,6 +844,45 @@
         </div>
       </div>
       <textarea id="mis-bookmarklet-code" rows="3" readonly class="w-full p-2 rounded-md border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 font-mono text-[10px] text-stone-500"></textarea>
+      <div class="flex justify-end">
+        <button type="button" id="btn-close-mis-sync-footer" class="px-4 py-1.5 rounded-lg bg-stone-800 dark:bg-stone-700 hover:bg-stone-700 text-white font-medium transition">關閉視窗</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Chrome Bookmarklet Directory Sync Guide Modal (Admin Only) -->
+  <div id="modal-dir-sync" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="surface-card max-w-lg w-full p-5 space-y-3.5 text-xs">
+      <div class="flex items-center justify-between">
+        <h3 class="font-semibold text-sm text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
+          <i class="ph-bold ph-address-book text-brand-600 dark:text-brand-400"></i>
+          <span>Chrome 書籤一鍵同步公司通訊錄（營運管理組）</span>
+        </h3>
+        <button type="button" id="btn-close-dir-sync" aria-label="關閉" class="w-7 h-7 rounded-md bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 font-bold flex items-center justify-center transition">✕</button>
+      </div>
+      <p class="text-stone-600 dark:text-stone-300 leading-relaxed">
+        點擊書籤後會自動讀取公司智慧系統部通訊錄的「<strong>營運管理組</strong>」全員（員工編號、姓名、Email），自動更新本組總人數上限、自動移出已離組同仁（保留其他組手動新增人員），並自動同步至 Cloudflare Zero Trust 大門名單！
+      </p>
+      <div class="p-3 rounded-lg bg-brand-50/60 dark:bg-brand-900/25 border border-brand-200/80 dark:border-brand-700/60 space-y-2">
+        <div class="font-semibold text-brand-900 dark:text-brand-200">安裝方式（只需做一次）：</div>
+        <ol class="list-decimal list-inside space-y-1 text-stone-700 dark:text-stone-200">
+          <li>把下方綠色按鈕<strong>拖曳到 Chrome 書籤列</strong>（或點「複製程式碼」貼到新書籤網址欄）。</li>
+          <li>開啟任一公司內網 <code>ona.ceci.com.tw</code> 頁面。</li>
+          <li>點一下「<strong>⚡ 一鍵同步營管組通訊錄</strong>」，約 2 秒即完成全員名單同步！</li>
+        </ol>
+        <div class="flex items-center gap-2 pt-1">
+          <a id="dir-bookmarklet-link" href="#" class="px-3.5 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold inline-flex items-center gap-1.5 cursor-grab shadow-xs">
+            <span>⚡ 一鍵同步營管組通訊錄</span>
+          </a>
+          <button type="button" id="btn-copy-dir-bookmarklet" class="px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 font-medium hover:bg-stone-100 transition">
+            複製書籤程式碼
+          </button>
+        </div>
+      </div>
+      <textarea id="dir-bookmarklet-code" rows="3" readonly class="w-full p-2 rounded-md border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 font-mono text-[10px] text-stone-500"></textarea>
+      <div class="flex justify-end">
+        <button type="button" id="btn-close-dir-sync-footer" class="px-4 py-1.5 rounded-lg bg-stone-800 dark:bg-stone-700 hover:bg-stone-700 text-white font-medium transition">關閉視窗</button>
+      </div>
     </div>
   </div>
 

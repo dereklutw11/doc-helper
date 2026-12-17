@@ -1,7 +1,8 @@
 /**
  * Phase 2：「權限」管理分頁模組（僅管理員可見）
- * - 管理人員清單、區分「是否為營運管理組同仁」、指派計畫主辦（如 14124 → claudine@ceci.com.tw）
- * - 動態設定本組總人數上限（供計畫填報人數檢核）與 BR208 盈餘認列上限參數
+ * - 支援一鍵同步公司通訊錄（營運管理組全員：員工編號、姓名、Email），自動更新人數上限與最後更新時間
+ * - 自動同步 Cloudflare Zero Trust 大門允許名單（取代本機 allowed-emails.txt）
+ * - 最左欄顯示「員工編號」，且各欄位支援升冪／降冪點擊排序
  */
 
 import { PROXY_BASE_URL } from './config.js';
@@ -14,11 +15,14 @@ let cachedUnitSettings = {
   unitName: '營運管理組',
   unitHeadcountLimit: 52,
   unitMemberCount: 0,
-  br208ProfitCapRate: 0.35
+  directoryLastSyncedAt: ''
 };
+let zeroTrustConfigured = false;
 let cachedAllProjectNos = ['13120', '14124', '15091', '15138', '16937', '16938'];
 let permFilterUnit = 'all'; // 'all' | 'unit' | 'other'
 let permSearchKw = '';
+let sortCol = 'empNo';
+let sortDir = 'asc';
 
 function buildAuthHeaders(extra = {}) {
   const headers = { ...extra };
@@ -57,6 +61,7 @@ export async function loadPermissionsDashboard() {
 
     cachedUsers = Array.isArray(permData.users) ? permData.users : [];
     if (permData.settings) cachedUnitSettings = permData.settings;
+    zeroTrustConfigured = Boolean(permData.zeroTrustConfigured);
 
     if (projRes.ok) {
       const projData = await projRes.json();
@@ -77,14 +82,27 @@ export async function loadPermissionsDashboard() {
 
 function renderUnitSettingsBar() {
   const limitInput = document.getElementById('setting-unit-headcount-limit');
-  const capInput = document.getElementById('setting-br208-cap-pct');
   const memberBadge = document.getElementById('setting-unit-member-count');
+  const syncTimeEl = document.getElementById('directory-sync-time');
+  const ztBadge = document.getElementById('zerotrust-sync-status');
 
   if (limitInput) limitInput.value = String(cachedUnitSettings.unitHeadcountLimit || 52);
-  if (capInput) capInput.value = String(Math.round((cachedUnitSettings.br208ProfitCapRate || 0.35) * 100));
   if (memberBadge) {
     const otherCount = cachedUsers.filter(u => !u.isInUnit).length;
     memberBadge.textContent = `名單統計：營運管理組 ${cachedUnitSettings.unitMemberCount} 人 ｜ 其他組別 ${otherCount} 人`;
+  }
+  if (syncTimeEl) {
+    syncTimeEl.textContent = cachedUnitSettings.directoryLastSyncedAt
+      ? `通訊錄最後同步：${new Date(cachedUnitSettings.directoryLastSyncedAt).toLocaleString('zh-TW', { hour12: false })}`
+      : '通訊錄尚未同步';
+  }
+  if (ztBadge) {
+    ztBadge.textContent = zeroTrustConfigured
+      ? 'Zero Trust 大門名單：已連動自動同步'
+      : 'Zero Trust 大門名單：待設定 CF_ACCESS_SYNC_TOKEN';
+    ztBadge.className = zeroTrustConfigured
+      ? 'px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 text-[10px] font-semibold'
+      : 'px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 text-[10px] font-medium';
   }
 }
 
@@ -104,6 +122,38 @@ function renderAssignProjectCheckboxes(selected = []) {
     .join('');
 }
 
+function getSortedUsers(list) {
+  const copy = [...list];
+  const dir = sortDir === 'asc' ? 1 : -1;
+  copy.sort((a, b) => {
+    let va = '';
+    let vb = '';
+    if (sortCol === 'empNo') {
+      va = a.empNo || 'ZZZZZZ';
+      vb = b.empNo || 'ZZZZZZ';
+    } else if (sortCol === 'email') {
+      va = a.email || '';
+      vb = b.email || '';
+    } else if (sortCol === 'displayName') {
+      va = a.displayName || '';
+      vb = b.displayName || '';
+    } else if (sortCol === 'isInUnit') {
+      return ((a.isInUnit ? 1 : 0) - (b.isInUnit ? 1 : 0)) * dir;
+    } else if (sortCol === 'role') {
+      const rank = { admin: 0, pm: 1, user: 2 };
+      return ((rank[a.role] ?? 9) - (rank[b.role] ?? 9)) * dir;
+    }
+    return String(va).localeCompare(String(vb), 'zh-Hant', { numeric: true }) * dir;
+  });
+  return copy;
+}
+
+function sortHeader(colKey, label) {
+  const isActive = sortCol === colKey;
+  const arrow = isActive ? (sortDir === 'asc' ? ' ▲' : ' ▼') : ' ⇅';
+  return `<button type="button" data-sort-perm="${colKey}" class="inline-flex items-center gap-0.5 hover:text-brand-700 dark:hover:text-brand-400 transition font-semibold">${escapeHtml(label)}<span class="text-[9px] opacity-70">${arrow}</span></button>`;
+}
+
 function renderPermissionsTable() {
   const container = document.getElementById('permissions-table-body');
   if (!container) return;
@@ -113,16 +163,18 @@ function renderPermissionsTable() {
     if (permFilterUnit === 'unit' && !u.isInUnit) return false;
     if (permFilterUnit === 'other' && u.isInUnit) return false;
     if (kw) {
-      const hay = `${u.email} ${u.displayName} ${(u.assignedProjects || []).join(' ')}`.toLowerCase();
+      const hay = `${u.empNo || ''} ${u.email} ${u.displayName} ${(u.assignedProjects || []).join(' ')}`.toLowerCase();
       if (!hay.includes(kw)) return false;
     }
     return true;
   });
 
   if (filtered.length === 0) {
-    container.innerHTML = `<div class="p-8 text-center text-xs text-stone-400">尚無符合條件的人員資料，請從上方新增或批次匯入</div>`;
+    container.innerHTML = `<div class="p-8 text-center text-xs text-stone-400">尚無符合條件的人員資料，請點擊上方「Chrome 一鍵同步通訊錄」或手動新增</div>`;
     return;
   }
+
+  const sorted = getSortedUsers(filtered);
 
   const roleBadge = role => {
     if (role === 'admin') {
@@ -134,11 +186,11 @@ function renderPermissionsTable() {
     return '<span class="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 text-[10px] font-medium">一般同仁</span>';
   };
 
-  const rows = filtered
+  const rows = sorted
     .map(u => {
       const unitPill = u.isInUnit
         ? '<span class="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 text-[10px] font-semibold">營運管理組</span>'
-        : '<span class="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 text-[10px] font-medium">其他組別（不計入人數上限）</span>';
+        : '<span class="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 text-[10px] font-medium">其他組別（不計入人數）</span>';
       const projs =
         u.role === 'admin'
           ? '<span class="text-[11px] text-brand-700 dark:text-brand-400 font-medium">全部控管計畫</span>'
@@ -153,10 +205,11 @@ function renderPermissionsTable() {
 
       return `
         <tr class="hover:bg-stone-50/80 dark:hover:bg-stone-800/40 transition">
-          <td class="py-2.5 px-3 text-xs font-mono text-stone-800 dark:text-stone-100">${escapeHtml(u.email)}</td>
-          <td class="py-2.5 px-2.5 text-xs text-stone-700 dark:text-stone-200">${escapeHtml(u.displayName || '-')}</td>
-          <td class="py-2.5 px-2.5">${unitPill}</td>
-          <td class="py-2.5 px-2.5">${roleBadge(u.role)}</td>
+          <td class="py-2.5 px-3 text-xs font-mono font-semibold text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(u.empNo || '-')}</td>
+          <td class="py-2.5 px-2.5 text-xs font-mono text-stone-800 dark:text-stone-100">${escapeHtml(u.email)}</td>
+          <td class="py-2.5 px-2.5 text-xs text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(u.displayName || '-')}</td>
+          <td class="py-2.5 px-2.5 whitespace-nowrap">${unitPill}</td>
+          <td class="py-2.5 px-2.5 whitespace-nowrap">${roleBadge(u.role)}</td>
           <td class="py-2.5 px-2.5">${projs}</td>
           <td class="py-2.5 px-3 text-right whitespace-nowrap space-x-2">
             <button type="button" data-edit-user="${escapeHtml(u.email)}" class="text-[11px] text-brand-700 dark:text-brand-400 hover:underline font-medium">編輯</button>
@@ -172,10 +225,11 @@ function renderPermissionsTable() {
       <table class="w-full text-left border-collapse">
         <thead>
           <tr class="border-b border-stone-200 dark:border-stone-800 bg-stone-50/80 dark:bg-stone-800/50 text-[11px] text-stone-600 dark:text-stone-300">
-            <th class="py-2.5 px-3 font-semibold">帳號 Email</th>
-            <th class="py-2.5 px-2.5 font-semibold">姓名</th>
-            <th class="py-2.5 px-2.5 font-semibold">所屬組別</th>
-            <th class="py-2.5 px-2.5 font-semibold">系統角色</th>
+            <th class="py-2.5 px-3">${sortHeader('empNo', '員工編號')}</th>
+            <th class="py-2.5 px-2.5">${sortHeader('email', '帳號 Email')}</th>
+            <th class="py-2.5 px-2.5">${sortHeader('displayName', '姓名')}</th>
+            <th class="py-2.5 px-2.5">${sortHeader('isInUnit', '所屬組別')}</th>
+            <th class="py-2.5 px-2.5">${sortHeader('role', '系統角色')}</th>
             <th class="py-2.5 px-2.5 font-semibold">可檢視計畫</th>
             <th class="py-2.5 px-3 font-semibold text-right">操作</th>
           </tr>
@@ -188,25 +242,69 @@ function renderPermissionsTable() {
   `;
 }
 
+/**
+ * 產生「Chrome 一鍵同步公司通訊錄（營運管理組）」書籤小工具：
+ * 讀取 ona.ceci.com.tw 智慧系統部通訊錄，自動解析「營運管理組」全員的員工編號、姓名、Email，
+ * 推送至 /api/permissions/sync-directory（自動移除離組者、保留其他組手動人員、同步更新人數與 Zero Trust）
+ */
+export function buildDirectorySyncBookmarkletCode() {
+  const email = appState.currentUserEmail || 'derek.lu@ceci.com.tw';
+  const script = `(async()=>{if(!location.hostname.includes('ceci.com.tw')){alert('請先開啟公司內網 ona.ceci.com.tw（任意頁面或通訊錄頁）再點擊此書籤！');return;}const box=document.createElement('div');box.style.cssText='position:fixed;top:16px;right:16px;z-index:999999;background:#141413;color:#f4f3ee;padding:14px 18px;border-radius:10px;font:13px/1.6 sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35);max-width:360px;border:1px solid #34d399;';box.textContent='正在讀取智慧系統部通訊錄...';document.body.appendChild(box);try{const r=await fetch('https://ona.ceci.com.tw/Application/HRM/AddressBook/AddressBook/QueryTel/QueryTelDept?code=IS&dn=%E6%99%BA%E6%85%A7%E7%B3%BB%E7%B5%B1%E9%83%A8',{credentials:'include'});const d=new DOMParser().parseFromString(await r.text(),'text/html');const members=[];let inUnit=false;let spanLeft=0;d.querySelectorAll('tr').forEach(tr=>{const cells=[...tr.querySelectorAll('td')];if(cells.length<4)return;const firstText=cells[0].textContent.trim();const rs=parseInt(cells[0].getAttribute('rowspan')||'0',10);if(rs>0){inUnit=firstText.includes('營運管理組');spanLeft=rs;}else if(spanLeft>0){spanLeft--;}if(!inUnit)return;const offset=rs>0?1:0;const empNo=(cells[offset]?.textContent||'').trim();const name=(cells[offset+1]?.textContent||'').trim();const link=tr.querySelector('a[href^="mailto:"]');let em=link?link.textContent.trim():'';if(!em){for(const c of cells){const m=c.textContent.match(/[A-Za-z0-9._%+-]+@ceci\\.com\\.tw/i);if(m){em=m[0];break;}}}if(em){members.push({empNo,displayName:name,email:em.toLowerCase()});}});if(!members.length){box.textContent='未解析到營運管理組名單，請確認已登入公司內網通訊錄。';setTimeout(()=>box.remove(),6000);return;}box.textContent='已讀取營運管理組 '+members.length+' 人，正在同步至雲端...';const res=await fetch('${PROXY_BASE_URL}/api/permissions/sync-directory',{method:'POST',headers:{'Content-Type':'application/json','X-User-Email':'${email}'},body:JSON.stringify({members})});const j=await res.json();if(res.ok){const zt=j.zeroTrust&&j.zeroTrust.synced?'（已同步 Zero Trust 大門）':'';box.textContent='通訊錄同步完成！營運管理組共 '+j.unitCount+' 人，自動移出 '+j.removed+' 人'+zt;}else{box.textContent='同步失敗：'+(j.error||res.status);}}catch(err){box.textContent='執行失敗：'+err.message;}setTimeout(()=>box.remove(),7000);})();`;
+
+  return `javascript:${encodeURIComponent(script)}`;
+}
+
 export function bindPermissionsEvents() {
-  // Save Unit Headcount Limit & BR208 Cap
+  // 切回瀏覽器分頁時自動靜默更新權限清單
+  window.addEventListener('focus', () => {
+    const ws = document.getElementById('permissions-workspace');
+    if (ws && !ws.classList.contains('hidden')) {
+      loadPermissionsDashboard();
+    }
+  });
+
+  document.getElementById('btn-refresh-permissions')?.addEventListener('click', () => {
+    loadPermissionsDashboard();
+    showToast('已重新載入最新權限與通訊錄名單');
+  });
+
+  // Directory Sync Bookmarklet Modal
+  const dirModal = document.getElementById('modal-dir-sync');
+  const closeDirModal = () => dirModal?.classList.add('hidden');
+  document.getElementById('btn-open-dir-sync')?.addEventListener('click', () => {
+    const code = buildDirectorySyncBookmarkletCode();
+    const dragLink = document.getElementById('dir-bookmarklet-link');
+    const codeBox = document.getElementById('dir-bookmarklet-code');
+    if (dragLink) dragLink.setAttribute('href', code);
+    if (codeBox) codeBox.value = code;
+    dirModal?.classList.remove('hidden');
+  });
+  document.getElementById('btn-close-dir-sync')?.addEventListener('click', closeDirModal);
+  document.getElementById('btn-close-dir-sync-footer')?.addEventListener('click', closeDirModal);
+  dirModal?.addEventListener('click', e => {
+    if (e.target === dirModal) closeDirModal();
+  });
+  document.getElementById('btn-copy-dir-bookmarklet')?.addEventListener('click', async () => {
+    const code = document.getElementById('dir-bookmarklet-code')?.value || '';
+    if (!code) return;
+    await navigator.clipboard.writeText(code);
+    showToast('已複製通訊錄同步書籤程式碼！');
+  });
+
+  // Save Unit Headcount Limit
   document.getElementById('btn-save-unit-settings')?.addEventListener('click', async () => {
     const limit = Number(document.getElementById('setting-unit-headcount-limit')?.value || 52);
-    const capPct = Number(document.getElementById('setting-br208-cap-pct')?.value || 35);
     try {
       const res = await fetch(`${PROXY_BASE_URL}/api/permissions/settings`, {
         method: 'PUT',
         headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({
-          unitHeadcountLimit: limit,
-          br208ProfitCapRate: capPct / 100
-        })
+        body: JSON.stringify({ unitHeadcountLimit: limit })
       });
       if (res.ok) {
         const data = await res.json();
         cachedUnitSettings = data.settings;
         renderUnitSettingsBar();
-        showToast('已更新營運管理組人數上限與 BR208 參數！');
+        showToast('已更新營運管理組人數上限！');
       } else {
         showToast('更新設定失敗');
       }
@@ -215,12 +313,11 @@ export function bindPermissionsEvents() {
     }
   });
 
-  // Sync limit directly from count of is_in_unit=1 members
   document.getElementById('btn-sync-headcount-from-unit')?.addEventListener('click', () => {
     if (cachedUnitSettings.unitMemberCount > 0) {
       const input = document.getElementById('setting-unit-headcount-limit');
       if (input) input.value = String(cachedUnitSettings.unitMemberCount);
-      showToast(`已帶入營運管理組名單人數（${cachedUnitSettings.unitMemberCount} 人），請按「儲存參數」生效`);
+      showToast(`已帶入營運管理組名單人數（${cachedUnitSettings.unitMemberCount} 人），請按「儲存人數上限」生效`);
     } else {
       showToast('目前尚無標記為「營運管理組」的人員');
     }
@@ -232,6 +329,7 @@ export function bindPermissionsEvents() {
     const fd = new FormData(e.target);
     const assignedProjects = fd.getAll('assignedProjects').map(String);
     const payload = {
+      empNo: String(fd.get('empNo') || '').trim(),
       email: String(fd.get('email') || '').trim(),
       displayName: String(fd.get('displayName') || '').trim(),
       isInUnit: fd.get('isInUnit') === 'true',
@@ -252,7 +350,8 @@ export function bindPermissionsEvents() {
       }
       e.target.reset();
       renderAssignProjectCheckboxes([]);
-      showToast(`已儲存 ${payload.email} 的權限設定`);
+      const ztNote = data.zeroTrust?.synced ? '（已同步 Zero Trust）' : '';
+      showToast(`已儲存 ${payload.email} 的權限設定${ztNote}`);
       await loadPermissionsDashboard();
     } catch {
       showToast('儲存失敗');
@@ -299,14 +398,28 @@ export function bindPermissionsEvents() {
     renderPermissionsTable();
   });
 
-  // Edit / Delete row delegation
+  // Table header sorting + Edit / Delete row delegation
   document.getElementById('permissions-table-body')?.addEventListener('click', async e => {
+    const sortBtn = e.target.closest('[data-sort-perm]');
+    if (sortBtn) {
+      const col = sortBtn.dataset.sortPerm;
+      if (sortCol === col) {
+        sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+      } else {
+        sortCol = col;
+        sortDir = 'asc';
+      }
+      renderPermissionsTable();
+      return;
+    }
+
     const editBtn = e.target.closest('[data-edit-user]');
     if (editBtn) {
       const user = cachedUsers.find(u => u.email === editBtn.dataset.editUser);
       if (!user) return;
       const form = document.getElementById('form-save-permission');
       if (!form) return;
+      form.elements.empNo.value = user.empNo || '';
       form.elements.email.value = user.email;
       form.elements.displayName.value = user.displayName || '';
       form.elements.isInUnit.value = user.isInUnit ? 'true' : 'false';
