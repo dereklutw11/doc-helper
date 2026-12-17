@@ -69,10 +69,11 @@ export function calculateBR208(proj, settings = cachedSettings, whatIf = {}) {
   const G = Math.max(0, (Number(proj.cumActualCost) || 0) + (Number(whatIf.extraCost) || 0));
   const prevCost = Number(proj.prevYearCumCost) || 0;
   const yearSpent = Math.max(0, G - prevCost);
-  const I_out =
+  const basePayable =
     whatIf.overridePayable !== undefined && whatIf.overridePayable !== null
-      ? Math.max(0, Number(whatIf.overridePayable) || 0)
-      : Math.max(0, (Number(proj.outsourcingPayable) || 0) + (Number(whatIf.extraPayable) || 0));
+      ? Number(whatIf.overridePayable) || 0
+      : Number(proj.outsourcingPayable) || 0;
+  const I_out = Math.max(0, basePayable + (Number(whatIf.extraPayable) || 0));
   const yearTotalCost = yearSpent + I_out;
   const cumTotalCost = G + I_out;
   const J = Math.max(0, (Number(proj.cumBilledAmount) || 0) + (Number(whatIf.extraBilled) || 0));
@@ -418,10 +419,13 @@ function renderProjectDetailPanel(proj) {
   const isAdmin = appState.projectAccess?.role === 'admin';
   const calc = calculateBR208(proj, cachedSettings);
   const uncollected = Math.max(0, calc.J - (Number(proj.cumCollectedAmount) || 0));
-  const outEst = Number(proj.outsourcingEstSettlement) || 0;
-  const outPaid = Number(proj.outsourcingPaid) || 0;
-  const outPayable = Number(proj.outsourcingPayable) || 0;
-  const curOutProgPct = outEst > 0 ? ((outPaid + outPayable) / outEst) * 100 : null;
+
+  const est03 = Number(proj.outsourcingEst03) || 0;
+  const paid03 = Number(proj.outsourcingPaid03) || 0;
+  const est08 = Number(proj.outsourcingEst08) || 0;
+  const paid08 = Number(proj.outsourcingPaid08) || 0;
+  const paidPct03 = est03 > 0 ? ((paid03 / est03) * 100).toFixed(2) : null;
+  const paidPct08 = est08 > 0 ? ((paid08 / est08) * 100).toFixed(2) : null;
 
   panel.innerHTML = `
     <div class="surface-card p-4 sm:p-5 flex flex-col gap-4">
@@ -482,7 +486,12 @@ function renderProjectDetailPanel(proj) {
           <div class="text-[11px] text-stone-500 dark:text-stone-400 space-y-1 pt-1">
             <div>・可容許差異 (O)：<span class="font-mono">${formatPct(calc.O)}</span>（≤2.5 億為 20%，超過 2.5 億固定 5,000 萬）</div>
             <div>・成本指定原值 (20%)：<span class="font-mono">${formatPct(calc.S)}</span> ｜ 上限 (${Math.round(calc.profitCap * 100)}%)：<span class="font-mono">${formatPct(calc.R)}</span></div>
-            <div>・委外預估結算：<span class="font-mono">${formatWan(proj.outsourcingEstSettlement)}</span> ｜ 委外已付：<span class="font-mono">${formatWan(proj.outsourcingPaid)}</span> ｜ 委外應付暫估：<span class="font-mono">${formatWan(proj.outsourcingPayable)}</span></div>
+            <div>・委外預估結算：<span class="font-mono">${formatWan(proj.outsourcingEstSettlement)}</span> ｜ 委外已付：<span class="font-mono">${formatWan(proj.outsourcingPaid)}</span> ｜ 帳上委外應付：<span class="font-mono">${formatWan(proj.outsourcingPayable)}</span></div>
+            ${
+              est03 > 0 || est08 > 0
+                ? `<div class="text-[10px] text-stone-400">　└ 03 委辦：預估結算 <span class="font-mono">${formatMoney(est03)}</span> / 已付 <span class="font-mono">${formatMoney(paid03)}</span> ｜ 08 勞務：預估結算 <span class="font-mono">${formatMoney(est08)}</span> / 已付 <span class="font-mono">${formatMoney(paid08)}</span></div>`
+                : ''
+            }
           </div>
         </div>
       </div>
@@ -496,7 +505,7 @@ function renderProjectDetailPanel(proj) {
           </span>
           <button type="button" id="btn-reset-whatif" class="text-[11px] text-brand-700 dark:text-brand-400 hover:underline">重設試算</button>
         </div>
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
           <label class="flex flex-col gap-1">
             <span class="text-[11px] text-stone-600 dark:text-stone-300">自訂認列進度（%，上限 ${formatPct(calc.M_cap)}）</span>
             <input type="number" step="0.01" min="0" max="100" id="whatif-custom-progress" value="${proj.customRecognizedProgress !== null && proj.customRecognizedProgress !== undefined ? (proj.customRecognizedProgress * 100).toFixed(2) : ''}" placeholder="留空採上限" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono text-xs" />
@@ -506,15 +515,19 @@ function renderProjectDetailPanel(proj) {
             <input type="number" step="10" id="whatif-extra-billed" value="0" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono text-xs" />
           </label>
           <label class="flex flex-col gap-1">
-            <span class="text-[11px] text-stone-600 dark:text-stone-300">假設委外進度（%${curOutProgPct !== null ? `，目前 ${curOutProgPct.toFixed(2)}%` : '，無委外'}）</span>
-            <input type="number" step="0.1" min="0" max="100" id="whatif-outsourcing-progress" value="" placeholder="${curOutProgPct !== null ? `留空維持 ${curOutProgPct.toFixed(2)}%` : '尚無委外預估結算'}" ${outEst <= 0 ? 'disabled' : ''} class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono text-xs disabled:opacity-50 disabled:cursor-not-allowed" />
+            <span class="text-[11px] text-stone-600 dark:text-stone-300">03 委辦進度（%${paidPct03 ? `，已付 ${paidPct03}%` : ''}）</span>
+            <input type="number" step="0.01" min="0" max="100" id="whatif-out03-pct" value="" ${est03 <= 0 ? 'disabled' : ''} placeholder="${est03 > 0 ? '填月報03累計進度' : '無 03 委外（請先同步）'}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 disabled:bg-stone-100 dark:disabled:bg-stone-800/60 disabled:text-stone-400 font-mono text-xs" />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-[11px] text-stone-600 dark:text-stone-300">08 勞務進度（%${paidPct08 ? `，已付 ${paidPct08}%` : ''}）</span>
+            <input type="number" step="0.01" min="0" max="100" id="whatif-out08-pct" value="" ${est08 <= 0 ? 'disabled' : ''} placeholder="${est08 > 0 ? '填月報08累計進度' : '無 08 勞務（請先同步）'}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 disabled:bg-stone-100 dark:disabled:bg-stone-800/60 disabled:text-stone-400 font-mono text-xs" />
           </label>
           <label class="flex flex-col gap-1">
             <span class="text-[11px] text-stone-600 dark:text-stone-300">假設調整人數（人）</span>
             <input type="number" step="0.5" min="0" id="whatif-headcount" value="${proj.headcount}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono text-xs" />
           </label>
         </div>
-        <div id="whatif-outsourcing-hint" class="hidden text-[11px] text-brand-800 dark:text-brand-300 font-mono bg-white/70 dark:bg-stone-900/60 px-2.5 py-1.5 rounded border border-brand-200/70 dark:border-brand-800/60"></div>
+        <div id="whatif-outsourcing-summary" class="hidden text-[11px] text-brand-800 dark:text-brand-300 bg-white/70 dark:bg-stone-900/60 px-2.5 py-1.5 rounded border border-brand-200/70 dark:border-brand-800/50 font-mono"></div>
         <div id="whatif-cap-warning" class="hidden text-[11px] text-amber-700 dark:text-amber-300 font-medium"></div>
         <div id="whatif-result-strip" class="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1 text-xs"></div>
       </div>
@@ -576,10 +589,6 @@ function renderProjectDetailPanel(proj) {
               <input type="text" inputmode="numeric" data-money-input name="outsourcingEstSettlement" value="${formatMoney(proj.outsourcingEstSettlement)}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono text-right" />
             </label>
             <label class="flex flex-col gap-1">
-              <span class="text-[11px] text-stone-600 dark:text-stone-300">委外已付金額（元）</span>
-              <input type="text" inputmode="numeric" data-money-input name="outsourcingPaid" value="${formatMoney(proj.outsourcingPaid)}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono text-right" />
-            </label>
-            <label class="flex flex-col gap-1">
               <span class="text-[11px] text-stone-600 dark:text-stone-300">主辦姓名</span>
               <input type="text" name="pmName" value="${escapeHtml(proj.pmName)}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950" />
             </label>
@@ -620,21 +629,30 @@ function renderProjectDetailPanel(proj) {
     const customProgRaw = (document.getElementById('whatif-custom-progress')?.value || '').trim();
     const customProg = customProgRaw !== '' ? Number(customProgRaw) / 100 : null;
     const extraBilled = (Number(document.getElementById('whatif-extra-billed')?.value) || 0) * 10000;
-    const outProgRaw = (document.getElementById('whatif-outsourcing-progress')?.value || '').trim();
+    const out03Raw = (document.getElementById('whatif-out03-pct')?.value || '').trim();
+    const out08Raw = (document.getElementById('whatif-out08-pct')?.value || '').trim();
+    const hasOutSim = out03Raw !== '' || out08Raw !== '';
     let overridePayable = null;
-    const outHintEl = document.getElementById('whatif-outsourcing-hint');
-    if (outProgRaw !== '' && outEst > 0) {
-      const pct = Math.max(0, Math.min(100, Number(outProgRaw) || 0));
-      const rawPayable = outEst * (pct / 100) - outPaid;
-      overridePayable = Math.max(0, Math.round(rawPayable));
-      const diffPay = overridePayable - outPayable;
-      if (outHintEl) {
-        outHintEl.textContent = `💡 自動換算委外應付：NT$ ${formatMoney(overridePayable)}（預估結算 ${formatWan(outEst)} × ${pct.toFixed(2)}% − 委外已付 ${formatWan(outPaid)}，較現況 ${diffPay >= 0 ? '+' : ''}${formatWan(diffPay)}${rawPayable < 0 ? '；低於已付比例，應付以 0 元計' : ''}）`;
-        outHintEl.classList.remove('hidden');
+
+    const outSummaryEl = document.getElementById('whatif-outsourcing-summary');
+    if (hasOutSim) {
+      const p03 = out03Raw !== '' ? Math.max(0, Math.min(100, Number(out03Raw) || 0)) / 100 : 0;
+      const p08 = out08Raw !== '' ? Math.max(0, Math.min(100, Number(out08Raw) || 0)) / 100 : 0;
+      const pay03 = out03Raw !== '' && est03 > 0 ? Math.max(0, Math.round(est03 * p03 - paid03)) : 0;
+      const pay08 = out08Raw !== '' && est08 > 0 ? Math.max(0, Math.round(est08 * p08 - paid08)) : 0;
+      overridePayable = pay03 + pay08;
+      const diffPay = overridePayable - (Number(proj.outsourcingPayable) || 0);
+      if (outSummaryEl) {
+        const parts = [];
+        if (out03Raw !== '' && est03 > 0) parts.push(`03 委辦應付 ${formatMoney(pay03)} 元`);
+        if (out08Raw !== '' && est08 > 0) parts.push(`08 勞務應付 ${formatMoney(pay08)} 元`);
+        outSummaryEl.textContent = `📌 委外應付自動換算：${parts.join(' ＋ ') || '0 元'} ＝ 試算總委外應付 ${formatMoney(overridePayable)} 元（較目前帳上 ${diffPay >= 0 ? '+' : ''}${formatMoney(diffPay)} 元）`;
+        outSummaryEl.classList.remove('hidden');
       }
-    } else if (outHintEl) {
-      outHintEl.classList.add('hidden');
+    } else if (outSummaryEl) {
+      outSummaryEl.classList.add('hidden');
     }
+
     const hc = Number(document.getElementById('whatif-headcount')?.value);
     const sim = calculateBR208(proj, cachedSettings, {
       customRecognizedProgress: customProg,
@@ -680,17 +698,19 @@ function renderProjectDetailPanel(proj) {
   };
   updateWhatIf();
 
-  ['whatif-custom-progress', 'whatif-extra-billed', 'whatif-outsourcing-progress', 'whatif-headcount'].forEach(id => {
+  ['whatif-custom-progress', 'whatif-extra-billed', 'whatif-out03-pct', 'whatif-out08-pct', 'whatif-headcount'].forEach(id => {
     document.getElementById(id)?.addEventListener('input', updateWhatIf);
   });
   document.getElementById('btn-reset-whatif')?.addEventListener('click', () => {
     const cp = document.getElementById('whatif-custom-progress');
     const b = document.getElementById('whatif-extra-billed');
-    const p = document.getElementById('whatif-outsourcing-progress');
+    const o3 = document.getElementById('whatif-out03-pct');
+    const o8 = document.getElementById('whatif-out08-pct');
     const h = document.getElementById('whatif-headcount');
     if (cp) cp.value = '';
     if (b) b.value = '0';
-    if (p) p.value = '';
+    if (o3) o3.value = '';
+    if (o8) o8.value = '';
     if (h) h.value = String(proj.headcount);
     updateWhatIf();
   });
@@ -726,7 +746,6 @@ function renderProjectDetailPanel(proj) {
       cumBilledAmount: parseMoneyInput(fd.get('cumBilledAmount')),
       cumCollectedAmount: parseMoneyInput(fd.get('cumCollectedAmount')),
       outsourcingEstSettlement: parseMoneyInput(fd.get('outsourcingEstSettlement')),
-      outsourcingPaid: parseMoneyInput(fd.get('outsourcingPaid')),
       pmName: String(fd.get('pmName') || '')
     };
     if (isAdmin) {
@@ -782,7 +801,7 @@ export function buildMisSyncBookmarkletCode() {
   const appOrigin = window.location.origin;
 
   const prevRocDec = `${new Date().getFullYear() - 1911 - 1}/12`;
-  const script = `(async()=>{if(!location.hostname.includes('ceci.com.tw')){alert('請先開啟公司內網 ona.ceci.com.tw（例如計畫名單頁）再點擊此書籤！');return;}const box=document.createElement('div');box.style.cssText='position:fixed;top:16px;right:16px;z-index:999999;background:#141413;color:#f4f3ee;padding:14px 18px;border-radius:10px;font:13px/1.6 sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35);max-width:360px;border:1px solid #34d399;';box.textContent='正在取得控管計畫清單...';document.body.appendChild(box);const num=s=>Number(String(s||'').replace(/[^0-9.-]/g,''))||0;let list=${JSON.stringify(fallbackTargets)};try{const tr=await fetch('${PROXY_BASE_URL}/api/projects/targets',{headers:{'X-User-Email':'${email}'}});if(tr.ok){const tj=await tr.json();if(Array.isArray(tj.targets)&&tj.targets.length)list=tj.targets;}}catch(e){}const out=[];for(let i=0;i<list.length;i++){const no=list[i];box.textContent='正在擷取 '+no+' ('+(i+1)+'/'+list.length+')...';const item={projNo:no};try{const r1=await fetch('/Application/PJM/IncomeAndCost/ProjIncomeAndCost/ProjectCost/Index?ProjNo='+no,{credentials:'include'});const t1=await r1.text();const mName=t1.match(new RegExp('計畫[：:]\\\\s*'+no+'\\\\s+([^<\\r\\n]+)'));if(mName)item.projName=mName[1].trim();const mFee=t1.match(/服務費[：:]\\s*([\\d,]+)/);if(mFee)item.deptServiceFee=num(mFee[1]);const mCol=t1.match(/已收款[^：:]*[：:]\\s*([\\d,]+)/);if(mCol)item.cumCollectedAmount=num(mCol[1]);const mPm=t1.match(/主辦工程師[：:]\\s*([^<\\s]+)/);if(mPm)item.pmName=mPm[1].trim();const mPay=t1.match(/委外應付成本([\\d,]+)元/);if(mPay)item.outsourcingPayable=num(mPay[1]);const d1=new DOMParser().parseFromString(t1,'text/html');d1.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td,th')].map(x=>x.textContent.trim());if(c[0]==='總計'){item.cumActualCost=num(c[4]);item.budgetAmount=num(c[6]);const p=num(c[8]);if(p>0)item.actualProgress=p/100;}else if(c[0]&&c[0].includes('人員薪資')&&!c[0].includes('業務推廣')){item.costSalary=num(c[4]);}else if(c[0]&&c[0].includes('配合工作費')){item.costSupport=num(c[4]);}else if(c[0]==='間接成本'){item.costIndirect=num(c[4]);}});}catch(e){}try{const r2=await fetch('/Application/PJM/IncomeAndCost/ProjIncomeAndCost/ProjectIncome/Index?ProjNo='+no,{credentials:'include'});const d2=new DOMParser().parseFromString(await r2.text(),'text/html');d2.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td,th')].map(x=>x.textContent.trim());if(c[0]==='合計'&&!item.cumBilledAmount){item.cumBilledAmount=num(c[2]);if(num(c[5])>0)item.cumCollectedAmount=num(c[5]);}});}catch(e){}try{const r3=await fetch('/Application/FNE/Outsourcing/OutsourcingPayment.aspx?strPjNo='+no+'IS',{credentials:'include'});const t3=await r3.text();const d3=new DOMParser().parseFromString(t3,'text/html');let est=0,paid=0;d3.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td')].map(x=>x.textContent.trim());if(c.length>=6&&/^[\\d,]+$/.test(c[3]||'')){est+=num(c[3]);paid+=num(c[5]);}});if(est>0)item.outsourcingEstSettlement=est;if(paid>0)item.outsourcingPaid=paid;}catch(e){}try{const r4=await fetch('/SheetLayout/ProjMonthlyRpt/ProgressesView.aspx?ProjNo='+no+'&DeptCode=IS',{credentials:'include'});const d4=new DOMParser().parseFromString(await r4.text(),'text/html');let feeRef=item.deptServiceFee||0;const costBase=item.budgetAmount||feeRef;d4.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td')].map(x=>x.textContent.trim());const ym=(c[0]||'').replace(/\\s+/g,'');if(c.length>=8&&/^\\d{3}\\/\\d{2}$/.test(ym)){const hasFee=c.length>=9&&num(c[1])>1000;const off=hasFee?1:0;if(hasFee)feeRef=num(c[1]);const recPct=num(c[1+off]);const actPct=num(c[3+off]);const costPct=num(c[7+off]);if(actPct>0||recPct>0||costPct>0)item.dataYm=ym;if(ym==='${prevRocDec}'){if(recPct>0&&feeRef>0)item.prevYearCumRecognized=Math.round(feeRef*(recPct/100));if(costPct>0&&(costBase||feeRef)>0)item.prevYearCumCost=Math.round((costBase||feeRef)*(costPct/100));}}});}catch(e){}out.push(item);}box.textContent='正在傳送至公文小老師...';try{const res=await fetch('${PROXY_BASE_URL}/api/projects/sync',{method:'POST',headers:{'Content-Type':'application/json','X-User-Email':'${email}'},body:JSON.stringify({projects:out})});const j=await res.json();if(res.ok){box.textContent='同步完成！已更新 '+j.count+' 個計畫，切回「計畫」分頁將自動更新！';setTimeout(()=>box.remove(),5000);return;}}catch(err){}const b64=btoa(unescape(encodeURIComponent(JSON.stringify({projects:out}))));box.textContent='已擷取 '+out.length+' 個計畫，正在自動開啟公文小老師完成寫入...';window.open('${appOrigin}/#sync_proj='+encodeURIComponent(b64),'_blank');setTimeout(()=>box.remove(),4000);})();`;
+  const script = `(async()=>{if(!location.hostname.includes('ceci.com.tw')){alert('請先開啟公司內網 ona.ceci.com.tw（例如計畫名單頁）再點擊此書籤！');return;}const box=document.createElement('div');box.style.cssText='position:fixed;top:16px;right:16px;z-index:999999;background:#141413;color:#f4f3ee;padding:14px 18px;border-radius:10px;font:13px/1.6 sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35);max-width:360px;border:1px solid #34d399;';box.textContent='正在取得控管計畫清單...';document.body.appendChild(box);const num=s=>Number(String(s||'').replace(/[^0-9.-]/g,''))||0;let list=${JSON.stringify(fallbackTargets)};try{const tr=await fetch('${PROXY_BASE_URL}/api/projects/targets',{headers:{'X-User-Email':'${email}'}});if(tr.ok){const tj=await tr.json();if(Array.isArray(tj.targets)&&tj.targets.length)list=tj.targets;}}catch(e){}const out=[];for(let i=0;i<list.length;i++){const no=list[i];box.textContent='正在擷取 '+no+' ('+(i+1)+'/'+list.length+')...';const item={projNo:no};try{const r1=await fetch('/Application/PJM/IncomeAndCost/ProjIncomeAndCost/ProjectCost/Index?ProjNo='+no,{credentials:'include'});const t1=await r1.text();const mName=t1.match(new RegExp('計畫[：:]\\\\s*'+no+'\\\\s+([^<\\r\\n]+)'));if(mName)item.projName=mName[1].trim();const mFee=t1.match(/服務費[：:]\\s*([\\d,]+)/);if(mFee)item.deptServiceFee=num(mFee[1]);const mCol=t1.match(/已收款[^：:]*[：:]\\s*([\\d,]+)/);if(mCol)item.cumCollectedAmount=num(mCol[1]);const mPm=t1.match(/主辦工程師[：:]\\s*([^<\\s]+)/);if(mPm)item.pmName=mPm[1].trim();const mPay=t1.match(/委外應付成本([\\d,]+)元/);if(mPay)item.outsourcingPayable=num(mPay[1]);const d1=new DOMParser().parseFromString(t1,'text/html');d1.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td,th')].map(x=>x.textContent.trim());if(c[0]==='總計'){item.cumActualCost=num(c[4]);item.budgetAmount=num(c[6]);const p=num(c[8]);if(p>0)item.actualProgress=p/100;}else if(c[0]&&c[0].includes('人員薪資')&&!c[0].includes('業務推廣')){item.costSalary=num(c[4]);}else if(c[0]&&c[0].includes('配合工作費')){item.costSupport=num(c[4]);}else if(c[0]==='間接成本'){item.costIndirect=num(c[4]);}});}catch(e){}try{const r2=await fetch('/Application/PJM/IncomeAndCost/ProjIncomeAndCost/ProjectIncome/Index?ProjNo='+no,{credentials:'include'});const d2=new DOMParser().parseFromString(await r2.text(),'text/html');d2.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td,th')].map(x=>x.textContent.trim());if(c[0]==='合計'&&!item.cumBilledAmount){item.cumBilledAmount=num(c[2]);if(num(c[5])>0)item.cumCollectedAmount=num(c[5]);}});}catch(e){}try{const r3=await fetch('/Application/FNE/Outsourcing/OutsourcingPayment.aspx?strPjNo='+no+'IS',{credentials:'include'});const t3=await r3.text();const d3=new DOMParser().parseFromString(t3,'text/html');let est=0,paid=0,est03=0,paid03=0,est08=0,paid08=0;d3.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td')].map(x=>x.textContent.trim());if(c.length===6&&/^[\\d,]+$/.test(c[3]||'')){const eVal=num(c[3]),pVal=num(c[4]);est+=eVal;paid+=pVal;const lbl=c[0]||'';if(lbl.startsWith('03')&&!lbl.includes('派遣')){est03+=eVal;paid03+=pVal;}else if(lbl.startsWith('08')&&!lbl.includes('定期')&&!lbl.includes('顧問')&&!lbl.includes('工讀')){est08+=eVal;paid08+=pVal;}}});if(est>0)item.outsourcingEstSettlement=est;if(paid>0)item.outsourcingPaid=paid;item.outsourcingEst03=est03;item.outsourcingPaid03=paid03;item.outsourcingEst08=est08;item.outsourcingPaid08=paid08;}catch(e){}try{const r4=await fetch('/SheetLayout/ProjMonthlyRpt/ProgressesView.aspx?ProjNo='+no+'&DeptCode=IS',{credentials:'include'});const d4=new DOMParser().parseFromString(await r4.text(),'text/html');let feeRef=item.deptServiceFee||0;const costBase=item.budgetAmount||feeRef;d4.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td')].map(x=>x.textContent.trim());const ym=(c[0]||'').replace(/\\s+/g,'');if(c.length>=8&&/^\\d{3}\\/\\d{2}$/.test(ym)){const hasFee=c.length>=9&&num(c[1])>1000;const off=hasFee?1:0;if(hasFee)feeRef=num(c[1]);const recPct=num(c[1+off]);const actPct=num(c[3+off]);const costPct=num(c[7+off]);if(actPct>0||recPct>0||costPct>0)item.dataYm=ym;if(ym==='${prevRocDec}'){if(recPct>0&&feeRef>0)item.prevYearCumRecognized=Math.round(feeRef*(recPct/100));if(costPct>0&&(costBase||feeRef)>0)item.prevYearCumCost=Math.round((costBase||feeRef)*(costPct/100));}}});}catch(e){}out.push(item);}box.textContent='正在傳送至公文小老師...';try{const res=await fetch('${PROXY_BASE_URL}/api/projects/sync',{method:'POST',headers:{'Content-Type':'application/json','X-User-Email':'${email}'},body:JSON.stringify({projects:out})});const j=await res.json();if(res.ok){box.textContent='同步完成！已更新 '+j.count+' 個計畫，切回「計畫」分頁將自動更新！';setTimeout(()=>box.remove(),5000);return;}}catch(err){}const b64=btoa(unescape(encodeURIComponent(JSON.stringify({projects:out}))));box.textContent='已擷取 '+out.length+' 個計畫，正在自動開啟公文小老師完成寫入...';window.open('${appOrigin}/#sync_proj='+encodeURIComponent(b64),'_blank');setTimeout(()=>box.remove(),4000);})();`;
 
   return `javascript:${encodeURIComponent(script)}`;
 }

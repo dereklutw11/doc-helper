@@ -216,6 +216,10 @@ function mapProjectRow(row) {
     costIndirect: toNum(row.cost_indirect),
     outsourcingEstSettlement: toNum(row.outsourcing_est_settlement),
     outsourcingPaid: toNum(row.outsourcing_paid),
+    outsourcingEst03: toNum(row.outsourcing_est_03),
+    outsourcingPaid03: toNum(row.outsourcing_paid_03),
+    outsourcingEst08: toNum(row.outsourcing_est_08),
+    outsourcingPaid08: toNum(row.outsourcing_paid_08),
     customRecognizedProgress:
       row.custom_recognized_progress !== null && row.custom_recognized_progress !== undefined
         ? toNum(row.custom_recognized_progress)
@@ -424,8 +428,10 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
           headcount, dept_service_fee, budget_amount, actual_progress, planned_progress,
           prev_year_cum_recognized, cum_actual_cost, prev_year_cum_cost, outsourcing_payable,
           cum_billed_amount, cum_collected_amount, cost_salary, cost_support, cost_indirect,
-          outsourcing_est_settlement, outsourcing_paid, notes, updated_by, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          outsourcing_est_settlement, outsourcing_paid,
+          outsourcing_est_03, outsourcing_paid_03, outsourcing_est_08, outsourcing_paid_08,
+          notes, updated_by, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(proj_no) DO UPDATE SET
           proj_name = excluded.proj_name,
           client_name = excluded.client_name,
@@ -446,6 +452,10 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
           cost_indirect = excluded.cost_indirect,
           outsourcing_est_settlement = excluded.outsourcing_est_settlement,
           outsourcing_paid = excluded.outsourcing_paid,
+          outsourcing_est_03 = excluded.outsourcing_est_03,
+          outsourcing_paid_03 = excluded.outsourcing_paid_03,
+          outsourcing_est_08 = excluded.outsourcing_est_08,
+          outsourcing_paid_08 = excluded.outsourcing_paid_08,
           updated_by = excluded.updated_by,
           updated_at = excluded.updated_at`
       )
@@ -473,6 +483,10 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
           pickNum(item.costIndirect, existing?.cost_indirect),
           pickNum(item.outsourcingEstSettlement, existing?.outsourcing_est_settlement),
           pickNum(item.outsourcingPaid, existing?.outsourcing_paid),
+          pickNum(item.outsourcingEst03, existing?.outsourcing_est_03),
+          pickNum(item.outsourcingPaid03, existing?.outsourcing_paid_03),
+          pickNum(item.outsourcingEst08, existing?.outsourcing_est_08),
+          pickNum(item.outsourcingPaid08, existing?.outsourcing_paid_08),
           existing?.notes || '',
           access.email,
           now
