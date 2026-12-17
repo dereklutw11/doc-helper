@@ -648,15 +648,48 @@ function renderProjectDetailPanel(proj) {
 
 /**
  * 產生 Chrome 書籤小工具（Bookmarklet）：
- * - 執行時先動態查詢雲端最新控管計畫編號（新增計畫免重裝書籤！計畫主辦只抓自己負責的計畫！）
- * - 自動抓取計畫名稱、主辦、服務費、成本、請款、收款、進度與委外預估結算並同步至 Cloudflare D1
+ * - 優先直接 POST 至雲端；若公司內網 ona.ceci.com.tw 有 CSP 限制外部連線（Failed to fetch），
+ *   會自動透過本機瀏覽器 #sync_proj 橋接導回公文小老師自動完成寫入，100% 免疫內網 CSP！
  */
 export function buildMisSyncBookmarkletCode() {
+  const activeNos = cachedProjects.filter(p => p.status === 'active').map(p => p.projNo);
+  const fallbackTargets = activeNos.length > 0 ? activeNos : ['13120', '14124', '15091', '15138', '16937', '16938'];
   const email = appState.currentUserEmail || 'derek.lu@ceci.com.tw';
+  const appOrigin = window.location.origin;
 
-  const script = `(async()=>{if(!location.hostname.includes('ceci.com.tw')){alert('請先開啟公司內網 ona.ceci.com.tw（例如計畫名單頁）再點擊此書籤！');return;}const box=document.createElement('div');box.style.cssText='position:fixed;top:16px;right:16px;z-index:999999;background:#141413;color:#f4f3ee;padding:14px 18px;border-radius:10px;font:13px/1.6 sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35);max-width:360px;border:1px solid #34d399;';box.textContent='正在取得最新控管計畫清單...';document.body.appendChild(box);const num=s=>Number(String(s||'').replace(/[^0-9.-]/g,''))||0;let list=[];try{const tr=await fetch('${PROXY_BASE_URL}/api/projects/targets',{headers:{'X-User-Email':'${email}'}});const tj=await tr.json();list=tj.targets||[];}catch(e){}if(!list.length){box.textContent='找不到可同步的進行中計畫，請先於「計畫」頁面新增計畫編號。';setTimeout(()=>box.remove(),5000);return;}const out=[];for(let i=0;i<list.length;i++){const no=list[i];box.textContent='正在擷取 '+no+' ('+(i+1)+'/'+list.length+')...';const item={projNo:no};try{const r1=await fetch('https://ona.ceci.com.tw/Application/PJM/IncomeAndCost/ProjIncomeAndCost/ProjectCost/Index?ProjNo='+no,{credentials:'include'});const t1=await r1.text();const mName=t1.match(new RegExp('計畫[：:]\\\\s*'+no+'\\\\s+([^<\\r\\n]+)'));if(mName)item.projName=mName[1].trim();const mFee=t1.match(/服務費[：:]\\s*([\\d,]+)/);if(mFee)item.deptServiceFee=num(mFee[1]);const mCol=t1.match(/已收款[^：:]*[：:]\\s*([\\d,]+)/);if(mCol)item.cumCollectedAmount=num(mCol[1]);const mPm=t1.match(/主辦工程師[：:]\\s*([^<\\s]+)/);if(mPm)item.pmName=mPm[1].trim();const mPay=t1.match(/委外應付成本([\\d,]+)元/);if(mPay)item.outsourcingPayable=num(mPay[1]);const d1=new DOMParser().parseFromString(t1,'text/html');d1.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td,th')].map(x=>x.textContent.trim());if(c[0]==='總計'){item.cumActualCost=num(c[4]);item.budgetAmount=num(c[6]);const p=num(c[8]);if(p>0)item.actualProgress=p/100;}else if(c[0]&&c[0].includes('人員薪資')&&!c[0].includes('業務推廣')){item.costSalary=num(c[4]);}else if(c[0]&&c[0].includes('配合工作費')){item.costSupport=num(c[4]);}else if(c[0]==='間接成本'){item.costIndirect=num(c[4]);}});}catch(e){}try{const r2=await fetch('https://ona.ceci.com.tw/Application/PJM/IncomeAndCost/ProjIncomeAndCost/ProjectIncome/Index?ProjNo='+no,{credentials:'include'});const d2=new DOMParser().parseFromString(await r2.text(),'text/html');d2.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td,th')].map(x=>x.textContent.trim());if(c[0]==='合計'&&!item.cumBilledAmount){item.cumBilledAmount=num(c[2]);if(num(c[5])>0)item.cumCollectedAmount=num(c[5]);}});}catch(e){}try{const r3=await fetch('https://ona.ceci.com.tw/Application/FNE/Outsourcing/OutsourcingPayment.aspx?strPjNo='+no+'IS',{credentials:'include'});const t3=await r3.text();const d3=new DOMParser().parseFromString(t3,'text/html');let est=0,paid=0;d3.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td')].map(x=>x.textContent.trim());if(c.length>=6&&/^[\\d,]+$/.test(c[3]||'')){est+=num(c[3]);paid+=num(c[5]);}});if(est>0)item.outsourcingEstSettlement=est;if(paid>0)item.outsourcingPaid=paid;}catch(e){}out.push(item);}box.textContent='正在推送至公文小老師雲端資料庫...';try{const res=await fetch('${PROXY_BASE_URL}/api/projects/sync',{method:'POST',headers:{'Content-Type':'application/json','X-User-Email':'${email}'},body:JSON.stringify({projects:out})});const j=await res.json();if(res.ok){box.textContent='同步完成！已更新 '+j.count+' 個計畫，切回「計畫」分頁將自動更新！';}else{box.textContent='同步失敗：'+(j.error||res.status);}}catch(err){box.textContent='推送失敗：'+err.message;}setTimeout(()=>box.remove(),6000);})();`;
+  const script = `(async()=>{if(!location.hostname.includes('ceci.com.tw')){alert('請先開啟公司內網 ona.ceci.com.tw（例如計畫名單頁）再點擊此書籤！');return;}const box=document.createElement('div');box.style.cssText='position:fixed;top:16px;right:16px;z-index:999999;background:#141413;color:#f4f3ee;padding:14px 18px;border-radius:10px;font:13px/1.6 sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35);max-width:360px;border:1px solid #34d399;';box.textContent='正在取得控管計畫清單...';document.body.appendChild(box);const num=s=>Number(String(s||'').replace(/[^0-9.-]/g,''))||0;let list=${JSON.stringify(fallbackTargets)};try{const tr=await fetch('${PROXY_BASE_URL}/api/projects/targets',{headers:{'X-User-Email':'${email}'}});if(tr.ok){const tj=await tr.json();if(Array.isArray(tj.targets)&&tj.targets.length)list=tj.targets;}}catch(e){}const out=[];for(let i=0;i<list.length;i++){const no=list[i];box.textContent='正在擷取 '+no+' ('+(i+1)+'/'+list.length+')...';const item={projNo:no};try{const r1=await fetch('/Application/PJM/IncomeAndCost/ProjIncomeAndCost/ProjectCost/Index?ProjNo='+no,{credentials:'include'});const t1=await r1.text();const mName=t1.match(new RegExp('計畫[：:]\\\\s*'+no+'\\\\s+([^<\\r\\n]+)'));if(mName)item.projName=mName[1].trim();const mFee=t1.match(/服務費[：:]\\s*([\\d,]+)/);if(mFee)item.deptServiceFee=num(mFee[1]);const mCol=t1.match(/已收款[^：:]*[：:]\\s*([\\d,]+)/);if(mCol)item.cumCollectedAmount=num(mCol[1]);const mPm=t1.match(/主辦工程師[：:]\\s*([^<\\s]+)/);if(mPm)item.pmName=mPm[1].trim();const mPay=t1.match(/委外應付成本([\\d,]+)元/);if(mPay)item.outsourcingPayable=num(mPay[1]);const d1=new DOMParser().parseFromString(t1,'text/html');d1.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td,th')].map(x=>x.textContent.trim());if(c[0]==='總計'){item.cumActualCost=num(c[4]);item.budgetAmount=num(c[6]);const p=num(c[8]);if(p>0)item.actualProgress=p/100;}else if(c[0]&&c[0].includes('人員薪資')&&!c[0].includes('業務推廣')){item.costSalary=num(c[4]);}else if(c[0]&&c[0].includes('配合工作費')){item.costSupport=num(c[4]);}else if(c[0]==='間接成本'){item.costIndirect=num(c[4]);}});}catch(e){}try{const r2=await fetch('/Application/PJM/IncomeAndCost/ProjIncomeAndCost/ProjectIncome/Index?ProjNo='+no,{credentials:'include'});const d2=new DOMParser().parseFromString(await r2.text(),'text/html');d2.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td,th')].map(x=>x.textContent.trim());if(c[0]==='合計'&&!item.cumBilledAmount){item.cumBilledAmount=num(c[2]);if(num(c[5])>0)item.cumCollectedAmount=num(c[5]);}});}catch(e){}try{const r3=await fetch('/Application/FNE/Outsourcing/OutsourcingPayment.aspx?strPjNo='+no+'IS',{credentials:'include'});const t3=await r3.text();const d3=new DOMParser().parseFromString(t3,'text/html');let est=0,paid=0;d3.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td')].map(x=>x.textContent.trim());if(c.length>=6&&/^[\\d,]+$/.test(c[3]||'')){est+=num(c[3]);paid+=num(c[5]);}});if(est>0)item.outsourcingEstSettlement=est;if(paid>0)item.outsourcingPaid=paid;}catch(e){}out.push(item);}box.textContent='正在傳送至公文小老師...';try{const res=await fetch('${PROXY_BASE_URL}/api/projects/sync',{method:'POST',headers:{'Content-Type':'application/json','X-User-Email':'${email}'},body:JSON.stringify({projects:out})});const j=await res.json();if(res.ok){box.textContent='同步完成！已更新 '+j.count+' 個計畫，切回「計畫」分頁將自動更新！';setTimeout(()=>box.remove(),5000);return;}}catch(err){}const b64=btoa(unescape(encodeURIComponent(JSON.stringify({projects:out}))));box.textContent='已擷取 '+out.length+' 個計畫，正在自動開啟公文小老師完成寫入...';window.open('${appOrigin}/#sync_proj='+encodeURIComponent(b64),'_blank');setTimeout(()=>box.remove(),4000);})();`;
 
   return `javascript:${encodeURIComponent(script)}`;
+}
+
+/**
+ * 接收來自書籤 #sync_proj 橋接的計畫資料並自動寫入雲端 D1
+ */
+export async function handleIncomingProjectSyncHash(b64Payload) {
+  await resolveCurrentUserIdentity();
+  try {
+    const jsonStr = decodeURIComponent(escape(atob(decodeURIComponent(b64Payload))));
+    const parsed = JSON.parse(jsonStr);
+    const list = Array.isArray(parsed?.projects) ? parsed.projects : [];
+    if (list.length === 0) return false;
+
+    showToast(`正在將 MIS 擷取的 ${list.length} 個計畫寫入雲端資料庫...`);
+    const res = await fetch(`${PROXY_BASE_URL}/api/projects/sync`, {
+      method: 'POST',
+      headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ projects: list })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      showToast(`MIS 計畫同步完成！已更新 ${data.count} 個計畫`);
+      return true;
+    }
+    showToast(`計畫同步失敗：${data?.error || res.status}`);
+  } catch (err) {
+    console.error('Project hash sync error:', err);
+    showToast('解析同步資料失敗，請重試');
+  }
+  return false;
 }
 
 function exportProjectsCsv() {

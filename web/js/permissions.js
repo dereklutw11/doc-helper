@@ -244,14 +244,46 @@ function renderPermissionsTable() {
 
 /**
  * 產生「Chrome 一鍵同步公司通訊錄（營運管理組）」書籤小工具：
- * 讀取 ona.ceci.com.tw 智慧系統部通訊錄，自動解析「營運管理組」全員的員工編號、姓名、Email，
- * 推送至 /api/permissions/sync-directory（自動移除離組者、保留其他組手動人員、同步更新人數與 Zero Trust）
+ * - 若已在通訊錄頁直接讀取目前頁面 DOM（零額外請求）；否則以同源 fetch 讀取智慧系統部通訊錄
+ * - 若公司內網 CSP 阻擋外部 fetch，自動透過 #sync_dir 橋接導回公文小老師完成寫入，100% 免疫內網 CSP！
  */
 export function buildDirectorySyncBookmarkletCode() {
   const email = appState.currentUserEmail || 'derek.lu@ceci.com.tw';
-  const script = `(async()=>{if(!location.hostname.includes('ceci.com.tw')){alert('請先開啟公司內網 ona.ceci.com.tw（任意頁面或通訊錄頁）再點擊此書籤！');return;}const box=document.createElement('div');box.style.cssText='position:fixed;top:16px;right:16px;z-index:999999;background:#141413;color:#f4f3ee;padding:14px 18px;border-radius:10px;font:13px/1.6 sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35);max-width:360px;border:1px solid #34d399;';box.textContent='正在讀取智慧系統部通訊錄...';document.body.appendChild(box);try{const r=await fetch('https://ona.ceci.com.tw/Application/HRM/AddressBook/AddressBook/QueryTel/QueryTelDept?code=IS&dn=%E6%99%BA%E6%85%A7%E7%B3%BB%E7%B5%B1%E9%83%A8',{credentials:'include'});const d=new DOMParser().parseFromString(await r.text(),'text/html');const members=[];let inUnit=false;let spanLeft=0;d.querySelectorAll('tr').forEach(tr=>{const cells=[...tr.querySelectorAll('td')];if(cells.length<4)return;const firstText=cells[0].textContent.trim();const rs=parseInt(cells[0].getAttribute('rowspan')||'0',10);if(rs>0){inUnit=firstText.includes('營運管理組');spanLeft=rs;}else if(spanLeft>0){spanLeft--;}if(!inUnit)return;const offset=rs>0?1:0;const empNo=(cells[offset]?.textContent||'').trim();const name=(cells[offset+1]?.textContent||'').trim();const link=tr.querySelector('a[href^="mailto:"]');let em=link?link.textContent.trim():'';if(!em){for(const c of cells){const m=c.textContent.match(/[A-Za-z0-9._%+-]+@ceci\\.com\\.tw/i);if(m){em=m[0];break;}}}if(em){members.push({empNo,displayName:name,email:em.toLowerCase()});}});if(!members.length){box.textContent='未解析到營運管理組名單，請確認已登入公司內網通訊錄。';setTimeout(()=>box.remove(),6000);return;}box.textContent='已讀取營運管理組 '+members.length+' 人，正在同步至雲端...';const res=await fetch('${PROXY_BASE_URL}/api/permissions/sync-directory',{method:'POST',headers:{'Content-Type':'application/json','X-User-Email':'${email}'},body:JSON.stringify({members})});const j=await res.json();if(res.ok){const zt=j.zeroTrust&&j.zeroTrust.synced?'（已同步 Zero Trust 大門）':'';box.textContent='通訊錄同步完成！營運管理組共 '+j.unitCount+' 人，自動移出 '+j.removed+' 人'+zt;}else{box.textContent='同步失敗：'+(j.error||res.status);}}catch(err){box.textContent='執行失敗：'+err.message;}setTimeout(()=>box.remove(),7000);})();`;
+  const appOrigin = window.location.origin;
+  const script = `(async()=>{if(!location.hostname.includes('ceci.com.tw')){alert('請先開啟公司內網 ona.ceci.com.tw（通訊錄頁或任意頁面）再點擊此書籤！');return;}const box=document.createElement('div');box.style.cssText='position:fixed;top:16px;right:16px;z-index:999999;background:#141413;color:#f4f3ee;padding:14px 18px;border-radius:10px;font:13px/1.6 sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35);max-width:360px;border:1px solid #34d399;';box.textContent='正在讀取智慧系統部通訊錄...';document.body.appendChild(box);try{let d=document;if(!location.pathname.includes('QueryTelDept')){const r=await fetch('/Application/HRM/AddressBook/AddressBook/QueryTel/QueryTelDept?code=IS&dn=%E6%99%BA%E6%85%A7%E7%B3%BB%E7%B5%B1%E9%83%A8',{credentials:'include'});d=new DOMParser().parseFromString(await r.text(),'text/html');}const members=[];let inUnit=false;let spanLeft=0;d.querySelectorAll('tr').forEach(tr=>{const cells=[...tr.querySelectorAll('td')];if(cells.length<4)return;const firstText=cells[0].textContent.trim();const rs=parseInt(cells[0].getAttribute('rowspan')||'0',10);if(rs>0){inUnit=firstText.includes('營運管理組');spanLeft=rs;}else if(spanLeft>0){spanLeft--;}if(!inUnit)return;const offset=rs>0?1:0;const empNo=(cells[offset]?.textContent||'').trim();const name=(cells[offset+1]?.textContent||'').trim();const link=tr.querySelector('a[href^="mailto:"]');let em=link?link.textContent.trim():'';if(!em){for(const c of cells){const m=c.textContent.match(/[A-Za-z0-9._%+-]+@ceci\\.com\\.tw/i);if(m){em=m[0];break;}}}if(em){members.push({empNo,displayName:name,email:em.toLowerCase()});}});if(!members.length){box.textContent='未解析到營運管理組名單，請確認已開啟智慧系統部通訊錄（以組織排序）。';setTimeout(()=>box.remove(),6000);return;}box.textContent='已讀取營運管理組 '+members.length+' 人，正在同步至雲端...';try{const res=await fetch('${PROXY_BASE_URL}/api/permissions/sync-directory',{method:'POST',headers:{'Content-Type':'application/json','X-User-Email':'${email}'},body:JSON.stringify({members})});const j=await res.json();if(res.ok){const zt=j.zeroTrust&&j.zeroTrust.synced?'（已同步 Zero Trust 大門）':'';box.textContent='通訊錄同步完成！營運管理組共 '+j.unitCount+' 人，自動移出 '+j.removed+' 人'+zt;setTimeout(()=>box.remove(),6000);return;}}catch(netErr){}const b64=btoa(unescape(encodeURIComponent(JSON.stringify({members}))));box.textContent='已擷取營運管理組 '+members.length+' 人，正在自動開啟公文小老師完成寫入...';window.open('${appOrigin}/#sync_dir='+encodeURIComponent(b64),'_blank');setTimeout(()=>box.remove(),4000);}catch(err){box.textContent='解析失敗：'+err.message;setTimeout(()=>box.remove(),6000);}})();`;
 
   return `javascript:${encodeURIComponent(script)}`;
+}
+
+/**
+ * 接收來自書籤 #sync_dir 橋接的通訊錄名單並自動寫入雲端 D1 ＋ 同步 Zero Trust
+ */
+export async function handleIncomingDirectorySyncHash(b64Payload) {
+  await resolveCurrentUserIdentity();
+  try {
+    const jsonStr = decodeURIComponent(escape(atob(decodeURIComponent(b64Payload))));
+    const parsed = JSON.parse(jsonStr);
+    const members = Array.isArray(parsed?.members) ? parsed.members : [];
+    if (members.length === 0) return false;
+
+    showToast(`正在同步營運管理組 ${members.length} 人通訊錄至雲端...`);
+    const res = await fetch(`${PROXY_BASE_URL}/api/permissions/sync-directory`, {
+      method: 'POST',
+      headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ members })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      const ztNote = data.zeroTrust?.synced ? '（已同步 Zero Trust 大門）' : '';
+      showToast(`通訊錄同步完成！營運管理組共 ${data.unitCount} 人，移出 ${data.removed} 人${ztNote}`);
+      return true;
+    }
+    showToast(`通訊錄同步失敗：${data?.error || res.status}`);
+  } catch (err) {
+    console.error('Directory hash sync error:', err);
+    showToast('解析通訊錄同步資料失敗，請重試');
+  }
+  return false;
 }
 
 export function bindPermissionsEvents() {

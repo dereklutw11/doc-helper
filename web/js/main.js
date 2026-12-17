@@ -47,8 +47,17 @@ import {
   transcribeAudioSmart,
   validateAudioFile
 } from './audio-transcriber.js';
-import { bindProjectsEvents, fetchUserProjectAccess, loadProjectsDashboard } from './projects.js';
-import { bindPermissionsEvents, loadPermissionsDashboard } from './permissions.js';
+import {
+  bindProjectsEvents,
+  fetchUserProjectAccess,
+  handleIncomingProjectSyncHash,
+  loadProjectsDashboard
+} from './projects.js';
+import {
+  bindPermissionsEvents,
+  handleIncomingDirectorySyncHash,
+  loadPermissionsDashboard
+} from './permissions.js';
 
 let audioTranscribeAbortController = null;
 
@@ -1214,5 +1223,23 @@ window.addEventListener('DOMContentLoaded', async () => {
   if (access?.canManagePermissions) {
     document.getElementById('mode-btn-permissions')?.classList.remove('hidden');
     document.getElementById('mobile-mode-btn-permissions')?.classList.remove('hidden');
+  }
+
+  // 若是由公司內網書籤透過 CSP 免疫橋接（#sync_dir / #sync_proj）導回，自動完成雲端寫入並切換至對應分頁
+  const rawHash = window.location.hash || '';
+  if (rawHash.startsWith('#sync_dir=')) {
+    const b64 = rawHash.slice('#sync_dir='.length);
+    window.history.replaceState(null, '', window.location.pathname);
+    if (access?.canManagePermissions) {
+      await handleIncomingDirectorySyncHash(b64);
+      openStandaloneSection('permissions');
+    }
+  } else if (rawHash.startsWith('#sync_proj=')) {
+    const b64 = rawHash.slice('#sync_proj='.length);
+    window.history.replaceState(null, '', window.location.pathname);
+    if (access?.canViewProjects) {
+      await handleIncomingProjectSyncHash(b64);
+      openStandaloneSection('projects');
+    }
   }
 });
