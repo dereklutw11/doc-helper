@@ -489,7 +489,7 @@ function renderProjectDetailPanel(proj) {
             <div>・委外預估結算：<span class="font-mono">${formatWan(proj.outsourcingEstSettlement)}</span> ｜ 委外已付：<span class="font-mono">${formatWan(proj.outsourcingPaid)}</span> ｜ 帳上委外應付：<span class="font-mono">${formatWan(proj.outsourcingPayable)}</span></div>
             ${
               est03 > 0 || est08 > 0
-                ? `<div class="text-[10px] text-stone-400">　└ 03 委辦：預估結算 <span class="font-mono">${formatMoney(est03)}</span> / 已付 <span class="font-mono">${formatMoney(paid03)}</span> ｜ 08 勞務：預估結算 <span class="font-mono">${formatMoney(est08)}</span> / 已付 <span class="font-mono">${formatMoney(paid08)}</span></div>`
+                ? `<div class="pl-3 text-[10px] text-stone-400">└ 03 委辦：預估結算 <span class="font-mono">${formatMoney(est03)}</span> / 已付 <span class="font-mono">${formatMoney(paid03)}</span> ｜ 08 勞務：預估結算 <span class="font-mono">${formatMoney(est08)}</span> / 已付 <span class="font-mono">${formatMoney(paid08)}</span></div>`
                 : ''
             }
           </div>
