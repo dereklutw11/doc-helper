@@ -5,7 +5,7 @@
 
 export const MODE_SPECS = {
   anomaly: {
-    title: '挑異常',
+    title: '檢核',
     tag: '通泛內容・OCR錯字・簡體・國安',
     badgeClass: 'bg-rose-50 text-rose-600 border-rose-200/60',
     buttonText: '執行深度排查',

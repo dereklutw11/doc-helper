@@ -12,12 +12,14 @@ import { requestCloudAiProxy } from './api-client.js';
 export const MAX_AUDIO_BYTES = 200 * 1024 * 1024; // 200MB
 const DEFAULT_CHUNK_SIZE = 8 * 1024 * 1024;       // 8MB（符合 Google Files API 8,388,608 bytes 最小分塊粒度）
 const MAX_CHUNK_RETRIES = 3;
-const TARGET_SLICE_SEC = 60;                      // 目標每段約 60 秒（於真實靜音停頓處切段，單段約 1.9MB 並大幅縮減時間漂移）
-const MIN_SLICE_SEC = 45;
-const MAX_SLICE_SEC = 75;
+const TRANSCRIBE_ENGINE_MODELS = ['gemini-transcribe-1', 'gemini-3.5-transcribe'];
 const VAD_FRAME_SEC = 0.1;                        // 100ms 能量偵測視窗
 const TARGET_SAMPLE_RATE = 16000;                 // 16kHz 語音辨識最佳取樣率（大幅降低記憶體與上傳體積）
 const MAX_SLICE_TRANSCRIBE_RETRIES = 2;
+
+function isDedicatedTranscribeModel(modelId) {
+  return TRANSCRIBE_ENGINE_MODELS.includes(modelId);
+}
 
 export function validateAudioFile(file) {
   if (!file) return { ok: false, message: '未選擇錄音檔案' };
@@ -235,7 +237,153 @@ export async function uploadAudioResumable(file, onProgress = () => {}, { signal
   onProgress({ percent: 100, stage: '上傳完成，正在執行 AI 語音轉錄與發言者辨識...' });
   return {
     fileUri: uploadedFile.uri,
-    mimeType: uploadedFile.mimeType || mimeType
+    mimeType: uploadedFile.mimeType || mimeType,
+    keyIndex
+  };
+}
+
+function parseGoogleDurationSec(val) {
+  if (typeof val === 'number' && Number.isFinite(val)) return Math.max(0, val);
+  const str = String(val || '').trim();
+  if (!str) return 0;
+  const cleaned = str.endsWith('s') || str.endsWith('S') ? str.slice(0, -1) : str;
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? Math.max(0, num) : 0;
+}
+
+function mapRawSpeakerLabel(rawSpeaker, speakerLabelMap) {
+  const key = String(rawSpeaker || 'spk_1').trim() || 'spk_1';
+  if (!speakerLabelMap.has(key)) {
+    const idx = speakerLabelMap.size;
+    const letter = idx < 26 ? String.fromCharCode(65 + idx) : String(idx + 1);
+    speakerLabelMap.set(key, `發言人 ${letter}`);
+  }
+  return speakerLabelMap.get(key);
+}
+
+/**
+ * 解析 Gemini Transcribe 1 (Interactions API) 回傳的 WordInfo 字級時間軸與聲紋標記，
+ * 依發言人切換、停頓間隔 (>1.8s) 與中文句尾標點自動群組為自然易讀的段落。
+ */
+function parseInteractionsTranscript(interaction, sliceOffsetSec, sliceDurationSec) {
+  const outputs = Array.isArray(interaction?.outputs) ? interaction.outputs : [];
+  const words = [];
+  let fallbackFullText = '';
+
+  for (const out of outputs) {
+    if (typeof out?.text === 'string' && out.text.trim()) {
+      fallbackFullText += (fallbackFullText ? '\n' : '') + out.text.trim();
+    }
+    const annotations = Array.isArray(out?.annotations) ? out.annotations : [];
+    for (const ann of annotations) {
+      if (ann && typeof ann.text === 'string' && ann.text.length > 0 && (ann.start_offset || ann.speaker)) {
+        words.push({
+          text: ann.text,
+          startSec: parseGoogleDurationSec(ann.start_offset),
+          endSec: parseGoogleDurationSec(ann.end_offset || ann.start_offset),
+          speaker: ann.speaker || 'spk_1'
+        });
+      }
+    }
+  }
+
+  const speakerLabelMap = new Map();
+  if (words.length === 0) {
+    if (!fallbackFullText) return { segments: [], speakers: [] };
+    const startSec = Math.round(sliceOffsetSec);
+    return {
+      segments: [
+        {
+          startSec,
+          endSec: Math.round(sliceOffsetSec + (sliceDurationSec || 10)),
+          timestamp: formatSecondsToTimestamp(startSec),
+          speakerId: '發言人 A',
+          text: fallbackFullText
+        }
+      ],
+      speakers: ['發言人 A']
+    };
+  }
+
+  const segments = [];
+  let current = null;
+
+  const flushCurrent = () => {
+    if (!current) return;
+    const text = current.text.trim();
+    if (text) {
+      const globalStart = Math.round(sliceOffsetSec + current.startSec);
+      const globalEnd = Math.round(sliceOffsetSec + current.endSec);
+      segments.push({
+        startSec: globalStart,
+        endSec: Math.max(globalStart, globalEnd),
+        timestamp: formatSecondsToTimestamp(globalStart),
+        speakerId: current.speakerId,
+        text
+      });
+    }
+    current = null;
+  };
+
+  for (const w of words) {
+    const spLabel = mapRawSpeakerLabel(w.speaker, speakerLabelMap);
+    const shouldSplit =
+      !current ||
+      current.speakerId !== spLabel ||
+      w.startSec - current.endSec > 1.8 ||
+      (current.text.length >= 24 && /[。！？!?]$/.test(current.text.trim())) ||
+      current.text.length >= 120;
+
+    if (shouldSplit) {
+      flushCurrent();
+      current = {
+        startSec: w.startSec,
+        endSec: Math.max(w.startSec, w.endSec),
+        speakerId: spLabel,
+        text: w.text
+      };
+    } else {
+      const needsSpace = /[A-Za-z0-9]$/.test(current.text) && /^[A-Za-z0-9]/.test(w.text);
+      current.text += (needsSpace ? ' ' : '') + w.text;
+      current.endSec = Math.max(current.endSec, w.endSec);
+    }
+  }
+  flushCurrent();
+
+  const uniqueSpeakers = Array.from(new Set(segments.map(s => s.speakerId)));
+  return { segments, speakers: uniqueSpeakers };
+}
+
+async function transcribeWithDedicatedEngine({
+  fileUri,
+  mimeType,
+  keyIndex,
+  modelId,
+  sliceOffsetSec,
+  sliceDurationSec,
+  signal
+}) {
+  const res = await fetch(`${PROXY_BASE_URL}/api/audio/transcribe`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      fileUri,
+      mimeType,
+      keyIndex,
+      model: modelId
+    }),
+    signal
+  });
+
+  const data = await res.json();
+  if (!res.ok || !data?.interaction) {
+    throw new Error(data?.error || `專用轉錄服務異常 (${res.status})`);
+  }
+
+  const parsed = parseInteractionsTranscript(data.interaction, sliceOffsetSec, sliceDurationSec);
+  return {
+    ...parsed,
+    usedModel: data.usedModel || modelId
   };
 }
 
@@ -244,7 +392,7 @@ export async function uploadAudioResumable(file, onProgress = () => {}, { signal
  * 1. 於 45~75 秒區間內尋找最安靜的 0.5 秒停頓處切段（不截斷字句）。
  * 2. 每段自動裁切開頭與結尾靜音，以「真實開口秒數」作為精準 offset，徹底消除靜音造成的整體偏移。
  */
-function buildSilenceAlignedSlices(audioBuffer) {
+function buildSilenceAlignedSlices(audioBuffer, { targetSec = 60, minSec = 45, maxSec = 75 } = {}) {
   const sampleRate = audioBuffer.sampleRate;
   const totalSamples = audioBuffer.length;
   const totalDurationSec = audioBuffer.duration;
@@ -274,10 +422,10 @@ function buildSilenceAlignedSlices(audioBuffer) {
 
   while (cursorSec < totalDurationSec - 0.5) {
     let rawEndSec = totalDurationSec;
-    if (totalDurationSec - cursorSec > MAX_SLICE_SEC) {
-      const searchStartFrame = Math.min(numFrames - 1, Math.floor((cursorSec + MIN_SLICE_SEC) / VAD_FRAME_SEC));
-      const searchEndFrame = Math.min(numFrames - 1, Math.floor((cursorSec + MAX_SLICE_SEC) / VAD_FRAME_SEC));
-      let bestFrame = Math.min(numFrames - 1, Math.floor((cursorSec + TARGET_SLICE_SEC) / VAD_FRAME_SEC));
+    if (totalDurationSec - cursorSec > maxSec) {
+      const searchStartFrame = Math.min(numFrames - 1, Math.floor((cursorSec + minSec) / VAD_FRAME_SEC));
+      const searchEndFrame = Math.min(numFrames - 1, Math.floor((cursorSec + maxSec) / VAD_FRAME_SEC));
+      let bestFrame = Math.min(numFrames - 1, Math.floor((cursorSec + targetSec) / VAD_FRAME_SEC));
       let bestEnergy = Infinity;
 
       // 找 0.5 秒（5 格）平均能量最低的停頓點
@@ -587,9 +735,16 @@ export async function transcribeAudioSmart(
     };
   }
 
-  // 以真實靜音停頓與人聲起點進行智慧切段（每段約 60 秒，大幅降低時間偏移）
+  // 專用轉錄模型（Gemini Transcribe 1）原生支援 15 分鐘內精準字級時間軸與聲紋分離，改採 10~12 分鐘靜音切段；
+  // 一般 LLM（Flash Lite / Hydrogen）則維持 60 秒靜音切段以壓低時間漂移。
+  const useDedicated = isDedicatedTranscribeModel(modelId);
   const sampleRate = audioBuffer.sampleRate;
-  const slices = buildSilenceAlignedSlices(audioBuffer);
+  const slices = buildSilenceAlignedSlices(
+    audioBuffer,
+    useDedicated
+      ? { targetSec: 660, minSec: 540, maxSec: 780 }
+      : { targetSec: 60, minSec: 45, maxSec: 75 }
+  );
   if (slices.length === 0) {
     audioBuffer = null;
     throw new Error('錄音檔中未偵測到明顯人聲，請確認檔案內容');
@@ -630,7 +785,7 @@ export async function transcribeAudioSmart(
       for (let attempt = 1; attempt <= MAX_SLICE_TRANSCRIBE_RETRIES; attempt++) {
         throwIfAborted(signal);
         try {
-          const { fileUri, mimeType } = await uploadAudioResumable(
+          const { fileUri, mimeType, keyIndex } = await uploadAudioResumable(
             sliceFile,
             ({ percent }) => {
               const sliceShare = 100 / totalSlices;
@@ -646,24 +801,54 @@ export async function transcribeAudioSmart(
           const aiPct = Math.min(99, Math.round(basePct + (100 / totalSlices) * 0.6));
           onProgress({
             percent: aiPct,
-            stage: `第 ${i + 1}/${totalSlices} 段（${rangeLabel}）：AI 正在辨識語音與時間軸...`
+            stage: `第 ${i + 1}/${totalSlices} 段（${rangeLabel}）：${useDedicated ? 'Gemini Transcribe 1 精準辨識字級時間軸與聲紋中...' : 'AI 正在辨識語音與時間軸...'}`
           });
 
-          const previousTailLines = allSegments
-            .slice(-2)
-            .map(seg => `[${seg.timestamp}] ${seg.speakerId}：${seg.text}`);
+          if (useDedicated) {
+            try {
+              sliceResult = await transcribeWithDedicatedEngine({
+                fileUri,
+                mimeType,
+                keyIndex,
+                modelId,
+                sliceOffsetSec,
+                sliceDurationSec,
+                signal
+              });
+            } catch (dedicatedErr) {
+              if (dedicatedErr.name === 'AbortError') throw dedicatedErr;
+              console.warn('專用轉錄引擎異常，自動降級使用 3.5 Flash Lite：', dedicatedErr);
+              sliceResult = await transcribeUploadedAudio({
+                fileUri,
+                mimeType,
+                modelId: DEFAULT_MODEL,
+                sliceIndex: i,
+                totalSlices,
+                sliceOffsetSec,
+                sliceDurationSec,
+                knownSpeakers: Array.from(speakerSet),
+                previousTailLines: allSegments
+                  .slice(-2)
+                  .map(seg => `[${seg.timestamp}] ${seg.speakerId}：${seg.text}`)
+              });
+            }
+          } else {
+            const previousTailLines = allSegments
+              .slice(-2)
+              .map(seg => `[${seg.timestamp}] ${seg.speakerId}：${seg.text}`);
 
-          sliceResult = await transcribeUploadedAudio({
-            fileUri,
-            mimeType,
-            modelId,
-            sliceIndex: i,
-            totalSlices,
-            sliceOffsetSec,
-            sliceDurationSec,
-            knownSpeakers: Array.from(speakerSet),
-            previousTailLines
-          });
+            sliceResult = await transcribeUploadedAudio({
+              fileUri,
+              mimeType,
+              modelId,
+              sliceIndex: i,
+              totalSlices,
+              sliceOffsetSec,
+              sliceDurationSec,
+              knownSpeakers: Array.from(speakerSet),
+              previousTailLines
+            });
+          }
           break;
         } catch (err) {
           if (err.name === 'AbortError') throw err;

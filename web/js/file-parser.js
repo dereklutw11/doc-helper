@@ -56,20 +56,35 @@ export function isImageFile(file) {
 }
 
 /**
- * 透過 Canvas 將圖片等比縮放至最長邊 <= 1600px 並轉為高清晰 JPEG (0.9)，
- * 兼顧 OCR 辨識清晰度與避免 Cloudflare 524 逾時。
+ * 高解析圖片處理：
+ * - PNG 螢幕截圖若 <= 2MB 且最長邊 <= 2560px，直接保留無損原圖 PNG（避免小字壓縮糊化造成 OCR 誤讀如「核示→核心」）。
+ * - 超大圖片等比縮放至最長邊 <= 2560px；PNG 維持無損或高品質輸出，JPEG 照片以 0.94 品質輸出。
  */
-export function optimizeImageFile(file, defaultName = 'uploaded_image.jpg') {
+export function optimizeImageFile(file, defaultName = 'uploaded_image.png') {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('圖片讀取失敗'));
     reader.onload = ev => {
+      const originalDataUrl = ev.target.result;
+      const isPng = file.type === 'image/png' || /\.png$/i.test(file.name || defaultName);
       const imgObj = new Image();
       imgObj.onerror = () => reject(new Error('圖片解碼失敗'));
       imgObj.onload = () => {
-        const maxDim = 1600;
+        const maxDim = 2560;
         let w = imgObj.width;
         let h = imgObj.height;
+
+        // 小於 2MB 且解析度未超標的 PNG 截圖，直接無損原圖傳送以確保細小中文 OCR 最高精準度
+        if (isPng && file.size <= 2 * 1024 * 1024 && w <= maxDim && h <= maxDim) {
+          resolve({
+            dataUrl: originalDataUrl,
+            base64: originalDataUrl.split(',')[1],
+            mimeType: 'image/png',
+            name: file.name || defaultName
+          });
+          return;
+        }
+
         if (w > maxDim || h > maxDim) {
           if (w > h) {
             h = Math.round((h * maxDim) / w);
@@ -87,15 +102,16 @@ export function optimizeImageFile(file, defaultName = 'uploaded_image.jpg') {
         ctx.fillRect(0, 0, w, h);
         ctx.drawImage(imgObj, 0, 0, w, h);
 
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+        const outMime = isPng ? 'image/png' : 'image/jpeg';
+        const dataUrl = isPng ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.94);
         resolve({
           dataUrl,
           base64: dataUrl.split(',')[1],
-          mimeType: 'image/jpeg',
+          mimeType: outMime,
           name: file.name || defaultName
         });
       };
-      imgObj.src = ev.target.result;
+      imgObj.src = originalDataUrl;
     };
     reader.readAsDataURL(file);
   });

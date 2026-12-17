@@ -39,6 +39,8 @@ export function getActiveModelName() {
 }
 
 export function getModelDisplayName(modelName) {
+  if (modelName.includes('transcribe-1')) return 'Gemini Transcribe 1';
+  if (modelName.includes('3.5-transcribe')) return 'Gemini 3.5 Transcribe';
   if (modelName.includes('4-hydrogen')) return 'Gemini 4 Hydrogen';
   if (modelName.includes('3.5-flash-lite')) return 'Gemini 3.5 Flash Lite';
   return modelName;

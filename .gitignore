@@ -8,8 +8,11 @@ node_modules/
 worker/.dev.vars
 .dev.vars
 
-# Local employee email allowlist (NEVER commit to public repo)
+# Local employee email allowlist & internal reference folders (NEVER commit to public repo)
 allowed-emails.*
+MIS/
+formet/
+M365驗證導入教學_Cloudflare_Zero_Trust.pdf
 
 # Cloudflare Wrangler cache & local state
 .wrangler/

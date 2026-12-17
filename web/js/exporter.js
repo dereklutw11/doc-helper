@@ -38,19 +38,30 @@ function buildTranscriptExportHtml({ forWord = false } = {}) {
     ? `xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"`
     : '';
 
+  const wordFooterCss = forWord
+    ? `@page WordSection1 { size: 595.3pt 841.9pt; margin: 18mm 18mm 20mm 18mm; mso-footer: f1; }
+    div.WordSection1 { page: WordSection1; }
+    p.MsoFooter { margin: 0; text-align: center; font-size: 9.5pt; color: #475569; }`
+    : `@page { size: A4; margin: 14mm 14mm 16mm 14mm; }`;
+
+  const wordFooterHtml = forWord
+    ? `<div style="mso-element:footer" id="f1"><p class="MsoFooter">- <span style="mso-field-code:' PAGE '"></span> / <span style="mso-field-code:' NUMPAGES '"></span> -</p></div>`
+    : '';
+
   return `<html ${officeXml} xmlns="http://www.w3.org/1999/xhtml">
 <head>
   <meta charset="utf-8">
   <title>會議語音逐字稿</title>
   <style>
-    @page { size: A4; margin: 2cm; }
-    body { font-family: "DFKai-SB", "標楷體", "Noto Sans TC", "Microsoft JhengHei", serif; color: #0f172a; font-size: 11.5pt; line-height: 1.65; }
+    ${wordFooterCss}
+    body { font-family: "DFKai-SB", "標楷體", "Noto Sans TC", "Microsoft JhengHei", serif; color: #0f172a; font-size: 11.5pt; line-height: 1.65; margin: 0; }
     table { width: 100%; border-collapse: collapse; margin-top: 8pt; }
     th, td { border: 1px solid #cbd5e1; padding: 6pt 7pt; text-align: left; }
     th { background: #f1f5f9; font-weight: bold; }
   </style>
 </head>
 <body>
+  <div class="WordSection1">
   <h2 style="text-align:center;font-size:16pt;margin:0 0 6pt 0;letter-spacing:2pt;">會議語音逐字稿</h2>
   <p style="text-align:center;font-size:10pt;color:#475569;margin:0 0 12pt 0;">來源檔案：${escapeHtml(fileLabel)}&#12288;｜&#12288;匯出日期：${escapeHtml(today)}&#12288;｜&#12288;共 ${appState.transcriptSegments.length} 段發言</p>
   <table border="1" cellspacing="0" cellpadding="6">
@@ -65,6 +76,8 @@ function buildTranscriptExportHtml({ forWord = false } = {}) {
       ${rowsHtml}
     </tbody>
   </table>
+  ${wordFooterHtml}
+  </div>
 </body>
 </html>`;
 }
@@ -225,38 +238,38 @@ function build04208ReportBody(r) {
 function buildOfficialLetterBody(r) {
   const formatted = formatImprovedText(r.improvedText, 'letter');
   const hasHeaderMeta = /發文日期[：:]/.test(formatted);
-  const bodyHtml = renderLinesAsParagraphs(formatted, 'letter', 14);
+  const bodyHtml = renderLinesAsParagraphs(formatted, 'letter', 13);
 
   return `
-    <table border="0" cellspacing="0" cellpadding="0" style="width:100%;border:none;margin-bottom:10pt;">
+    <table border="0" cellspacing="0" cellpadding="0" style="width:100%;border:none;margin-bottom:4pt;">
       <tr>
-        <td style="border:none;width:65%;"></td>
-        <td style="border:none;width:35%;font-size:10.5pt;line-height:1.6;">
+        <td style="border:none;width:66%;padding:0;"></td>
+        <td style="border:none;width:34%;padding:0;font-size:10pt;line-height:1.5;">
           檔&#12288;&#12288;號：<br>
           保存年限：
         </td>
       </tr>
     </table>
-    <p style="margin:6pt 0 14pt 0;font-size:18pt;font-weight:bold;text-align:center;letter-spacing:4pt;">&#12288;&#12288;&#12288;&#12288;&#12288;&#12288;函（稿）</p>
+    <p style="margin:2pt 0 8pt 0;font-size:17pt;font-weight:bold;text-align:center;letter-spacing:4pt;">函（稿）</p>
     ${
       hasHeaderMeta
         ? ''
-        : `<p style="margin:0 0 4pt 0;font-size:11pt;line-height:1.6;">發文日期：中華民國&#12288;&#12288;年&#12288;&#12288;月&#12288;&#12288;日</p>
-           <p style="margin:0 0 4pt 0;font-size:11pt;line-height:1.6;">發文字號：&#12288;&#12288;&#12288;字第&#12288;&#12288;&#12288;&#12288;&#12288;&#12288;號</p>
-           <p style="margin:0 0 4pt 0;font-size:11pt;line-height:1.6;">速別：普通件</p>
-           <p style="margin:0 0 4pt 0;font-size:11pt;line-height:1.6;">密等及解密條件或保密期限：</p>
-           <p style="margin:0 0 10pt 0;font-size:11pt;line-height:1.6;">附件：</p>`
+        : `<p style="margin:0 0 3pt 0;font-size:10.5pt;line-height:1.5;">發文日期：中華民國&#12288;&#12288;年&#12288;&#12288;月&#12288;&#12288;日</p>
+           <p style="margin:0 0 3pt 0;font-size:10.5pt;line-height:1.5;">發文字號：&#12288;&#12288;&#12288;字第&#12288;&#12288;&#12288;&#12288;&#12288;&#12288;號</p>
+           <p style="margin:0 0 3pt 0;font-size:10.5pt;line-height:1.5;">速別：普通件</p>
+           <p style="margin:0 0 3pt 0;font-size:10.5pt;line-height:1.5;">密等及解密條件或保密期限：</p>
+           <p style="margin:0 0 6pt 0;font-size:10.5pt;line-height:1.5;">附件：</p>`
     }
-    <div style="margin-top:6pt;">
+    <div style="margin-top:4pt;">
       ${bodyHtml}
     </div>
     ${
       r.procurementNote && !/^無採購相關法規適用[。.]?$/.test(r.procurementNote.trim())
-        ? `<p style="color:#3730a3;font-size:10.5pt;margin:12pt 0 0 0;">※ 備註：${escapeHtml(r.procurementNote)}</p>`
+        ? `<p style="color:#065f46;font-size:10pt;line-height:1.55;margin:10pt 0 0 0;page-break-inside:avoid;">※ 備註：${escapeHtml(r.procurementNote)}</p>`
         : ''
     }
-    <hr style="border:none;border-top:1px solid #cbd5e1;margin:18pt 0 6pt 0;">
-    <p style="font-size:9.5pt;color:#64748b;margin:0;">※ 此成果為 AI 檢核生成，提送陳核前請務必再次檢視確認。</p>
+    <hr style="border:none;border-top:1px solid #cbd5e1;margin:12pt 0 5pt 0;">
+    <p style="font-size:9pt;color:#64748b;margin:0;page-break-inside:avoid;">※ 此成果為 AI 檢核生成，提送陳核前請務必再次檢視確認。</p>
   `;
 }
 
@@ -264,43 +277,43 @@ function buildOfficialLetterBody(r) {
  * 3. 簽辦模式：標準《文書處理手冊》機關內部簽格式（機關全銜／檔號／保存年限留白）
  */
 function buildOfficialMemoBody(r) {
-  const bodyHtml = renderLinesAsParagraphs(r.improvedText, 'memo', 14);
+  const bodyHtml = renderLinesAsParagraphs(r.improvedText, 'memo', 13);
 
   return `
-    <table border="0" cellspacing="0" cellpadding="0" style="width:100%;border:none;margin-bottom:6pt;">
+    <table border="0" cellspacing="0" cellpadding="0" style="width:100%;border:none;margin-bottom:4pt;">
       <tr>
-        <td style="border:none;width:65%;font-size:11pt;">
+        <td style="border:none;width:66%;padding:0;font-size:10.5pt;line-height:1.5;">
           承辦單位：<br>
           日&#12288;&#12288;期：中華民國&#12288;&#12288;年&#12288;&#12288;月&#12288;&#12288;日
         </td>
-        <td style="border:none;width:35%;font-size:10.5pt;line-height:1.6;">
+        <td style="border:none;width:34%;padding:0;font-size:10pt;line-height:1.5;">
           檔&#12288;&#12288;號：<br>
           保存年限：
         </td>
       </tr>
     </table>
-    <p style="margin:6pt 0 14pt 0;font-size:20pt;font-weight:bold;text-align:center;letter-spacing:8pt;">簽</p>
-    <div style="margin-top:6pt;">
+    <p style="margin:2pt 0 10pt 0;font-size:18pt;font-weight:bold;text-align:center;letter-spacing:8pt;">簽</p>
+    <div style="margin-top:4pt;">
       ${bodyHtml}
     </div>
-    <table border="1" cellspacing="0" cellpadding="8" style="width:100%;border-collapse:collapse;margin-top:24pt;font-size:11pt;">
+    <table border="1" cellspacing="0" cellpadding="8" style="width:100%;border-collapse:collapse;margin-top:18pt;font-size:11pt;page-break-inside:avoid;">
       <tr style="background:#f8fafc;">
         <th style="width:33%;text-align:center;">承辦人</th>
         <th style="width:33%;text-align:center;">單位主管</th>
         <th style="width:34%;text-align:center;">決行</th>
       </tr>
       <tr>
-        <td style="height:48pt;"></td>
-        <td style="height:48pt;"></td>
-        <td style="height:48pt;"></td>
+        <td style="height:44pt;"></td>
+        <td style="height:44pt;"></td>
+        <td style="height:44pt;"></td>
       </tr>
     </table>
     ${
       r.procurementNote && !/^無採購相關法規適用[。.]?$/.test(r.procurementNote.trim())
-        ? `<p style="color:#3730a3;font-size:10.5pt;margin:10pt 0 0 0;">※ 備註：${escapeHtml(r.procurementNote)}</p>`
+        ? `<p style="color:#065f46;font-size:10pt;line-height:1.55;margin:10pt 0 0 0;page-break-inside:avoid;">※ 備註：${escapeHtml(r.procurementNote)}</p>`
         : ''
     }
-    <p style="font-size:9.5pt;color:#64748b;margin:12pt 0 0 0;">※ 此成果為 AI 檢核生成，提送陳核前請務必再次檢視確認。</p>
+    <p style="font-size:9pt;color:#64748b;margin:10pt 0 0 0;page-break-inside:avoid;">※ 此成果為 AI 檢核生成，提送陳核前請務必再次檢視確認。</p>
   `;
 }
 
@@ -354,21 +367,32 @@ function buildAuditReportHtml({ forWord = false } = {}) {
     ? ' xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"'
     : '';
 
+  const pageCss = forWord
+    ? `@page WordSection1 { size: 595.3pt 841.9pt; margin: 18mm 18mm 20mm 18mm; mso-footer: f1; }
+    div.WordSection1 { page: WordSection1; }
+    p.MsoFooter { margin: 0; text-align: center; font-size: 9.5pt; color: #475569; }`
+    : `@page { size: A4; margin: 12mm 14mm 16mm 14mm; }`;
+
+  const wordFooterHtml = forWord
+    ? `<div style="mso-element:footer" id="f1"><p class="MsoFooter">- <span style="mso-field-code:' PAGE '"></span> / <span style="mso-field-code:' NUMPAGES '"></span> -</p></div>`
+    : '';
+
   return `<!DOCTYPE html>
 <html lang="zh-TW"${wordNamespaces}>
 <head>
   <meta charset="utf-8">
   <title>${escapeHtml(spec.title)}_${new Date().toISOString().slice(0, 10)}</title>
   <style>
-    @page { size: A4; margin: 20mm 20mm 20mm 20mm; }
+    ${pageCss}
     body {
       font-family: "DFKai-SB", "標楷體", "BiauKai", "Times New Roman", "Noto Sans TC", serif;
       color: #0f172a;
       font-size: 12pt;
-      line-height: 1.75;
+      line-height: 1.7;
       margin: 0;
-      padding: ${forWord ? '0' : '4mm'};
+      padding: 0;
     }
+    p { page-break-inside: avoid; }
     table { width: 100%; border-collapse: collapse; page-break-inside: auto; }
     tr { page-break-inside: avoid; page-break-after: auto; }
     th, td { border: 1px solid #cbd5e1; padding: 5pt 7pt; text-align: left; vertical-align: top; }
@@ -376,7 +400,10 @@ function buildAuditReportHtml({ forWord = false } = {}) {
   </style>
 </head>
 <body>
+  <div class="WordSection1">
   ${bodyContent}
+  ${wordFooterHtml}
+  </div>
 </body>
 </html>`;
 }
@@ -425,8 +452,8 @@ export async function exportAuditToPdf() {
     const parser = new DOMParser();
     const parsed = parser.parseFromString(htmlDoc, 'text/html');
     const wrapper = document.createElement('div');
-    wrapper.style.width = '180mm';
-    wrapper.style.padding = '4mm';
+    wrapper.style.width = '182mm';
+    wrapper.style.padding = '0';
     wrapper.style.background = '#ffffff';
     wrapper.style.color = '#0f172a';
     wrapper.style.fontFamily = '"DFKai-SB", "標楷體", "Noto Sans TC", "Microsoft JhengHei", serif';
@@ -440,9 +467,9 @@ export async function exportAuditToPdf() {
     document.body.appendChild(host);
 
     try {
-      await html2pdf()
+      const worker = html2pdf()
         .set({
-          margin: [14, 14, 14, 14],
+          margin: [10, 14, 16, 14],
           filename: fileName,
           image: { type: 'jpeg', quality: 0.98 },
           html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
@@ -450,8 +477,20 @@ export async function exportAuditToPdf() {
           pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
         })
         .from(wrapper)
-        .save();
-      showToast(`已下載標準格式 PDF（${exportTitle}）！`);
+        .toPdf();
+
+      const pdf = await worker.get('pdf');
+      const totalPages = pdf.internal.getNumberOfPages();
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      pdf.setFontSize(9);
+      pdf.setTextColor(100, 116, 139);
+      for (let i = 1; i <= totalPages; i++) {
+        pdf.setPage(i);
+        pdf.text(`- ${i} / ${totalPages} -`, pageWidth / 2, pageHeight - 7, { align: 'center' });
+      }
+      await worker.save();
+      showToast(`已下載標準格式 PDF（${exportTitle}，共 ${totalPages} 頁）！`);
       return;
     } catch (err) {
       console.error('PDF 產生異常，改用列印備援:', err);

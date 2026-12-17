@@ -75,7 +75,7 @@
 
       <!-- Segmented Mode Switcher (Desktop) -->
       <nav aria-label="審核模式" class="hidden md:flex items-center bg-stone-100/90 dark:bg-stone-800/80 p-1 rounded-lg border border-stone-200/80 dark:border-stone-700/70">
-        <button type="button" id="mode-btn-anomaly" class="mode-btn px-3.5 py-1 rounded-md text-xs font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-400 shadow-2xs transition">挑異常</button>
+        <button type="button" id="mode-btn-anomaly" class="mode-btn px-3.5 py-1 rounded-md text-xs font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-400 shadow-2xs transition">檢核</button>
         <button type="button" id="mode-btn-letter" class="mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">函稿</button>
         <button type="button" id="mode-btn-memo" class="mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">簽辦</button>
         <button type="button" id="mode-btn-minutes" class="mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">紀錄</button>
@@ -116,7 +116,7 @@
 
     <!-- Mobile Mode Switcher -->
     <div class="md:hidden border-t border-stone-200/70 dark:border-stone-800 px-3 py-2 flex items-center gap-1.5 overflow-x-auto">
-      <button type="button" data-mobile-mode="anomaly" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-semibold bg-brand-600 text-white">挑異常</button>
+      <button type="button" data-mobile-mode="anomaly" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-semibold bg-brand-600 text-white">檢核</button>
       <button type="button" data-mobile-mode="letter" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">函稿</button>
       <button type="button" data-mobile-mode="memo" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">簽辦</button>
       <button type="button" data-mobile-mode="minutes" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">紀錄</button>
@@ -181,8 +181,11 @@
               <span id="uploaded-image-name" class="font-medium text-slate-700 dark:text-slate-200 truncate max-w-[240px]">image.png</span>
               <button type="button" id="btn-remove-image" class="text-rose-600 dark:text-rose-400 hover:text-rose-700 font-medium">移除</button>
             </div>
-            <div class="rounded-md overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 max-h-40 flex items-center justify-center">
+            <div class="rounded-md overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 max-h-40 flex items-center justify-center relative group cursor-zoom-in" id="image-preview-zoom-trigger" title="點擊放大檢視原圖">
               <img id="image-preview-element" src="" alt="預覽圖檔" class="max-h-36 w-auto object-contain" />
+              <span class="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-stone-900/75 text-white text-[10px] opacity-80 group-hover:opacity-100 flex items-center gap-1 transition">
+                <i class="ph ph-magnifying-glass-plus"></i> 放大檢視
+              </span>
             </div>
           </div>
 
@@ -226,7 +229,8 @@
               會議錄音轉逐字稿（上限 200MB）
             </span>
             <select id="audio-transcribe-model" aria-label="語音辨識模型" class="bg-white dark:bg-stone-900 border border-brand-200 dark:border-stone-700 rounded-md text-[11px] text-stone-700 dark:text-stone-200 py-1 px-2 outline-none">
-              <option value="gemini-3.5-flash-lite" selected>3.5 Flash Lite（預設）</option>
+              <option value="gemini-transcribe-1" selected>Gemini Transcribe 1（預設）</option>
+              <option value="gemini-3.5-flash-lite">3.5 Flash Lite（極速輕量）</option>
               <option value="gemini-4-hydrogen">4 Hydrogen（高難度/多人）</option>
             </select>
           </div>
@@ -643,7 +647,7 @@
         <div class="grid grid-cols-2 gap-2">
           <select id="history-filter-mode" class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200">
             <option value="all">全部模式</option>
-            <option value="anomaly">挑異常</option>
+            <option value="anomaly">檢核</option>
             <option value="letter">函稿</option>
             <option value="memo">簽辦</option>
             <option value="minutes">紀錄</option>
@@ -700,6 +704,21 @@
       <div class="flex justify-end gap-2 text-xs mt-5">
         <button type="button" id="btn-cancel-settings" class="px-3.5 py-1.5 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium">取消</button>
         <button type="button" id="btn-save-settings" class="px-3.5 py-1.5 bg-brand-600 hover:bg-brand-700 text-white rounded-lg font-medium">儲存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Image Lightbox Modal (Click preview image to inspect in full resolution) -->
+  <div id="modal-image-lightbox" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="relative max-w-[95vw] max-h-[92vh] flex flex-col items-center gap-2">
+      <div class="w-full flex items-center justify-between text-xs text-stone-200 px-1">
+        <span id="lightbox-image-title" class="font-medium truncate max-w-[70vw]">預覽原圖</span>
+        <button type="button" id="btn-close-lightbox" class="px-2.5 py-1 rounded-md bg-white/15 hover:bg-white/25 text-white flex items-center gap-1 transition">
+          <i class="ph ph-x"></i> 關閉 (ESC)
+        </button>
+      </div>
+      <div class="overflow-auto max-w-[95vw] max-h-[85vh] rounded-lg border border-white/15 bg-stone-950 p-1 shadow-2xl">
+        <img id="lightbox-image-el" src="" alt="放大檢視圖片" class="max-w-none max-h-[82vh] w-auto h-auto object-contain" />
       </div>
     </div>
   </div>

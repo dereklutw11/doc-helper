@@ -7,6 +7,7 @@
 
 const MAX_AUDIO_BYTES = 200 * 1024 * 1024; // 200MB
 const MAX_CHUNK_BYTES = 10 * 1024 * 1024;  // 單塊上限 10MB（Google Resumable Upload 規定每塊須為 8MB 整數倍）
+const ALLOWED_TRANSCRIBE_MODELS = ['gemini-transcribe-1', 'gemini-3.5-transcribe'];
 const ALLOWED_UPLOAD_PREFIXES = [
   'https://generativelanguage.googleapis.com/upload/',
   'https://us-generativelanguage.googleapis.com/upload/'
@@ -196,6 +197,83 @@ export async function handleAudioRequest(request, env, corsHeaders) {
         mimeType: data?.mimeType || ''
       },
       res.ok ? 200 : res.status,
+      corsHeaders
+    );
+  }
+
+  // 4. POST /api/audio/transcribe — 透過 Google Interactions API 呼叫專用轉錄模型（Gemini Transcribe 1）
+  if (pathname === '/api/audio/transcribe') {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return jsonResponse({ error: 'Bad Request' }, 400, corsHeaders);
+    }
+
+    const fileUri = String(body.fileUri || '').trim();
+    const requestedModel = String(body.model || 'gemini-transcribe-1').trim();
+    const keyIndex = Number(body.keyIndex || 0);
+
+    if (!fileUri.startsWith('https://generativelanguage.googleapis.com/')) {
+      return jsonResponse({ error: '無效的雲端音檔 URI' }, 400, corsHeaders);
+    }
+    const targetModel = ALLOWED_TRANSCRIBE_MODELS.includes(requestedModel)
+      ? requestedModel
+      : 'gemini-transcribe-1';
+
+    const apiKey = keys[keyIndex] || keys[0];
+    const candidateModels =
+      targetModel === 'gemini-transcribe-1'
+        ? ['gemini-transcribe-1', 'gemini-3.5-transcribe']
+        : [targetModel];
+
+    let lastStatus = 500;
+    let lastErrorText = '';
+
+    for (const modelName of candidateModels) {
+      const interactionPayload = {
+        model: `models/${modelName}`,
+        input: [
+          {
+            type: 'file',
+            file_uri: fileUri
+          }
+        ],
+        generation_config: {
+          transcription_config: {
+            mode: {
+              type: 'verbatim',
+              diarization_mode: 'speaker',
+              timestamp_granularities: ['word']
+            }
+          }
+        }
+      };
+
+      const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey
+        },
+        body: JSON.stringify(interactionPayload)
+      });
+
+      lastStatus = res.status;
+      if (res.ok) {
+        const data = await res.json();
+        return jsonResponse({ interaction: data, usedModel: modelName }, 200, corsHeaders);
+      }
+
+      lastErrorText = await res.text();
+      if (res.status !== 404 && res.status !== 400) {
+        break;
+      }
+    }
+
+    return jsonResponse(
+      { error: `專用轉錄 API 失敗 (${lastStatus}): ${lastErrorText.slice(0, 240)}` },
+      lastStatus,
       corsHeaders
     );
   }

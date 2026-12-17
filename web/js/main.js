@@ -905,6 +905,24 @@ function bindEvents() {
   });
 
   document.getElementById('btn-remove-image')?.addEventListener('click', () => removeUploadedImage(true));
+  document.getElementById('image-preview-zoom-trigger')?.addEventListener('click', () => {
+    const imgSrc = document.getElementById('image-preview-element')?.src;
+    if (!imgSrc) return;
+    const modal = document.getElementById('modal-image-lightbox');
+    const lightboxImg = document.getElementById('lightbox-image-el');
+    const titleEl = document.getElementById('lightbox-image-title');
+    if (lightboxImg) lightboxImg.src = imgSrc;
+    if (titleEl) titleEl.textContent = appState.uploadedImageName || '預覽原圖';
+    modal?.classList.remove('hidden');
+  });
+  document.getElementById('btn-close-lightbox')?.addEventListener('click', () => {
+    document.getElementById('modal-image-lightbox')?.classList.add('hidden');
+  });
+  document.getElementById('modal-image-lightbox')?.addEventListener('click', e => {
+    if (e.target === e.currentTarget) {
+      e.currentTarget.classList.add('hidden');
+    }
+  });
   document.getElementById('btn-clear-doc')?.addEventListener('click', clearDocBadge);
   document.getElementsByName('uploaded-file-role').forEach(radio => {
     radio.addEventListener('change', e => updateUploadedFileRole(e.target.value));
@@ -1089,11 +1107,12 @@ function bindEvents() {
     }
   });
 
-  // Escape key closes drawer/modal
+  // Escape key closes drawer/modal/lightbox
   window.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       toggleHistoryDrawer(false);
       document.getElementById('modal-api-settings')?.classList.add('hidden');
+      document.getElementById('modal-image-lightbox')?.classList.add('hidden');
     }
   });
 
