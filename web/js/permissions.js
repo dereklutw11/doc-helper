@@ -17,12 +17,12 @@ let cachedUnitSettings = {
   unitMemberCount: 0,
   directoryLastSyncedAt: ''
 };
-let zeroTrustConfigured = false;
 let cachedAllProjectNos = ['13120', '14124', '15091', '15138', '16937', '16938'];
 let permFilterUnit = 'all'; // 'all' | 'unit' | 'other'
 let permSearchKw = '';
 let sortCol = 'empNo';
 let sortDir = 'asc';
+let selectedEditEmail = '';
 
 function buildAuthHeaders(extra = {}) {
   const headers = { ...extra };
@@ -61,7 +61,6 @@ export async function loadPermissionsDashboard() {
 
     cachedUsers = Array.isArray(permData.users) ? permData.users : [];
     if (permData.settings) cachedUnitSettings = permData.settings;
-    zeroTrustConfigured = Boolean(permData.zeroTrustConfigured);
 
     if (projRes.ok) {
       const projData = await projRes.json();
@@ -81,28 +80,18 @@ export async function loadPermissionsDashboard() {
 }
 
 function renderUnitSettingsBar() {
-  const limitInput = document.getElementById('setting-unit-headcount-limit');
   const memberBadge = document.getElementById('setting-unit-member-count');
   const syncTimeEl = document.getElementById('directory-sync-time');
-  const ztBadge = document.getElementById('zerotrust-sync-status');
 
-  if (limitInput) limitInput.value = String(cachedUnitSettings.unitHeadcountLimit || 52);
   if (memberBadge) {
+    const unitCnt = cachedUnitSettings.unitMemberCount || cachedUnitSettings.unitHeadcountLimit || 0;
     const otherCount = cachedUsers.filter(u => !u.isInUnit).length;
-    memberBadge.textContent = `名單統計：營運管理組 ${cachedUnitSettings.unitMemberCount} 人 ｜ 其他組別 ${otherCount} 人`;
+    memberBadge.textContent = `營運管理組總人數：${unitCnt} 人（其他組別 ${otherCount} 人）`;
   }
   if (syncTimeEl) {
     syncTimeEl.textContent = cachedUnitSettings.directoryLastSyncedAt
       ? `通訊錄最後同步：${new Date(cachedUnitSettings.directoryLastSyncedAt).toLocaleString('zh-TW', { hour12: false })}`
       : '通訊錄尚未同步';
-  }
-  if (ztBadge) {
-    ztBadge.textContent = zeroTrustConfigured
-      ? 'Zero Trust 大門名單：已連動自動同步'
-      : 'Zero Trust 大門名單：待設定 CF_ACCESS_SYNC_TOKEN';
-    ztBadge.className = zeroTrustConfigured
-      ? 'px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 text-[10px] font-semibold'
-      : 'px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 text-[10px] font-medium';
   }
 }
 
@@ -142,6 +131,9 @@ function getSortedUsers(list) {
     } else if (sortCol === 'role') {
       const rank = { admin: 0, pm: 1, user: 2 };
       return ((rank[a.role] ?? 9) - (rank[b.role] ?? 9)) * dir;
+    } else if (sortCol === 'assignedProjects') {
+      va = a.role === 'admin' ? '00000_ALL' : (a.assignedProjects || []).join(',') || 'ZZZZZZ';
+      vb = b.role === 'admin' ? '00000_ALL' : (b.assignedProjects || []).join(',') || 'ZZZZZZ';
     }
     return String(va).localeCompare(String(vb), 'zh-Hant', { numeric: true }) * dir;
   });
@@ -203,24 +195,28 @@ function renderPermissionsTable() {
                 .join('')
             : '<span class="text-[11px] text-stone-400">-</span>';
 
+      const isSelected = selectedEditEmail === u.email;
+      const rowCls = isSelected
+        ? 'bg-brand-50/60 dark:bg-brand-900/25 border-l-4 border-l-brand-600 cursor-pointer transition'
+        : 'hover:bg-stone-50/90 dark:hover:bg-stone-800/50 cursor-pointer transition';
+
       return `
-        <tr class="hover:bg-stone-50/80 dark:hover:bg-stone-800/40 transition">
+        <tr data-edit-user="${escapeHtml(u.email)}" title="點擊帶入上方表單編輯或移除" class="${rowCls}">
           <td class="py-2.5 px-3 text-xs font-mono font-semibold text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(u.empNo || '-')}</td>
           <td class="py-2.5 px-2.5 text-xs font-mono text-stone-800 dark:text-stone-100">${escapeHtml(u.email)}</td>
           <td class="py-2.5 px-2.5 text-xs text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(u.displayName || '-')}</td>
           <td class="py-2.5 px-2.5 whitespace-nowrap">${unitPill}</td>
           <td class="py-2.5 px-2.5 whitespace-nowrap">${roleBadge(u.role)}</td>
-          <td class="py-2.5 px-2.5">${projs}</td>
-          <td class="py-2.5 px-3 text-right whitespace-nowrap space-x-2">
-            <button type="button" data-edit-user="${escapeHtml(u.email)}" class="text-[11px] text-brand-700 dark:text-brand-400 hover:underline font-medium">編輯</button>
-            <button type="button" data-delete-user="${escapeHtml(u.email)}" class="text-[11px] text-rose-600 dark:text-rose-400 hover:underline">移除</button>
-          </td>
+          <td class="py-2.5 px-3">${projs}</td>
         </tr>
       `;
     })
     .join('');
 
   container.innerHTML = `
+    <div class="px-3 py-1.5 bg-stone-50/40 dark:bg-stone-800/20 border-b border-stone-200/70 dark:border-stone-800 text-[11px] text-stone-500 dark:text-stone-400">
+      💡 直接點擊任一人員列，即可自動帶入上方表單進行編輯或移除；點各欄位名稱可排序
+    </div>
     <div class="overflow-x-auto">
       <table class="w-full text-left border-collapse">
         <thead>
@@ -230,8 +226,7 @@ function renderPermissionsTable() {
             <th class="py-2.5 px-2.5">${sortHeader('displayName', '姓名')}</th>
             <th class="py-2.5 px-2.5">${sortHeader('isInUnit', '所屬組別')}</th>
             <th class="py-2.5 px-2.5">${sortHeader('role', '系統角色')}</th>
-            <th class="py-2.5 px-2.5 font-semibold">可檢視計畫</th>
-            <th class="py-2.5 px-3 font-semibold text-right">操作</th>
+            <th class="py-2.5 px-3">${sortHeader('assignedProjects', '可檢視計畫')}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-stone-100 dark:divide-stone-800">
@@ -323,35 +318,28 @@ export function bindPermissionsEvents() {
     showToast('已複製通訊錄同步書籤程式碼！');
   });
 
-  // Save Unit Headcount Limit
-  document.getElementById('btn-save-unit-settings')?.addEventListener('click', async () => {
-    const limit = Number(document.getElementById('setting-unit-headcount-limit')?.value || 52);
-    try {
-      const res = await fetch(`${PROXY_BASE_URL}/api/permissions/settings`, {
-        method: 'PUT',
-        headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ unitHeadcountLimit: limit })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        cachedUnitSettings = data.settings;
-        renderUnitSettingsBar();
-        showToast('已更新營運管理組人數上限！');
-      } else {
-        showToast('更新設定失敗');
-      }
-    } catch {
-      showToast('連線異常');
-    }
-  });
+  const resetPermForm = () => {
+    const form = document.getElementById('form-save-permission');
+    form?.reset();
+    selectedEditEmail = '';
+    renderAssignProjectCheckboxes([]);
+    document.getElementById('btn-delete-selected-user')?.classList.add('hidden');
+    renderPermissionsTable();
+  };
 
-  document.getElementById('btn-sync-headcount-from-unit')?.addEventListener('click', () => {
-    if (cachedUnitSettings.unitMemberCount > 0) {
-      const input = document.getElementById('setting-unit-headcount-limit');
-      if (input) input.value = String(cachedUnitSettings.unitMemberCount);
-      showToast(`已帶入營運管理組名單人數（${cachedUnitSettings.unitMemberCount} 人），請按「儲存人數上限」生效`);
-    } else {
-      showToast('目前尚無標記為「營運管理組」的人員');
+  document.getElementById('btn-reset-perm-form')?.addEventListener('click', resetPermForm);
+
+  document.getElementById('btn-delete-selected-user')?.addEventListener('click', async () => {
+    if (!selectedEditEmail) return;
+    if (!window.confirm(`確定要從權限清單移除 ${selectedEditEmail} 嗎？`)) return;
+    const res = await fetch(`${PROXY_BASE_URL}/api/permissions/${encodeURIComponent(selectedEditEmail)}`, {
+      method: 'DELETE',
+      headers: buildAuthHeaders()
+    });
+    if (res.ok) {
+      showToast(`已移除 ${selectedEditEmail}`);
+      resetPermForm();
+      await loadPermissionsDashboard();
     }
   });
 
@@ -380,10 +368,8 @@ export function bindPermissionsEvents() {
         showToast(data?.error || '儲存人員權限失敗');
         return;
       }
-      e.target.reset();
-      renderAssignProjectCheckboxes([]);
-      const ztNote = data.zeroTrust?.synced ? '（已同步 Zero Trust）' : '';
-      showToast(`已儲存 ${payload.email} 的權限設定${ztNote}`);
+      resetPermForm();
+      showToast(`已儲存 ${payload.email} 的權限設定`);
       await loadPermissionsDashboard();
     } catch {
       showToast('儲存失敗');
@@ -445,10 +431,11 @@ export function bindPermissionsEvents() {
       return;
     }
 
-    const editBtn = e.target.closest('[data-edit-user]');
-    if (editBtn) {
-      const user = cachedUsers.find(u => u.email === editBtn.dataset.editUser);
+    const editRow = e.target.closest('[data-edit-user]');
+    if (editRow) {
+      const user = cachedUsers.find(u => u.email === editRow.dataset.editUser);
       if (!user) return;
+      selectedEditEmail = user.email;
       const form = document.getElementById('form-save-permission');
       if (!form) return;
       form.elements.empNo.value = user.empNo || '';
@@ -457,23 +444,10 @@ export function bindPermissionsEvents() {
       form.elements.isInUnit.value = user.isInUnit ? 'true' : 'false';
       form.elements.role.value = user.role || 'user';
       renderAssignProjectCheckboxes(user.assignedProjects || []);
+      document.getElementById('btn-delete-selected-user')?.classList.remove('hidden');
+      renderPermissionsTable();
       form.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      showToast(`已帶入 ${user.email} 至編輯表單`);
-      return;
-    }
-
-    const delBtn = e.target.closest('[data-delete-user]');
-    if (delBtn) {
-      const email = delBtn.dataset.deleteUser;
-      if (!window.confirm(`確定要從權限清單移除 ${email} 嗎？`)) return;
-      const res = await fetch(`${PROXY_BASE_URL}/api/permissions/${encodeURIComponent(email)}`, {
-        method: 'DELETE',
-        headers: buildAuthHeaders()
-      });
-      if (res.ok) {
-        showToast(`已移除 ${email}`);
-        await loadPermissionsDashboard();
-      }
+      showToast(`已帶入 ${user.email} 至上方編輯表單`);
     }
   });
 }

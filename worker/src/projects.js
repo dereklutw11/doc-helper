@@ -216,6 +216,10 @@ function mapProjectRow(row) {
     costIndirect: toNum(row.cost_indirect),
     outsourcingEstSettlement: toNum(row.outsourcing_est_settlement),
     outsourcingPaid: toNum(row.outsourcing_paid),
+    customRecognizedProgress:
+      row.custom_recognized_progress !== null && row.custom_recognized_progress !== undefined
+        ? toNum(row.custom_recognized_progress)
+        : null,
     notes: row.notes || '',
     updatedBy: row.updated_by || '',
     updatedAt: row.updated_at || ''
@@ -409,6 +413,11 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
       const pickNum = (val, oldVal) =>
         val !== undefined && val !== null && Number.isFinite(Number(val)) ? Number(val) : toNum(oldVal);
 
+      const pickPosNum = (val, oldVal) =>
+        val !== undefined && val !== null && Number.isFinite(Number(val)) && Number(val) > 0
+          ? Number(val)
+          : toNum(oldVal);
+
       await env.DB.prepare(
         `INSERT INTO managed_projects (
           proj_no, proj_name, client_name, pm_name, pm_email, status, data_ym,
@@ -426,7 +435,9 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
           budget_amount = excluded.budget_amount,
           actual_progress = excluded.actual_progress,
           planned_progress = excluded.planned_progress,
+          prev_year_cum_recognized = excluded.prev_year_cum_recognized,
           cum_actual_cost = excluded.cum_actual_cost,
+          prev_year_cum_cost = excluded.prev_year_cum_cost,
           outsourcing_payable = excluded.outsourcing_payable,
           cum_billed_amount = excluded.cum_billed_amount,
           cum_collected_amount = excluded.cum_collected_amount,
@@ -451,9 +462,9 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
           pickNum(item.budgetAmount, existing?.budget_amount),
           pickNum(item.actualProgress, existing?.actual_progress),
           pickNum(item.plannedProgress, existing?.planned_progress),
-          toNum(existing?.prev_year_cum_recognized, 0),
+          pickPosNum(item.prevYearCumRecognized, existing?.prev_year_cum_recognized),
           pickNum(item.cumActualCost, existing?.cum_actual_cost),
-          toNum(existing?.prev_year_cum_cost, 0),
+          pickPosNum(item.prevYearCumCost, existing?.prev_year_cum_cost),
           pickNum(item.outsourcingPayable, existing?.outsourcing_payable),
           pickNum(item.cumBilledAmount, existing?.cum_billed_amount),
           pickNum(item.cumCollectedAmount, existing?.cum_collected_amount),
@@ -511,13 +522,20 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
 
     const now = new Date().toISOString();
 
+    const nextCustomProg =
+      body.customRecognizedProgress === null || body.customRecognizedProgress === ''
+        ? null
+        : body.customRecognizedProgress !== undefined
+          ? Math.max(0, Math.min(1, toNum(body.customRecognizedProgress)))
+          : existing.custom_recognized_progress;
+
     await env.DB.prepare(
       `UPDATE managed_projects SET
         proj_name = ?, client_name = ?, pm_name = ?, pm_email = ?, status = ?, data_ym = ?,
         headcount = ?, dept_service_fee = ?, budget_amount = ?, actual_progress = ?, planned_progress = ?,
         prev_year_cum_recognized = ?, cum_actual_cost = ?, prev_year_cum_cost = ?, outsourcing_payable = ?,
         cum_billed_amount = ?, cum_collected_amount = ?, cost_salary = ?, cost_support = ?, cost_indirect = ?,
-        outsourcing_est_settlement = ?, outsourcing_paid = ?, notes = ?, updated_by = ?, updated_at = ?
+        outsourcing_est_settlement = ?, outsourcing_paid = ?, custom_recognized_progress = ?, notes = ?, updated_by = ?, updated_at = ?
       WHERE proj_no = ?`
     )
       .bind(
@@ -543,6 +561,7 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
         body.costIndirect !== undefined ? toNum(body.costIndirect) : existing.cost_indirect,
         body.outsourcingEstSettlement !== undefined ? toNum(body.outsourcingEstSettlement) : existing.outsourcing_est_settlement,
         body.outsourcingPaid !== undefined ? toNum(body.outsourcingPaid) : existing.outsourcing_paid,
+        nextCustomProg,
         body.notes !== undefined ? String(body.notes).trim().slice(0, 500) : existing.notes,
         access.email,
         now,
