@@ -1,6 +1,6 @@
 /**
  * Phase 2：「計畫」履約成本與利潤控管儀表板模組
- * - 內建台灣世曦 BR208「計畫服務費認定及收入認列準則」＋備忘錄 B100011634 計算引擎（盈餘認列上限預設 35%）
+ * - 內建台灣世曦 BR208「計畫服務費認定及收入認列準則」＋備忘錄 B300010813 計算引擎（已請款進度 < 85% 時盈餘認列上限 35%）
  * - 依權限自動切換：管理員看全組 6 計畫加總＋明細；計畫主辦僅看指派計畫並可更新人數（受本組人數上限檢核）
  * - 內建 What-if 情境模擬器、CSV 總表匯出、與 Chrome 一鍵同步 MIS 書籤小工具產生器
  */
@@ -255,8 +255,8 @@ function renderProjectsDashboard() {
       const totalYearCost = activeOnly.reduce((s, x) => s + x.calc.yearTotalCost, 0);
       const totalProfit = activeOnly.reduce((s, x) => s + x.calc.K, 0);
       const totalCumProfit = activeOnly.reduce((s, x) => s + x.calc.cumK, 0);
-      const totalPeople = activeOnly.reduce((s, x) => s + x.calc.headcount, 0);
-      const avgPerCapita = totalPeople > 0 ? totalProfit / totalPeople : 0;
+      const unitPeople = Number(cachedSettings.unitHeadcountLimit || cachedSettings.unitMemberCount || 0);
+      const avgPerCapita = unitPeople > 0 ? totalProfit / unitPeople : 0;
 
       kpiRow.innerHTML = `
         <div class="surface-card p-3.5">
@@ -280,7 +280,7 @@ function renderProjectsDashboard() {
           <div class="text-[10px] text-stone-400 font-mono mt-0.5">NT$ ${formatMoney(totalCumProfit)}</div>
         </div>
         <div class="surface-card p-3.5">
-          <div class="text-[11px] text-stone-500 dark:text-stone-400">全組平均人均獲利（${totalPeople} 人）</div>
+          <div class="text-[11px] text-stone-500 dark:text-stone-400">全組人均獲利（${unitPeople} 人）</div>
           <div class="text-lg font-bold font-mono mt-1 ${avgPerCapita >= 0 ? 'text-brand-700 dark:text-brand-400' : 'text-rose-600 dark:text-rose-400'}">${formatWan(avgPerCapita)}</div>
           <div class="text-[10px] text-stone-400 font-mono mt-0.5">NT$ ${formatMoney(avgPerCapita)} / 人</div>
         </div>
@@ -328,7 +328,7 @@ function renderProjectsDashboard() {
     .map(({ proj, calc }) => {
       const archivedBadge =
         proj.status === 'archived'
-          ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-stone-200 dark:bg-stone-700 text-stone-600 dark:text-stone-300 text-[10px]">已歸檔</span>'
+          ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-stone-200 dark:bg-stone-700 text-stone-600 dark:text-stone-300 text-[10px]">已結案</span>'
           : '';
       const isSelected = selectedProjNo === proj.projNo;
       const rowCls = isSelected
@@ -578,7 +578,7 @@ function renderProjectDetailPanel(proj) {
                 <span class="text-[11px] text-stone-600 dark:text-stone-300">計畫狀態</span>
                 <select name="status" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">
                   <option value="active" ${proj.status === 'active' ? 'selected' : ''}>進行中</option>
-                  <option value="archived" ${proj.status === 'archived' ? 'selected' : ''}>已結案歸檔</option>
+                  <option value="archived" ${proj.status === 'archived' ? 'selected' : ''}>已結案</option>
                 </select>
               </label>
             `
