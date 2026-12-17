@@ -47,6 +47,8 @@ import {
   transcribeAudioSmart,
   validateAudioFile
 } from './audio-transcriber.js';
+import { bindProjectsEvents, fetchUserProjectAccess, loadProjectsDashboard } from './projects.js';
+import { bindPermissionsEvents, loadPermissionsDashboard } from './permissions.js';
 
 let audioTranscribeAbortController = null;
 
@@ -165,31 +167,68 @@ function setMinutesInputMode(sourceMode) {
   updateMinutesSourceUI();
 }
 
+function setActiveTopNavVisual(activeKey) {
+  const allKeys = ['anomaly', 'letter', 'memo', 'minutes', 'projects', 'permissions'];
+  allKeys.forEach(k => {
+    const btn = document.getElementById(`mode-btn-${k}`);
+    if (!btn) return;
+    const isHidden = btn.classList.contains('hidden');
+    btn.className =
+      (isHidden ? 'hidden ' : '') +
+      (k === activeKey
+        ? 'mode-btn px-3.5 py-1 rounded-md text-xs font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-400 shadow-2xs transition'
+        : 'mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition');
+  });
+
+  document.querySelectorAll('[data-mobile-mode]').forEach(btn => {
+    const isHidden = btn.classList.contains('hidden');
+    const isActive = btn.dataset.mobileMode === activeKey;
+    btn.className =
+      (isHidden ? 'hidden ' : '') +
+      (isActive
+        ? 'mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-semibold bg-brand-600 text-white'
+        : 'mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300');
+  });
+}
+
+function showWorkspaceView(viewKey) {
+  const isDocMode = ['anomaly', 'letter', 'memo', 'minutes'].includes(viewKey);
+  document.getElementById('doc-checker-workspace')?.classList.toggle('hidden', !isDocMode);
+  document.getElementById('projects-workspace')?.classList.toggle('hidden', viewKey !== 'projects');
+  document.getElementById('permissions-workspace')?.classList.toggle('hidden', viewKey !== 'permissions');
+  setActiveTopNavVisual(viewKey);
+}
+
+function openStandaloneSection(sectionKey) {
+  if (sectionKey === 'projects') {
+    if (!appState.projectAccess?.canViewProjects) {
+      showToast('您尚未獲得「計畫」頁面存取權限');
+      return;
+    }
+    showWorkspaceView('projects');
+    loadProjectsDashboard();
+  } else if (sectionKey === 'permissions') {
+    if (!appState.projectAccess?.canManagePermissions) {
+      showToast('僅系統管理員可進入「權限」管理分頁');
+      return;
+    }
+    showWorkspaceView('permissions');
+    loadPermissionsDashboard();
+  }
+}
+
 function switchMode(modeKey, { skipToast = false, preserveInput = false } = {}) {
+  if (modeKey === 'projects' || modeKey === 'permissions') {
+    openStandaloneSection(modeKey);
+    return;
+  }
   if (!MODE_SPECS[modeKey]) return;
 
   // 先保存原模式的工作台內容，切換回來不遺失
   saveCurrentModeWorkspace();
   appState.currentMode = modeKey;
   const spec = MODE_SPECS[modeKey];
-
-  // Desktop segmented switcher
-  ['anomaly', 'letter', 'memo', 'minutes'].forEach(k => {
-    const btn = document.getElementById(`mode-btn-${k}`);
-    if (!btn) return;
-    btn.className =
-      k === modeKey
-        ? 'mode-btn px-3.5 py-1 rounded-md text-xs font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-400 shadow-2xs transition'
-        : 'mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition';
-  });
-
-  // Mobile segmented switcher
-  document.querySelectorAll('[data-mobile-mode]').forEach(btn => {
-    const isActive = btn.dataset.mobileMode === modeKey;
-    btn.className = isActive
-      ? 'mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-semibold bg-brand-600 text-white'
-      : 'mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300';
-  });
+  showWorkspaceView(modeKey);
 
   const descEl = document.getElementById('mode-description');
   if (descEl) descEl.textContent = spec.desc;
@@ -879,7 +918,7 @@ function bindEvents() {
   document.getElementById('selected-model-dropdown')?.addEventListener('change', handleModelDropdownChange);
 
   // Mode buttons (desktop + mobile)
-  ['anomaly', 'letter', 'memo', 'minutes'].forEach(modeKey => {
+  ['anomaly', 'letter', 'memo', 'minutes', 'projects', 'permissions'].forEach(modeKey => {
     document.getElementById(`mode-btn-${modeKey}`)?.addEventListener('click', () => switchMode(modeKey));
   });
   document.querySelectorAll('[data-mobile-mode]').forEach(btn => {
@@ -1153,11 +1192,24 @@ function bindEvents() {
   });
 }
 
-window.addEventListener('DOMContentLoaded', () => {
+window.addEventListener('DOMContentLoaded', async () => {
   initThemeWatcher();
   const current = getActiveModelName();
   syncModelSelectors(current);
   bindEvents();
+  bindProjectsEvents();
+  bindPermissionsEvents();
   switchMode('anomaly', { skipToast: true });
   refreshHistoryDrawer();
+
+  // 依 Cloudflare Zero Trust 登入身分動態揭露「計畫」與「權限」分頁（未授權同仁完全看不到）
+  const access = await fetchUserProjectAccess();
+  if (access?.canViewProjects) {
+    document.getElementById('mode-btn-projects')?.classList.remove('hidden');
+    document.getElementById('mobile-mode-btn-projects')?.classList.remove('hidden');
+  }
+  if (access?.canManagePermissions) {
+    document.getElementById('mode-btn-permissions')?.classList.remove('hidden');
+    document.getElementById('mobile-mode-btn-permissions')?.classList.remove('hidden');
+  }
 });

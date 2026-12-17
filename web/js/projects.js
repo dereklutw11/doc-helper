@@ -1,0 +1,789 @@
+/**
+ * Phase 2：「計畫」履約成本與利潤控管儀表板模組
+ * - 內建台灣世曦 BR208「計畫服務費認定及收入認列準則」＋備忘錄 B100011634 計算引擎（盈餘認列上限預設 35%）
+ * - 依權限自動切換：管理員看全組 6 計畫加總＋明細；計畫主辦僅看指派計畫並可更新人數（受本組人數上限檢核）
+ * - 內建 What-if 情境模擬器、CSV 總表匯出、與 Chrome 一鍵同步 MIS 書籤小工具產生器
+ */
+
+import { PROXY_BASE_URL } from './config.js';
+import { appState } from './state.js';
+import { resolveCurrentUserIdentity } from './history.js';
+import { escapeHtml, showToast } from './ui-renderer.js';
+
+let cachedProjects = [];
+let cachedSettings = {
+  unitName: '營運管理組',
+  unitHeadcountLimit: 52,
+  unitMemberCount: 0,
+  br208ProfitCapRate: 0.35,
+  br208BaseProfitRate: 0.2
+};
+let cachedUsedHeadcount = 0;
+let selectedProjNo = null;
+let showArchivedProjects = false;
+
+function buildAuthHeaders(extra = {}) {
+  const headers = { ...extra };
+  if (appState.currentUserEmail) {
+    headers['X-User-Email'] = appState.currentUserEmail;
+  }
+  return headers;
+}
+
+export function formatMoney(val) {
+  const n = Math.round(Number(val) || 0);
+  return n.toLocaleString('zh-TW');
+}
+
+export function formatWan(val) {
+  const n = Number(val) || 0;
+  if (Math.abs(n) >= 100000000) {
+    return `${(n / 100000000).toFixed(2)} 億`;
+  }
+  if (Math.abs(n) >= 10000) {
+    return `${(n / 10000).toFixed(1)} 萬`;
+  }
+  return `${Math.round(n).toLocaleString('zh-TW')} 元`;
+}
+
+export function formatPct(ratio) {
+  const n = (Number(ratio) || 0) * 100;
+  return `${n.toFixed(2)}%`;
+}
+
+/**
+ * BR208 ＋ 備忘錄 B100011634 完整計算引擎
+ */
+export function calculateBR208(proj, settings = cachedSettings, whatIf = {}) {
+  const A = Number(proj.deptServiceFee) || 0;
+  const N = Math.max(0, Math.min(1, Number(whatIf.actualProgress ?? proj.actualProgress) || 0));
+  const C = Number(proj.prevYearCumRecognized) || 0;
+  const G = Math.max(0, (Number(proj.cumActualCost) || 0) + (Number(whatIf.extraCost) || 0));
+  const prevCost = Number(proj.prevYearCumCost) || 0;
+  const yearSpent = Math.max(0, G - prevCost);
+  const I_out = Math.max(0, (Number(proj.outsourcingPayable) || 0) + (Number(whatIf.extraPayable) || 0));
+  const yearTotalCost = yearSpent + I_out;
+  const cumTotalCost = G + I_out;
+  const J = Math.max(0, (Number(proj.cumBilledAmount) || 0) + (Number(whatIf.extraBilled) || 0));
+  const headcount = Math.max(0, Number(whatIf.headcount ?? proj.headcount) || 0);
+
+  const profitCap = Number(settings?.br208ProfitCapRate) || 0.35;
+  const baseProfit = Number(settings?.br208BaseProfitRate) || 0.2;
+
+  const Q = A > 0 ? J / A : 0; // 已請款進度
+  const O = A > 0 ? (A <= 250000000 ? 0.2 : 50000000 / A) : 0; // 可容許差異
+  const P = Q + O; // 已請款進度 + 可容許差異
+
+  const S = A > 0 ? cumTotalCost / A / (1 - baseProfit) : 0; // 原值「成本指定進度」(20%)
+  const R = A > 0 ? cumTotalCost / A / (1 - profitCap) : 0; // 上限「成本指定進度」(35%)
+  const T = Q < 0.85 ? Math.min(R, Math.max(Q, S)) : Math.max(Q, S); // 成本指定進度
+
+  const M = A > 0 ? Math.max(0, Math.min(1, Math.min(N, P, T))) : 0; // 認列上限
+  const F = M > 0 ? Math.max(0, A * M - C) : 0; // 年度認列金額
+  const K = F - yearTotalCost; // 年度達成值（獲利）
+  const L = headcount > 0 ? K / headcount : 0; // 年度人均獲利
+  const costProgress = A > 0 ? cumTotalCost / A : 0;
+
+  let bottleneck = { code: 'none', label: '尚無數據', cls: 'bg-stone-100 dark:bg-stone-800 text-stone-500' };
+  if (A > 0) {
+    if (M === P && P < N && P <= T) {
+      bottleneck = {
+        code: 'billing',
+        label: '卡在請款進度',
+        cls: 'bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300'
+      };
+    } else if (M === T && T < N && T < P) {
+      bottleneck = {
+        code: 'cost',
+        label: '卡在成本指定',
+        cls: 'bg-sky-100 dark:bg-sky-900/50 text-sky-800 dark:text-sky-300'
+      };
+    } else {
+      bottleneck = {
+        code: 'progress',
+        label: '依計畫進度正常',
+        cls: 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300'
+      };
+    }
+  }
+
+  return {
+    A,
+    N,
+    C,
+    G,
+    yearSpent,
+    I_out,
+    yearTotalCost,
+    cumTotalCost,
+    J,
+    Q,
+    O,
+    P,
+    S,
+    R,
+    T,
+    M,
+    F,
+    K,
+    L,
+    costProgress,
+    headcount,
+    profitCap,
+    bottleneck
+  };
+}
+
+/**
+ * 查詢目前登入者的「計畫」與「權限」授權狀態，決定是否顯示頂部分頁
+ */
+export async function fetchUserProjectAccess() {
+  await resolveCurrentUserIdentity();
+  try {
+    const res = await fetch(`${PROXY_BASE_URL}/api/projects/me`, {
+      method: 'GET',
+      headers: buildAuthHeaders({ Accept: 'application/json' })
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    appState.projectAccess = data;
+    if (data.settings) cachedSettings = data.settings;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+export async function loadProjectsDashboard() {
+  await resolveCurrentUserIdentity();
+  const container = document.getElementById('projects-dashboard-body');
+  if (container) {
+    container.innerHTML = `<div class="p-10 text-center text-xs text-stone-400">正在載入控管計畫資料...</div>`;
+  }
+
+  try {
+    const url = `${PROXY_BASE_URL}/api/projects?includeArchived=${showArchivedProjects ? 'true' : 'false'}`;
+    const res = await fetch(url, {
+      method: 'GET',
+      headers: buildAuthHeaders({ Accept: 'application/json' })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      if (container) {
+        container.innerHTML = `<div class="p-8 text-center text-xs text-rose-600 dark:text-rose-400">${escapeHtml(data?.error || '無法載入計畫資料')}</div>`;
+      }
+      return;
+    }
+
+    cachedProjects = Array.isArray(data.projects) ? data.projects : [];
+    if (data.settings) cachedSettings = data.settings;
+    cachedUsedHeadcount = Number(data.usedHeadcount || 0);
+    renderProjectsDashboard();
+  } catch (err) {
+    console.error('Load projects error:', err);
+    if (container) {
+      container.innerHTML = `<div class="p-8 text-center text-xs text-rose-600">連線異常，無法讀取雲端計畫資料庫</div>`;
+    }
+  }
+}
+
+function renderProjectsDashboard() {
+  const isAdmin = appState.projectAccess?.role === 'admin';
+  const kpiRow = document.getElementById('projects-admin-kpi-row');
+  const adminToolbar = document.getElementById('projects-admin-toolbar');
+  const headcountPill = document.getElementById('projects-headcount-pill');
+  const bodyEl = document.getElementById('projects-dashboard-body');
+
+  if (adminToolbar) adminToolbar.classList.toggle('hidden', !isAdmin);
+  if (headcountPill) {
+    const limit = cachedSettings.unitHeadcountLimit || 52;
+    const over = cachedUsedHeadcount > limit;
+    headcountPill.textContent = `${cachedSettings.unitName || '營運管理組'} 已填報人數：${cachedUsedHeadcount} / ${limit} 人`;
+    headcountPill.className = over
+      ? 'px-2.5 py-1 rounded-md text-[11px] font-semibold bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300 font-mono'
+      : 'px-2.5 py-1 rounded-md text-[11px] font-semibold bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 font-mono';
+  }
+
+  const enriched = cachedProjects.map(p => ({
+    proj: p,
+    calc: calculateBR208(p, cachedSettings)
+  }));
+
+  // 僅管理員顯示全組加總 KPI
+  if (kpiRow) {
+    if (!isAdmin) {
+      kpiRow.classList.add('hidden');
+      kpiRow.innerHTML = '';
+    } else {
+      kpiRow.classList.remove('hidden');
+      const activeOnly = enriched.filter(x => x.proj.status === 'active');
+      const totalServiceFee = activeOnly.reduce((s, x) => s + x.calc.A, 0);
+      const totalYearRecognized = activeOnly.reduce((s, x) => s + x.calc.F, 0);
+      const totalYearCost = activeOnly.reduce((s, x) => s + x.calc.yearTotalCost, 0);
+      const totalProfit = activeOnly.reduce((s, x) => s + x.calc.K, 0);
+      const totalPeople = activeOnly.reduce((s, x) => s + x.calc.headcount, 0);
+      const avgPerCapita = totalPeople > 0 ? totalProfit / totalPeople : 0;
+
+      kpiRow.innerHTML = `
+        <div class="surface-card p-3.5">
+          <div class="text-[11px] text-stone-500 dark:text-stone-400">控管計畫總服務費（${activeOnly.length} 案）</div>
+          <div class="text-lg font-bold text-stone-900 dark:text-stone-100 font-mono mt-1">${formatWan(totalServiceFee)}</div>
+          <div class="text-[10px] text-stone-400 font-mono mt-0.5">NT$ ${formatMoney(totalServiceFee)}</div>
+        </div>
+        <div class="surface-card p-3.5">
+          <div class="text-[11px] text-stone-500 dark:text-stone-400">年度累計認列總額</div>
+          <div class="text-lg font-bold text-stone-900 dark:text-stone-100 font-mono mt-1">${formatWan(totalYearRecognized)}</div>
+          <div class="text-[10px] text-stone-400 font-mono mt-0.5">NT$ ${formatMoney(totalYearRecognized)}</div>
+        </div>
+        <div class="surface-card p-3.5">
+          <div class="text-[11px] text-stone-500 dark:text-stone-400">年度實耗成本總額</div>
+          <div class="text-lg font-bold text-stone-900 dark:text-stone-100 font-mono mt-1">${formatWan(totalYearCost)}</div>
+          <div class="text-[10px] text-stone-400 font-mono mt-0.5">NT$ ${formatMoney(totalYearCost)}</div>
+        </div>
+        <div class="surface-card p-3.5">
+          <div class="text-[11px] text-stone-500 dark:text-stone-400">年度總達成值（淨利）</div>
+          <div class="text-lg font-bold font-mono mt-1 ${totalProfit >= 0 ? 'text-brand-700 dark:text-brand-400' : 'text-rose-600 dark:text-rose-400'}">${formatWan(totalProfit)}</div>
+          <div class="text-[10px] text-stone-400 font-mono mt-0.5">NT$ ${formatMoney(totalProfit)}</div>
+        </div>
+        <div class="surface-card p-3.5">
+          <div class="text-[11px] text-stone-500 dark:text-stone-400">全組平均人均獲利（${totalPeople} 人）</div>
+          <div class="text-lg font-bold font-mono mt-1 ${avgPerCapita >= 0 ? 'text-brand-700 dark:text-brand-400' : 'text-rose-600 dark:text-rose-400'}">${formatWan(avgPerCapita)}</div>
+          <div class="text-[10px] text-stone-400 font-mono mt-0.5">盈餘認列上限 ${Math.round((cachedSettings.br208ProfitCapRate || 0.35) * 100)}%</div>
+        </div>
+      `;
+    }
+  }
+
+  if (!bodyEl) return;
+  if (enriched.length === 0) {
+    bodyEl.innerHTML = `<div class="p-10 text-center text-xs text-stone-400">目前尚無可檢視的控管計畫</div>`;
+    return;
+  }
+
+  const rowsHtml = enriched
+    .map(({ proj, calc }) => {
+      const archivedBadge =
+        proj.status === 'archived'
+          ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-stone-200 dark:bg-stone-700 text-stone-600 dark:text-stone-300 text-[10px]">已歸檔</span>'
+          : '';
+      return `
+        <tr class="hover:bg-stone-50/80 dark:hover:bg-stone-800/40 transition">
+          <td class="py-2.5 px-3">
+            <div class="font-semibold text-stone-900 dark:text-stone-100 font-mono text-xs">${escapeHtml(proj.projNo)}${archivedBadge}</div>
+            <div class="text-[11px] text-stone-500 dark:text-stone-400 line-clamp-1 max-w-[260px]" title="${escapeHtml(proj.projName)}">${escapeHtml(proj.projName || '未填寫名稱')}</div>
+          </td>
+          <td class="py-2.5 px-2.5 text-xs text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(proj.pmName || '-')}</td>
+          <td class="py-2.5 px-2.5 text-right font-mono text-xs text-stone-700 dark:text-stone-200">${proj.headcount}</td>
+          <td class="py-2.5 px-2.5 text-right font-mono text-xs text-stone-700 dark:text-stone-200 whitespace-nowrap">${formatWan(calc.A)}</td>
+          <td class="py-2.5 px-2.5 text-right font-mono text-xs text-stone-700 dark:text-stone-200">${formatPct(calc.M)}</td>
+          <td class="py-2.5 px-2.5 text-right font-mono text-xs text-stone-800 dark:text-stone-100 whitespace-nowrap">${formatWan(calc.F)}</td>
+          <td class="py-2.5 px-2.5 text-right font-mono text-xs text-stone-700 dark:text-stone-200 whitespace-nowrap">${formatWan(calc.yearTotalCost)}</td>
+          <td class="py-2.5 px-2.5 text-right font-mono text-xs font-semibold whitespace-nowrap ${calc.K >= 0 ? 'text-brand-700 dark:text-brand-400' : 'text-rose-600 dark:text-rose-400'}">${formatWan(calc.K)}</td>
+          <td class="py-2.5 px-2.5 text-right font-mono text-xs whitespace-nowrap ${calc.L >= 0 ? 'text-stone-800 dark:text-stone-100' : 'text-rose-600 dark:text-rose-400'}">${formatWan(calc.L)}</td>
+          <td class="py-2.5 px-2.5 whitespace-nowrap">
+            <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold ${calc.bottleneck.cls}">${escapeHtml(calc.bottleneck.label)}</span>
+          </td>
+          <td class="py-2.5 px-3 text-right whitespace-nowrap">
+            <button type="button" data-open-project="${escapeHtml(proj.projNo)}" class="px-2.5 py-1 rounded-md bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-brand-600 dark:hover:border-brand-400 text-stone-700 dark:text-stone-200 hover:text-brand-700 dark:hover:text-brand-400 text-[11px] font-medium transition">
+              明細／試算
+            </button>
+          </td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  bodyEl.innerHTML = `
+    <div class="overflow-x-auto">
+      <table class="w-full text-left border-collapse">
+        <thead>
+          <tr class="border-b border-stone-200 dark:border-stone-800 bg-stone-50/80 dark:bg-stone-800/50 text-[11px] text-stone-600 dark:text-stone-300">
+            <th class="py-2.5 px-3 font-semibold">計畫編號／名稱</th>
+            <th class="py-2.5 px-2.5 font-semibold">主辦</th>
+            <th class="py-2.5 px-2.5 font-semibold text-right">人數</th>
+            <th class="py-2.5 px-2.5 font-semibold text-right">部門服務費</th>
+            <th class="py-2.5 px-2.5 font-semibold text-right">認列進度</th>
+            <th class="py-2.5 px-2.5 font-semibold text-right">年度認列</th>
+            <th class="py-2.5 px-2.5 font-semibold text-right">年度成本</th>
+            <th class="py-2.5 px-2.5 font-semibold text-right">達成值</th>
+            <th class="py-2.5 px-2.5 font-semibold text-right">人均獲利</th>
+            <th class="py-2.5 px-2.5 font-semibold">認列瓶頸</th>
+            <th class="py-2.5 px-3 font-semibold text-right">操作</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-stone-100 dark:divide-stone-800">
+          ${rowsHtml}
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  if (selectedProjNo) {
+    const found = cachedProjects.find(p => p.projNo === selectedProjNo);
+    if (found) renderProjectDetailPanel(found);
+  }
+}
+
+function renderProgressBar(label, pctRatio, colorClass) {
+  const pct = Math.max(0, Math.min(100, (Number(pctRatio) || 0) * 100));
+  return `
+    <div class="space-y-1">
+      <div class="flex items-center justify-between text-[11px]">
+        <span class="text-stone-600 dark:text-stone-300">${escapeHtml(label)}</span>
+        <span class="font-mono font-semibold text-stone-800 dark:text-stone-100">${pct.toFixed(2)}%</span>
+      </div>
+      <div class="w-full h-2 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
+        <div class="h-full ${colorClass} rounded-full transition-all" style="width:${pct}%"></div>
+      </div>
+    </div>
+  `;
+}
+
+function renderProjectDetailPanel(proj) {
+  selectedProjNo = proj.projNo;
+  const panel = document.getElementById('project-detail-panel');
+  if (!panel) return;
+  panel.classList.remove('hidden');
+
+  const isAdmin = appState.projectAccess?.role === 'admin';
+  const calc = calculateBR208(proj, cachedSettings);
+  const uncollected = Math.max(0, calc.J - (Number(proj.cumCollectedAmount) || 0));
+
+  panel.innerHTML = `
+    <div class="surface-card p-4 sm:p-5 flex flex-col gap-4">
+      <div class="flex flex-wrap items-start justify-between gap-3 border-b border-stone-200 dark:border-stone-800 pb-3">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="px-2 py-0.5 rounded-md bg-brand-50 dark:bg-brand-900/50 text-brand-700 dark:text-brand-400 font-mono text-xs font-bold">${escapeHtml(proj.projNo)}</span>
+            <h3 class="font-semibold text-sm text-stone-900 dark:text-stone-100">${escapeHtml(proj.projName || '未命名計畫')}</h3>
+            <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold ${calc.bottleneck.cls}">${escapeHtml(calc.bottleneck.label)}</span>
+          </div>
+          <p class="text-[11px] text-stone-500 dark:text-stone-400 mt-1">
+            主辦：${escapeHtml(proj.pmName || '未設定')} ｜ 資料年月：${escapeHtml(proj.dataYm || '尚未同步')} ｜ 最後更新：${proj.updatedAt ? new Date(proj.updatedAt).toLocaleString('zh-TW', { hour12: false }) : '尚未更新'}
+          </p>
+        </div>
+        <button type="button" id="btn-close-project-detail" class="px-2.5 py-1 rounded-md border border-stone-200 dark:border-stone-700 text-xs text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 transition">關閉明細</button>
+      </div>
+
+      <!-- Progress & BR208 Formula Breakdown -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="p-3.5 rounded-lg bg-stone-50/80 dark:bg-stone-800/40 border border-stone-200/80 dark:border-stone-800 space-y-2.5">
+          <div class="text-xs font-semibold text-stone-800 dark:text-stone-100">四項核心進度與收款概況</div>
+          ${renderProgressBar('實際計畫進度 (N)', calc.N, 'bg-brand-600')}
+          ${renderProgressBar('可認列進度上限 (M)', calc.M, 'bg-emerald-500')}
+          ${renderProgressBar('累計成本進度（含委外應付）', calc.costProgress, 'bg-sky-500')}
+          ${renderProgressBar('累計已請款進度 (Q)', calc.Q, 'bg-amber-500')}
+          <div class="grid grid-cols-3 gap-2 pt-2 border-t border-stone-200/70 dark:border-stone-700 text-[11px]">
+            <div>
+              <div class="text-stone-400">累計已請款</div>
+              <div class="font-mono font-semibold text-stone-800 dark:text-stone-100">${formatWan(calc.J)}</div>
+            </div>
+            <div>
+              <div class="text-stone-400">累計已收款</div>
+              <div class="font-mono font-semibold text-emerald-700 dark:text-emerald-400">${formatWan(proj.cumCollectedAmount)}</div>
+            </div>
+            <div>
+              <div class="text-stone-400">應收未收款</div>
+              <div class="font-mono font-semibold text-amber-700 dark:text-amber-400">${formatWan(uncollected)}</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-lg bg-stone-50/80 dark:bg-stone-800/40 border border-stone-200/80 dark:border-stone-800 space-y-2">
+          <div class="text-xs font-semibold text-stone-800 dark:text-stone-100">BR208 認列上限三關比對（取最小值）</div>
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="p-2 rounded-md bg-white dark:bg-stone-900 border ${calc.M === calc.N ? 'border-brand-500' : 'border-stone-200 dark:border-stone-700'}">
+              <div class="text-[10px] text-stone-500">1. 實際計畫進度 N</div>
+              <div class="font-mono font-bold text-sm text-stone-900 dark:text-stone-100 mt-0.5">${formatPct(calc.N)}</div>
+            </div>
+            <div class="p-2 rounded-md bg-white dark:bg-stone-900 border ${calc.M === calc.P ? 'border-amber-500' : 'border-stone-200 dark:border-stone-700'}">
+              <div class="text-[10px] text-stone-500">2. 請款+容許差異 P</div>
+              <div class="font-mono font-bold text-sm text-stone-900 dark:text-stone-100 mt-0.5">${formatPct(calc.P)}</div>
+            </div>
+            <div class="p-2 rounded-md bg-white dark:bg-stone-900 border ${calc.M === calc.T ? 'border-sky-500' : 'border-stone-200 dark:border-stone-700'}">
+              <div class="text-[10px] text-stone-500">3. 成本指定進度 T</div>
+              <div class="font-mono font-bold text-sm text-stone-900 dark:text-stone-100 mt-0.5">${formatPct(calc.T)}</div>
+            </div>
+          </div>
+          <div class="text-[11px] text-stone-500 dark:text-stone-400 space-y-1 pt-1">
+            <div>・可容許差異 (O)：<span class="font-mono">${formatPct(calc.O)}</span>（≤2.5 億為 20%，超過 2.5 億固定 5,000 萬）</div>
+            <div>・成本指定原值 (20%)：<span class="font-mono">${formatPct(calc.S)}</span> ｜ 上限 (${Math.round(calc.profitCap * 100)}%)：<span class="font-mono">${formatPct(calc.R)}</span></div>
+            <div>・委外預估結算：<span class="font-mono">${formatWan(proj.outsourcingEstSettlement)}</span> ｜ 委外已付：<span class="font-mono">${formatWan(proj.outsourcingPaid)}</span> ｜ 委外應付暫估：<span class="font-mono">${formatWan(proj.outsourcingPayable)}</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- What-If Simulator -->
+      <div class="p-3.5 rounded-lg bg-brand-50/40 dark:bg-brand-900/15 border border-brand-200/80 dark:border-brand-800/60 space-y-3">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <span class="text-xs font-semibold text-brand-900 dark:text-brand-200 flex items-center gap-1.5">
+            <i class="ph-bold ph-sliders text-brand-600 dark:text-brand-400"></i>
+            What-if 情境模擬試算（不更動資料庫，即時看結果）
+          </span>
+          <button type="button" id="btn-reset-whatif" class="text-[11px] text-brand-700 dark:text-brand-400 hover:underline">重設試算</button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+          <label class="flex flex-col gap-1">
+            <span class="text-[11px] text-stone-600 dark:text-stone-300">假設新增請款金額（萬元）</span>
+            <input type="number" step="10" id="whatif-extra-billed" value="0" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono text-xs" />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-[11px] text-stone-600 dark:text-stone-300">假設新增委外應付（萬元）</span>
+            <input type="number" step="10" id="whatif-extra-payable" value="0" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono text-xs" />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-[11px] text-stone-600 dark:text-stone-300">假設調整人數（人）</span>
+            <input type="number" step="0.5" min="0" id="whatif-headcount" value="${proj.headcount}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono text-xs" />
+          </label>
+        </div>
+        <div id="whatif-result-strip" class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-xs"></div>
+      </div>
+
+      <!-- Edit Form (PM: Headcount & Notes; Admin: All Fields) -->
+      <form id="project-edit-form" class="p-3.5 rounded-lg bg-white dark:bg-stone-900/70 border border-stone-200 dark:border-stone-800 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold text-stone-800 dark:text-stone-100">
+            ${isAdmin ? '更新計畫數據（管理員完整權限）' : '更新本計畫人數與備註（計畫主辦權限）'}
+          </span>
+          <span class="text-[11px] text-stone-400">全組人數上限：${cachedSettings.unitHeadcountLimit} 人</span>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+          <label class="flex flex-col gap-1">
+            <span class="text-[11px] text-stone-600 dark:text-stone-300 font-medium">本年度計畫人數</span>
+            <input type="number" step="0.5" min="0" name="headcount" value="${proj.headcount}" class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+          </label>
+          ${
+            isAdmin
+              ? `
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] text-stone-600 dark:text-stone-300">部門服務費（元）</span>
+              <input type="number" name="deptServiceFee" value="${proj.deptServiceFee}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] text-stone-600 dark:text-stone-300">實際計畫進度（%）</span>
+              <input type="number" step="0.01" name="actualProgressPct" value="${(proj.actualProgress * 100).toFixed(2)}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] text-stone-600 dark:text-stone-300">至去年累計認列（元）</span>
+              <input type="number" name="prevYearCumRecognized" value="${proj.prevYearCumRecognized}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] text-stone-600 dark:text-stone-300">累計實支成本（元）</span>
+              <input type="number" name="cumActualCost" value="${proj.cumActualCost}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] text-stone-600 dark:text-stone-300">至去年累計成本（元）</span>
+              <input type="number" name="prevYearCumCost" value="${proj.prevYearCumCost}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] text-stone-600 dark:text-stone-300">委外應付暫估（元）</span>
+              <input type="number" name="outsourcingPayable" value="${proj.outsourcingPayable}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] text-stone-600 dark:text-stone-300">累計已請款金額（元）</span>
+              <input type="number" name="cumBilledAmount" value="${proj.cumBilledAmount}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] text-stone-600 dark:text-stone-300">累計已收款金額（元）</span>
+              <input type="number" name="cumCollectedAmount" value="${proj.cumCollectedAmount}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] text-stone-600 dark:text-stone-300">委外預估結算（元）</span>
+              <input type="number" name="outsourcingEstSettlement" value="${proj.outsourcingEstSettlement}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] text-stone-600 dark:text-stone-300">主辦姓名</span>
+              <input type="text" name="pmName" value="${escapeHtml(proj.pmName)}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[11px] text-stone-600 dark:text-stone-300">計畫狀態</span>
+              <select name="status" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">
+                <option value="active" ${proj.status === 'active' ? 'selected' : ''}>進行中</option>
+                <option value="archived" ${proj.status === 'archived' ? 'selected' : ''}>已結案歸檔</option>
+              </select>
+            </label>
+          `
+              : ''
+          }
+        </div>
+
+        <label class="flex flex-col gap-1 text-xs">
+          <span class="text-[11px] text-stone-600 dark:text-stone-300">執行備註</span>
+          <input type="text" name="notes" value="${escapeHtml(proj.notes)}" placeholder="例：9、10月估驗款預計下週請款..." class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950" />
+        </label>
+
+        <div class="flex items-center justify-between pt-1">
+          ${
+            isAdmin
+              ? `<button type="button" id="btn-delete-project" class="px-2.5 py-1.5 rounded-md text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition">刪除此計畫</button>`
+              : '<span></span>'
+          }
+          <button type="submit" class="px-4 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold transition">儲存更新</button>
+        </div>
+      </form>
+    </div>
+  `;
+
+  const updateWhatIf = () => {
+    const extraBilled = (Number(document.getElementById('whatif-extra-billed')?.value) || 0) * 10000;
+    const extraPayable = (Number(document.getElementById('whatif-extra-payable')?.value) || 0) * 10000;
+    const hc = Number(document.getElementById('whatif-headcount')?.value);
+    const sim = calculateBR208(proj, cachedSettings, {
+      extraBilled,
+      extraPayable,
+      headcount: Number.isFinite(hc) ? hc : proj.headcount
+    });
+    const diffK = sim.K - calc.K;
+    const strip = document.getElementById('whatif-result-strip');
+    if (strip) {
+      strip.innerHTML = `
+        <div class="p-2 rounded bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-700">
+          <div class="text-[10px] text-stone-400">試算認列進度</div>
+          <div class="font-mono font-bold text-stone-900 dark:text-stone-100">${formatPct(sim.M)}</div>
+        </div>
+        <div class="p-2 rounded bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-700">
+          <div class="text-[10px] text-stone-400">試算年度認列</div>
+          <div class="font-mono font-bold text-stone-900 dark:text-stone-100">${formatWan(sim.F)}</div>
+        </div>
+        <div class="p-2 rounded bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-700">
+          <div class="text-[10px] text-stone-400">試算達成值 (${diffK >= 0 ? '+' : ''}${formatWan(diffK)})</div>
+          <div class="font-mono font-bold ${sim.K >= 0 ? 'text-brand-700 dark:text-brand-400' : 'text-rose-600'}">${formatWan(sim.K)}</div>
+        </div>
+        <div class="p-2 rounded bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-700">
+          <div class="text-[10px] text-stone-400">試算人均獲利</div>
+          <div class="font-mono font-bold text-stone-900 dark:text-stone-100">${formatWan(sim.L)}</div>
+        </div>
+      `;
+    }
+  };
+  updateWhatIf();
+
+  ['whatif-extra-billed', 'whatif-extra-payable', 'whatif-headcount'].forEach(id => {
+    document.getElementById(id)?.addEventListener('input', updateWhatIf);
+  });
+  document.getElementById('btn-reset-whatif')?.addEventListener('click', () => {
+    const b = document.getElementById('whatif-extra-billed');
+    const p = document.getElementById('whatif-extra-payable');
+    const h = document.getElementById('whatif-headcount');
+    if (b) b.value = '0';
+    if (p) p.value = '0';
+    if (h) h.value = String(proj.headcount);
+    updateWhatIf();
+  });
+
+  document.getElementById('btn-close-project-detail')?.addEventListener('click', () => {
+    selectedProjNo = null;
+    panel.classList.add('hidden');
+  });
+
+  document.getElementById('project-edit-form')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const payload = {
+      headcount: Number(fd.get('headcount') || 0),
+      notes: String(fd.get('notes') || '')
+    };
+    if (isAdmin) {
+      payload.deptServiceFee = Number(fd.get('deptServiceFee') || 0);
+      payload.actualProgress = (Number(fd.get('actualProgressPct') || 0)) / 100;
+      payload.prevYearCumRecognized = Number(fd.get('prevYearCumRecognized') || 0);
+      payload.cumActualCost = Number(fd.get('cumActualCost') || 0);
+      payload.prevYearCumCost = Number(fd.get('prevYearCumCost') || 0);
+      payload.outsourcingPayable = Number(fd.get('outsourcingPayable') || 0);
+      payload.cumBilledAmount = Number(fd.get('cumBilledAmount') || 0);
+      payload.cumCollectedAmount = Number(fd.get('cumCollectedAmount') || 0);
+      payload.outsourcingEstSettlement = Number(fd.get('outsourcingEstSettlement') || 0);
+      payload.pmName = String(fd.get('pmName') || '');
+      payload.status = String(fd.get('status') || 'active');
+    }
+
+    try {
+      const res = await fetch(`${PROXY_BASE_URL}/api/projects/${encodeURIComponent(proj.projNo)}`, {
+        method: 'PUT',
+        headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data?.error || '儲存失敗');
+        return;
+      }
+      showToast(`已更新計畫 ${proj.projNo} 資料！`);
+      await loadProjectsDashboard();
+    } catch {
+      showToast('儲存失敗，請檢查網路連線');
+    }
+  });
+
+  document.getElementById('btn-delete-project')?.addEventListener('click', async () => {
+    if (!window.confirm(`確定要永久刪除控管計畫 ${proj.projNo} 嗎？若僅結案建議改為「已結案歸檔」。`)) return;
+    try {
+      const res = await fetch(`${PROXY_BASE_URL}/api/projects/${encodeURIComponent(proj.projNo)}`, {
+        method: 'DELETE',
+        headers: buildAuthHeaders()
+      });
+      if (res.ok) {
+        selectedProjNo = null;
+        panel.classList.add('hidden');
+        showToast(`已刪除計畫 ${proj.projNo}`);
+        await loadProjectsDashboard();
+      }
+    } catch {
+      showToast('刪除失敗');
+    }
+  });
+}
+
+/**
+ * 產生 Chrome 書籤小工具（Bookmarklet）：
+ * 在公司內網 ona.ceci.com.tw 頁面點一下，即自動擷取所有進行中控管計畫的成本、收款、進度與委外預估結算，
+ * 並一鍵同步至 Cloudflare D1！
+ */
+export function buildMisSyncBookmarkletCode() {
+  const projNos = cachedProjects
+    .filter(p => p.status === 'active')
+    .map(p => p.projNo);
+  const targets = projNos.length > 0 ? projNos : ['13120', '14124', '15091', '15138', '16937', '16938'];
+  const email = appState.currentUserEmail || 'derek.lu@ceci.com.tw';
+
+  const script = `(async()=>{if(!location.hostname.includes('ceci.com.tw')){alert('請先開啟公司內網 ona.ceci.com.tw（例如計畫名單頁）再點擊此書籤！');return;}const list=${JSON.stringify(targets)};const box=document.createElement('div');box.style.cssText='position:fixed;top:16px;right:16px;z-index:999999;background:#141413;color:#f4f3ee;padding:14px 18px;border-radius:10px;font:13px/1.6 sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35);max-width:340px;border:1px solid #34d399;';box.textContent='準備同步 '+list.length+' 個計畫...';document.body.appendChild(box);const num=s=>Number(String(s||'').replace(/[^0-9.-]/g,''))||0;const out=[];for(let i=0;i<list.length;i++){const no=list[i];box.textContent='正在擷取 '+no+' ('+(i+1)+'/'+list.length+')...';const item={projNo:no};try{const r1=await fetch('https://ona.ceci.com.tw/Application/PJM/IncomeAndCost/ProjIncomeAndCost/ProjectCost/Index?ProjNo='+no,{credentials:'include'});const t1=await r1.text();const mFee=t1.match(/服務費[：:]\\s*([\\d,]+)/);if(mFee)item.deptServiceFee=num(mFee[1]);const mCol=t1.match(/已收款[^：:]*[：:]\\s*([\\d,]+)/);if(mCol)item.cumCollectedAmount=num(mCol[1]);const mPm=t1.match(/主辦工程師[：:]\\s*([^<\\s]+)/);if(mPm)item.pmName=mPm[1].trim();const mPay=t1.match(/委外應付成本([\\d,]+)元/);if(mPay)item.outsourcingPayable=num(mPay[1]);const d1=new DOMParser().parseFromString(t1,'text/html');d1.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td,th')].map(x=>x.textContent.trim());if(c[0]==='總計'){item.cumActualCost=num(c[4]);item.budgetAmount=num(c[6]);const p=num(c[8]);if(p>0)item.actualProgress=p/100;}else if(c[0]&&c[0].includes('人員薪資')&&!c[0].includes('業務推廣')){item.costSalary=num(c[4]);}else if(c[0]&&c[0].includes('配合工作費')){item.costSupport=num(c[4]);}else if(c[0]==='間接成本'){item.costIndirect=num(c[4]);}});}catch(e){}try{const r2=await fetch('https://ona.ceci.com.tw/Application/PJM/IncomeAndCost/ProjIncomeAndCost/ProjectIncome/Index?ProjNo='+no,{credentials:'include'});const d2=new DOMParser().parseFromString(await r2.text(),'text/html');d2.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td,th')].map(x=>x.textContent.trim());if(c[0]==='合計'&&!item.cumBilledAmount){item.cumBilledAmount=num(c[2]);if(num(c[5])>0)item.cumCollectedAmount=num(c[5]);}});}catch(e){}try{const r3=await fetch('https://ona.ceci.com.tw/Application/FNE/Outsourcing/OutsourcingPayment.aspx?strPjNo='+no+'IS',{credentials:'include'});const t3=await r3.text();const d3=new DOMParser().parseFromString(t3,'text/html');let est=0,paid=0;d3.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td')].map(x=>x.textContent.trim());if(c.length>=6&&/^[\\d,]+$/.test(c[3]||'')){est+=num(c[3]);paid+=num(c[5]);}});if(est>0)item.outsourcingEstSettlement=est;if(paid>0)item.outsourcingPaid=paid;}catch(e){}out.push(item);}box.textContent='正在推送至公文小老師雲端資料庫...';try{const res=await fetch('${PROXY_BASE_URL}/api/projects/sync',{method:'POST',headers:{'Content-Type':'application/json','X-User-Email':'${email}'},body:JSON.stringify({projects:out})});const j=await res.json();if(res.ok){box.textContent='同步完成！已更新 '+j.count+' 個計畫，請回「計畫」分頁重新整理檢視。';}else{box.textContent='同步失敗：'+(j.error||res.status);}}catch(err){box.textContent='推送失敗：'+err.message;}setTimeout(()=>box.remove(),7000);})();`;
+
+  return `javascript:${encodeURIComponent(script)}`;
+}
+
+function exportProjectsCsv() {
+  if (cachedProjects.length === 0) {
+    showToast('目前無計畫資料可匯出');
+    return;
+  }
+  const headers = [
+    '計畫編號',
+    '計畫名稱',
+    '主辦',
+    '人數',
+    '部門服務費',
+    '實際計畫進度(%)',
+    '認列進度(%)',
+    '年度認列金額',
+    '年度實耗成本',
+    '累計已請款',
+    '年度達成值',
+    '年度人均獲利',
+    '認列瓶頸',
+    '備註'
+  ];
+  const rows = cachedProjects.map(p => {
+    const c = calculateBR208(p, cachedSettings);
+    return [
+      p.projNo,
+      p.projName,
+      p.pmName,
+      p.headcount,
+      Math.round(c.A),
+      (c.N * 100).toFixed(2),
+      (c.M * 100).toFixed(2),
+      Math.round(c.F),
+      Math.round(c.yearTotalCost),
+      Math.round(c.J),
+      Math.round(c.K),
+      Math.round(c.L),
+      c.bottleneck.label,
+      p.notes
+    ]
+      .map(v => `"${String(v ?? '').replace(/"/g, '""')}"`)
+      .join(',');
+  });
+  const csv = `\ufeff${headers.join(',')}\n${rows.join('\n')}`;
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `營運管理組計畫執行概況_${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast('已匯出計畫執行概況 CSV（可直接以 Excel 開啟）！');
+}
+
+export function bindProjectsEvents() {
+  document.getElementById('projects-dashboard-body')?.addEventListener('click', e => {
+    const btn = e.target.closest('[data-open-project]');
+    if (!btn) return;
+    const proj = cachedProjects.find(p => p.projNo === btn.dataset.openProject);
+    if (proj) renderProjectDetailPanel(proj);
+  });
+
+  document.getElementById('btn-refresh-projects')?.addEventListener('click', () => {
+    loadProjectsDashboard();
+    showToast('已重新整理最新計畫數據');
+  });
+
+  document.getElementById('toggle-archived-projects')?.addEventListener('change', e => {
+    showArchivedProjects = Boolean(e.target.checked);
+    loadProjectsDashboard();
+  });
+
+  document.getElementById('btn-export-projects-csv')?.addEventListener('click', exportProjectsCsv);
+
+  // Add Project Modal
+  document.getElementById('btn-open-add-project')?.addEventListener('click', () => {
+    document.getElementById('modal-add-project')?.classList.remove('hidden');
+  });
+  document.getElementById('btn-close-add-project')?.addEventListener('click', () => {
+    document.getElementById('modal-add-project')?.classList.add('hidden');
+  });
+  document.getElementById('form-add-project')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const payload = {
+      projNo: String(fd.get('projNo') || '').trim(),
+      projName: String(fd.get('projName') || '').trim(),
+      pmName: String(fd.get('pmName') || '').trim(),
+      headcount: Number(fd.get('headcount') || 0),
+      deptServiceFee: Number(fd.get('deptServiceFee') || 0)
+    };
+    try {
+      const res = await fetch(`${PROXY_BASE_URL}/api/projects`, {
+        method: 'POST',
+        headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data?.error || '新增計畫失敗');
+        return;
+      }
+      e.target.reset();
+      document.getElementById('modal-add-project')?.classList.add('hidden');
+      showToast(`已新增控管計畫 ${data.project.projNo}`);
+      await loadProjectsDashboard();
+    } catch {
+      showToast('新增計畫失敗');
+    }
+  });
+
+  // Chrome Bookmarklet Modal
+  document.getElementById('btn-open-mis-sync')?.addEventListener('click', () => {
+    const code = buildMisSyncBookmarkletCode();
+    const dragLink = document.getElementById('mis-bookmarklet-link');
+    const codeBox = document.getElementById('mis-bookmarklet-code');
+    if (dragLink) dragLink.setAttribute('href', code);
+    if (codeBox) codeBox.value = code;
+    document.getElementById('modal-mis-sync')?.classList.remove('hidden');
+  });
+  document.getElementById('btn-close-mis-sync')?.addEventListener('click', () => {
+    document.getElementById('modal-mis-sync')?.classList.add('hidden');
+  });
+  document.getElementById('btn-copy-bookmarklet')?.addEventListener('click', async () => {
+    const code = document.getElementById('mis-bookmarklet-code')?.value || '';
+    if (!code) return;
+    await navigator.clipboard.writeText(code);
+    showToast('已複製書籤程式碼！請於 Chrome 書籤列新增書籤並貼在「網址」欄位');
+  });
+}
+
+export function getCachedProjectNumbers() {
+  return cachedProjects.map(p => ({ projNo: p.projNo, projName: p.projName }));
+}

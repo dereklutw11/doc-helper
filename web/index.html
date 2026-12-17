@@ -79,6 +79,8 @@
         <button type="button" id="mode-btn-letter" class="mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">函稿</button>
         <button type="button" id="mode-btn-memo" class="mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">簽辦</button>
         <button type="button" id="mode-btn-minutes" class="mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">紀錄</button>
+        <button type="button" id="mode-btn-projects" class="hidden mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">計畫</button>
+        <button type="button" id="mode-btn-permissions" class="hidden mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">權限</button>
       </nav>
 
       <!-- Right Controls -->
@@ -120,11 +122,13 @@
       <button type="button" data-mobile-mode="letter" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">函稿</button>
       <button type="button" data-mobile-mode="memo" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">簽辦</button>
       <button type="button" data-mobile-mode="minutes" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">紀錄</button>
+      <button type="button" data-mobile-mode="projects" id="mobile-mode-btn-projects" class="hidden mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">計畫</button>
+      <button type="button" data-mobile-mode="permissions" id="mobile-mode-btn-permissions" class="hidden mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">權限</button>
     </div>
   </header>
 
   <!-- Main Workspace: Split Left Input / Right Tabbed Results -->
-  <main class="flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 py-4 sm:py-5 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
+  <main id="doc-checker-workspace" class="flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 py-4 sm:py-5 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
 
     <!-- LEFT COLUMN: Clean Input Workbench (5 cols) -->
     <section class="min-w-0 w-full lg:col-span-5 flex flex-col gap-3 lg:sticky lg:top-20">
@@ -616,6 +620,219 @@
       </div>
     </section>
   </main>
+
+  <!-- PHASE 2: Standalone Full-Width "計畫" (Projects Cost & Profit Dashboard) -->
+  <section id="projects-workspace" class="hidden flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 py-5 flex flex-col gap-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 class="text-base font-bold text-stone-900 dark:text-stone-100 flex items-center gap-2">
+          <i class="ph-fill ph-chart-line-up text-brand-600 dark:text-brand-400"></i>
+          <span>控管計畫履約成本與利潤儀表板</span>
+          <span id="projects-headcount-pill" class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 font-mono">營運管理組 人數檢核中...</span>
+        </h2>
+        <p class="text-xs text-stone-500 dark:text-stone-400 mt-0.5">依據 BR208 準則與備忘錄 B100011634 自動試算認列上限、達成值與人均獲利</p>
+      </div>
+
+      <div class="flex items-center flex-wrap gap-2">
+        <div id="projects-admin-toolbar" class="hidden flex items-center flex-wrap gap-2">
+          <button type="button" id="btn-open-mis-sync" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+            <i class="ph-bold ph-lightning"></i>
+            <span>Chrome 一鍵同步 MIS</span>
+          </button>
+          <button type="button" id="btn-open-add-project" class="px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-brand-600 text-stone-700 dark:text-stone-200 text-xs font-medium flex items-center gap-1 transition">
+            <i class="ph ph-plus"></i>
+            <span>新增計畫</span>
+          </button>
+          <label class="inline-flex items-center gap-1.5 text-xs text-stone-600 dark:text-stone-300 cursor-pointer px-2">
+            <input type="checkbox" id="toggle-archived-projects" class="accent-brand-600 rounded" />
+            <span>顯示已歸檔</span>
+          </label>
+        </div>
+        <button type="button" id="btn-export-projects-csv" class="px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 text-xs font-medium flex items-center gap-1 transition">
+          <i class="ph ph-file-csv"></i>
+          <span>匯出 CSV</span>
+        </button>
+        <button type="button" id="btn-refresh-projects" class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-700 text-stone-600 dark:text-stone-300 text-xs transition" title="重新整理">
+          <i class="ph ph-arrows-clockwise"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Admin Team KPI Summary Cards -->
+    <div id="projects-admin-kpi-row" class="hidden grid grid-cols-2 lg:grid-cols-5 gap-3"></div>
+
+    <!-- Projects Overview Table Card -->
+    <div class="surface-card overflow-hidden">
+      <div id="projects-dashboard-body"></div>
+    </div>
+
+    <!-- Expandable Project Detail + BR208 + What-if Simulator -->
+    <div id="project-detail-panel" class="hidden"></div>
+  </section>
+
+  <!-- PHASE 2: Standalone Full-Width "權限" (Permissions & Unit Membership Management - Admin Only) -->
+  <section id="permissions-workspace" class="hidden flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 py-5 flex flex-col gap-4">
+    <div>
+      <h2 class="text-base font-bold text-stone-900 dark:text-stone-100 flex items-center gap-2">
+        <i class="ph-fill ph-shield-check text-brand-600 dark:text-brand-400"></i>
+        <span>人員權限與營運管理組人數控管</span>
+      </h2>
+      <p class="text-xs text-stone-500 dark:text-stone-400 mt-0.5">區分「營運管理組」與「其他組別」同仁，確保計畫人數上限檢核與人均獲利統計不受跨組帳號干擾</p>
+    </div>
+
+    <!-- Unit Headcount Limit & BR208 Config Card -->
+    <div class="surface-card p-4 flex flex-wrap items-end justify-between gap-4">
+      <div class="flex flex-wrap items-end gap-3 text-xs">
+        <label class="flex flex-col gap-1">
+          <span class="font-medium text-stone-700 dark:text-stone-200">營運管理組總人數上限（人）</span>
+          <input type="number" id="setting-unit-headcount-limit" min="1" max="500" value="52" class="w-32 px-2.5 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="font-medium text-stone-700 dark:text-stone-200">BR208 盈餘認列率上限（%）</span>
+          <input type="number" id="setting-br208-cap-pct" min="10" max="40" value="35" class="w-28 px-2.5 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+        </label>
+        <button type="button" id="btn-sync-headcount-from-unit" class="px-3 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 font-medium transition">
+          帶入本組名單人數
+        </button>
+        <button type="button" id="btn-save-unit-settings" class="px-3.5 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold transition">
+          儲存參數
+        </button>
+      </div>
+      <div id="setting-unit-member-count" class="text-xs font-medium text-brand-700 dark:text-brand-400"></div>
+    </div>
+
+    <!-- Add / Edit User + Bulk Import Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <form id="form-save-permission" class="lg:col-span-7 surface-card p-4 space-y-3 text-xs">
+        <div class="font-semibold text-stone-800 dark:text-stone-100">新增／編輯人員權限與負責計畫</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <label class="flex flex-col gap-1">
+            <span class="text-stone-600 dark:text-stone-300">公司信箱 Email *</span>
+            <input type="email" name="email" required placeholder="claudine@ceci.com.tw" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-stone-600 dark:text-stone-300">同仁姓名</span>
+            <input type="text" name="displayName" placeholder="例：吳心琪" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950" />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-stone-600 dark:text-stone-300">所屬組別（影響人數統計）</span>
+            <select name="isInUnit" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">
+              <option value="true" selected>本組（營運管理組）</option>
+              <option value="false">其他組別同仁（不計入本組人數）</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-stone-600 dark:text-stone-300">系統角色</span>
+            <select name="role" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">
+              <option value="user">一般同仁（僅使用公文小老師）</option>
+              <option value="pm">計畫主辦（可檢視指派計畫＋更新人數）</option>
+              <option value="admin">總控管理員（檢視全部計畫＋權限管理）</option>
+            </select>
+          </label>
+        </div>
+        <div class="space-y-1.5">
+          <span class="text-stone-600 dark:text-stone-300 block">指派可檢視的控管計畫（角色為「計畫主辦」時勾選）</span>
+          <div id="perm-assigned-projects-box" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <div class="flex justify-end">
+          <button type="submit" class="px-4 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold transition">儲存人員權限</button>
+        </div>
+      </form>
+
+      <div class="lg:col-span-5 surface-card p-4 flex flex-col gap-2.5 text-xs">
+        <div class="font-semibold text-stone-800 dark:text-stone-100">批次匯入同仁名單（依組別標記）</div>
+        <textarea id="perm-bulk-emails" rows="5" placeholder="一行貼上一個 Email，例如：&#10;a@ceci.com.tw&#10;b@ceci.com.tw" class="w-full p-2.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50/50 dark:bg-stone-950 font-mono text-xs resize-none"></textarea>
+        <div class="flex items-center justify-between gap-2">
+          <select id="perm-bulk-is-unit" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-xs">
+            <option value="true" selected>標記為：營運管理組</option>
+            <option value="false">標記為：其他組別</option>
+          </select>
+          <button type="button" id="btn-bulk-import-users" class="px-3.5 py-1.5 rounded-lg bg-stone-800 dark:bg-brand-600 hover:bg-stone-700 text-white font-semibold transition">批次匯入</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Users Table Card -->
+    <div class="surface-card overflow-hidden">
+      <div class="p-3 border-b border-stone-200 dark:border-stone-800 flex flex-wrap items-center justify-between gap-2 bg-stone-50/50 dark:bg-stone-800/30 text-xs">
+        <input type="text" id="perm-search-input" placeholder="搜尋信箱、姓名或計畫編號..." class="w-64 px-3 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950" />
+        <select id="perm-filter-unit" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">
+          <option value="all">全部組別</option>
+          <option value="unit">僅顯示：營運管理組</option>
+          <option value="other">僅顯示：其他組別</option>
+        </select>
+      </div>
+      <div id="permissions-table-body"></div>
+    </div>
+  </section>
+
+  <!-- Add Project Modal -->
+  <div id="modal-add-project" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <form id="form-add-project" class="surface-card max-w-md w-full p-5 space-y-3 text-xs">
+      <div class="flex items-center justify-between">
+        <h3 class="font-semibold text-sm text-stone-900 dark:text-stone-100">新增控管計畫</h3>
+        <button type="button" id="btn-close-add-project" class="text-stone-400 hover:text-stone-700"><i class="ph ph-x text-base"></i></button>
+      </div>
+      <label class="flex flex-col gap-1">
+        <span>計畫編號 *</span>
+        <input type="text" name="projNo" required placeholder="例：17001" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+      </label>
+      <label class="flex flex-col gap-1">
+        <span>計畫名稱 *</span>
+        <input type="text" name="projName" required placeholder="請輸入計畫全銜" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950" />
+      </label>
+      <div class="grid grid-cols-2 gap-2.5">
+        <label class="flex flex-col gap-1">
+          <span>主辦姓名</span>
+          <input type="text" name="pmName" placeholder="例：王小明" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950" />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span>本年度人數</span>
+          <input type="number" step="0.5" min="0" name="headcount" value="0" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+        </label>
+      </div>
+      <label class="flex flex-col gap-1">
+        <span>部門服務費（元，可先留 0 待 MIS 同步）</span>
+        <input type="number" name="deptServiceFee" value="0" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+      </label>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="submit" class="px-4 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold transition">建立計畫</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Chrome Bookmarklet MIS Sync Guide Modal -->
+  <div id="modal-mis-sync" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="surface-card max-w-lg w-full p-5 space-y-3.5 text-xs">
+      <div class="flex items-center justify-between">
+        <h3 class="font-semibold text-sm text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
+          <i class="ph-bold ph-lightning text-brand-600 dark:text-brand-400"></i>
+          <span>Chrome 書籤一鍵同步公司 MIS 數據</span>
+        </h3>
+        <button type="button" id="btn-close-mis-sync" class="text-stone-400 hover:text-stone-700"><i class="ph ph-x text-base"></i></button>
+      </div>
+      <p class="text-stone-600 dark:text-stone-300 leading-relaxed">
+        此書籤只在您的公司本機瀏覽器內執行（直接沿用您已登入的 <code>ona.ceci.com.tw</code> 狀態，<strong>不儲存任何公司密碼</strong>），會自動抓取所有進行中控管計畫的成本、請款、收款、進度與委外預估結算並同步到雲端。
+      </p>
+      <div class="p-3 rounded-lg bg-brand-50/60 dark:bg-brand-900/25 border border-brand-200/80 dark:border-brand-700/60 space-y-2">
+        <div class="font-semibold text-brand-900 dark:text-brand-200">安裝方式（只需做一次）：</div>
+        <ol class="list-decimal list-inside space-y-1 text-stone-700 dark:text-stone-200">
+          <li>直接把下方綠色按鈕<strong>拖曳到 Chrome 書籤列</strong>（或點「複製程式碼」手動貼到新書籤的網址欄）。</li>
+          <li>開啟任一公司內網 <code>ona.ceci.com.tw</code> 頁面（例如計畫名單）。</li>
+          <li>點一下書籤列的「<strong>⚡ 一鍵同步 MIS 計畫</strong>」，等待約 10 秒顯示同步完成即可！</li>
+        </ol>
+        <div class="flex items-center gap-2 pt-1">
+          <a id="mis-bookmarklet-link" href="#" class="px-3.5 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold inline-flex items-center gap-1.5 cursor-grab shadow-xs">
+            <span>⚡ 一鍵同步 MIS 計畫</span>
+          </a>
+          <button type="button" id="btn-copy-bookmarklet" class="px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 font-medium hover:bg-stone-100 transition">
+            複製書籤程式碼
+          </button>
+        </div>
+      </div>
+      <textarea id="mis-bookmarklet-code" rows="3" readonly class="w-full p-2 rounded-md border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 font-mono text-[10px] text-stone-500"></textarea>
+    </div>
+  </div>
 
   <!-- History Drawer -->
   <div id="history-drawer" class="hidden fixed inset-0 z-50 flex justify-end">

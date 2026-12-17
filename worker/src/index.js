@@ -11,6 +11,7 @@
 import { authenticateRequest } from './auth.js';
 import { handleAudioRequest } from './audio.js';
 import { handleHistoryRequest } from './history.js';
+import { handlePermissionsRequest, handleProjectsRequest } from './projects.js';
 
 const MAX_PAYLOAD_BYTES = 20 * 1024 * 1024; // 20MB (對齊 Google generateContent inline 上限)
 const ALLOWED_MODELS = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
@@ -21,6 +22,8 @@ const DEFAULT_ALLOWED_ORIGINS = [
   'https://doc-checker-7el.pages.dev',
   'https://doc-checker.pages.dev',
   'https://dereklutw11.github.io',
+  'https://ona.ceci.com.tw',
+  'https://nts1191.ceci.com.tw',
   'http://localhost:3000',
   'http://127.0.0.1:5500',
   'http://127.0.0.1:3000'
@@ -49,7 +52,7 @@ function buildCorsHeaders(origin, allowedOrigins) {
     isAllowed,
     headers: {
       'Access-Control-Allow-Origin': isAllowed ? origin : allowedOrigins[0],
-      'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With, X-Upload-Url, X-Upload-Offset, X-Upload-Command, X-User-Email',
       'Access-Control-Expose-Headers': 'X-Model-Used, X-Key-Tier, X-Key-Tier-Final',
       'Access-Control-Max-Age': '86400',
@@ -290,6 +293,14 @@ export default {
 
       if (pathname === '/api/history' || pathname.startsWith('/api/history/')) {
         return await handleHistoryRequest(request, env, corsHeaders, auth.user);
+      }
+
+      if (pathname === '/api/projects' || pathname.startsWith('/api/projects/')) {
+        return await handleProjectsRequest(request, env, corsHeaders, auth.user);
+      }
+
+      if (pathname === '/api/permissions' || pathname.startsWith('/api/permissions/')) {
+        return await handlePermissionsRequest(request, env, corsHeaders, auth.user);
       }
 
       if (pathname === '/') {
