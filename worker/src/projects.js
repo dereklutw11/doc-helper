@@ -612,7 +612,8 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
         .bind(nextPmEmail)
         .first();
       if (pmUser && pmUser.role !== 'admin') {
-        const assigned = parseAssignedProjects(pmUser.assigned_projects);
+        const parsed = parseJsonSafe(pmUser.assigned_projects, []);
+        const assigned = Array.isArray(parsed) ? parsed : [];
         if (!assigned.includes(projNo) || pmUser.role !== 'pm') {
           if (!assigned.includes(projNo)) assigned.push(projNo);
           await env.DB.prepare(
