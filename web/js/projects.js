@@ -69,7 +69,10 @@ export function calculateBR208(proj, settings = cachedSettings, whatIf = {}) {
   const G = Math.max(0, (Number(proj.cumActualCost) || 0) + (Number(whatIf.extraCost) || 0));
   const prevCost = Number(proj.prevYearCumCost) || 0;
   const yearSpent = Math.max(0, G - prevCost);
-  const I_out = Math.max(0, (Number(proj.outsourcingPayable) || 0) + (Number(whatIf.extraPayable) || 0));
+  const I_out =
+    whatIf.overridePayable !== undefined && whatIf.overridePayable !== null
+      ? Math.max(0, Number(whatIf.overridePayable) || 0)
+      : Math.max(0, (Number(proj.outsourcingPayable) || 0) + (Number(whatIf.extraPayable) || 0));
   const yearTotalCost = yearSpent + I_out;
   const cumTotalCost = G + I_out;
   const J = Math.max(0, (Number(proj.cumBilledAmount) || 0) + (Number(whatIf.extraBilled) || 0));
@@ -415,6 +418,10 @@ function renderProjectDetailPanel(proj) {
   const isAdmin = appState.projectAccess?.role === 'admin';
   const calc = calculateBR208(proj, cachedSettings);
   const uncollected = Math.max(0, calc.J - (Number(proj.cumCollectedAmount) || 0));
+  const outEst = Number(proj.outsourcingEstSettlement) || 0;
+  const outPaid = Number(proj.outsourcingPaid) || 0;
+  const outPayable = Number(proj.outsourcingPayable) || 0;
+  const curOutProgPct = outEst > 0 ? ((outPaid + outPayable) / outEst) * 100 : null;
 
   panel.innerHTML = `
     <div class="surface-card p-4 sm:p-5 flex flex-col gap-4">
@@ -499,14 +506,15 @@ function renderProjectDetailPanel(proj) {
             <input type="number" step="10" id="whatif-extra-billed" value="0" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono text-xs" />
           </label>
           <label class="flex flex-col gap-1">
-            <span class="text-[11px] text-stone-600 dark:text-stone-300">假設新增委外應付（萬元）</span>
-            <input type="number" step="10" id="whatif-extra-payable" value="0" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono text-xs" />
+            <span class="text-[11px] text-stone-600 dark:text-stone-300">假設委外進度（%${curOutProgPct !== null ? `，目前 ${curOutProgPct.toFixed(2)}%` : '，無委外'}）</span>
+            <input type="number" step="0.1" min="0" max="100" id="whatif-outsourcing-progress" value="" placeholder="${curOutProgPct !== null ? `留空維持 ${curOutProgPct.toFixed(2)}%` : '尚無委外預估結算'}" ${outEst <= 0 ? 'disabled' : ''} class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono text-xs disabled:opacity-50 disabled:cursor-not-allowed" />
           </label>
           <label class="flex flex-col gap-1">
             <span class="text-[11px] text-stone-600 dark:text-stone-300">假設調整人數（人）</span>
             <input type="number" step="0.5" min="0" id="whatif-headcount" value="${proj.headcount}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono text-xs" />
           </label>
         </div>
+        <div id="whatif-outsourcing-hint" class="hidden text-[11px] text-brand-800 dark:text-brand-300 font-mono bg-white/70 dark:bg-stone-900/60 px-2.5 py-1.5 rounded border border-brand-200/70 dark:border-brand-800/60"></div>
         <div id="whatif-cap-warning" class="hidden text-[11px] text-amber-700 dark:text-amber-300 font-medium"></div>
         <div id="whatif-result-strip" class="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1 text-xs"></div>
       </div>
@@ -568,6 +576,10 @@ function renderProjectDetailPanel(proj) {
               <input type="text" inputmode="numeric" data-money-input name="outsourcingEstSettlement" value="${formatMoney(proj.outsourcingEstSettlement)}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono text-right" />
             </label>
             <label class="flex flex-col gap-1">
+              <span class="text-[11px] text-stone-600 dark:text-stone-300">委外已付金額（元）</span>
+              <input type="text" inputmode="numeric" data-money-input name="outsourcingPaid" value="${formatMoney(proj.outsourcingPaid)}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono text-right" />
+            </label>
+            <label class="flex flex-col gap-1">
               <span class="text-[11px] text-stone-600 dark:text-stone-300">主辦姓名</span>
               <input type="text" name="pmName" value="${escapeHtml(proj.pmName)}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950" />
             </label>
@@ -608,12 +620,26 @@ function renderProjectDetailPanel(proj) {
     const customProgRaw = (document.getElementById('whatif-custom-progress')?.value || '').trim();
     const customProg = customProgRaw !== '' ? Number(customProgRaw) / 100 : null;
     const extraBilled = (Number(document.getElementById('whatif-extra-billed')?.value) || 0) * 10000;
-    const extraPayable = (Number(document.getElementById('whatif-extra-payable')?.value) || 0) * 10000;
+    const outProgRaw = (document.getElementById('whatif-outsourcing-progress')?.value || '').trim();
+    let overridePayable = null;
+    const outHintEl = document.getElementById('whatif-outsourcing-hint');
+    if (outProgRaw !== '' && outEst > 0) {
+      const pct = Math.max(0, Math.min(100, Number(outProgRaw) || 0));
+      const rawPayable = outEst * (pct / 100) - outPaid;
+      overridePayable = Math.max(0, Math.round(rawPayable));
+      const diffPay = overridePayable - outPayable;
+      if (outHintEl) {
+        outHintEl.textContent = `💡 自動換算委外應付：NT$ ${formatMoney(overridePayable)}（預估結算 ${formatWan(outEst)} × ${pct.toFixed(2)}% − 委外已付 ${formatWan(outPaid)}，較現況 ${diffPay >= 0 ? '+' : ''}${formatWan(diffPay)}${rawPayable < 0 ? '；低於已付比例，應付以 0 元計' : ''}）`;
+        outHintEl.classList.remove('hidden');
+      }
+    } else if (outHintEl) {
+      outHintEl.classList.add('hidden');
+    }
     const hc = Number(document.getElementById('whatif-headcount')?.value);
     const sim = calculateBR208(proj, cachedSettings, {
       customRecognizedProgress: customProg,
       extraBilled,
-      extraPayable,
+      overridePayable,
       headcount: Number.isFinite(hc) ? hc : proj.headcount
     });
     const warnEl = document.getElementById('whatif-cap-warning');
@@ -654,17 +680,17 @@ function renderProjectDetailPanel(proj) {
   };
   updateWhatIf();
 
-  ['whatif-custom-progress', 'whatif-extra-billed', 'whatif-extra-payable', 'whatif-headcount'].forEach(id => {
+  ['whatif-custom-progress', 'whatif-extra-billed', 'whatif-outsourcing-progress', 'whatif-headcount'].forEach(id => {
     document.getElementById(id)?.addEventListener('input', updateWhatIf);
   });
   document.getElementById('btn-reset-whatif')?.addEventListener('click', () => {
     const cp = document.getElementById('whatif-custom-progress');
     const b = document.getElementById('whatif-extra-billed');
-    const p = document.getElementById('whatif-extra-payable');
+    const p = document.getElementById('whatif-outsourcing-progress');
     const h = document.getElementById('whatif-headcount');
     if (cp) cp.value = '';
     if (b) b.value = '0';
-    if (p) p.value = '0';
+    if (p) p.value = '';
     if (h) h.value = String(proj.headcount);
     updateWhatIf();
   });
@@ -700,6 +726,7 @@ function renderProjectDetailPanel(proj) {
       cumBilledAmount: parseMoneyInput(fd.get('cumBilledAmount')),
       cumCollectedAmount: parseMoneyInput(fd.get('cumCollectedAmount')),
       outsourcingEstSettlement: parseMoneyInput(fd.get('outsourcingEstSettlement')),
+      outsourcingPaid: parseMoneyInput(fd.get('outsourcingPaid')),
       pmName: String(fd.get('pmName') || '')
     };
     if (isAdmin) {
