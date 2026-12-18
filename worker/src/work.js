@@ -688,13 +688,44 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
       existing.deputy_email.toLowerCase() === workUser.email &&
       (existing.assignee_email || '').toLowerCase() !== workUser.email;
 
+    const changes = [];
+    if (nextProgress !== (existing.progress_note || '')) {
+      changes.push(`辦理情形：「${existing.progress_note || '（空白）'}」→「${nextProgress || '（空白）'}」`);
+    }
+    if (nextTitle !== (existing.title || '')) {
+      changes.push(`工作事項：「${existing.title}」→「${nextTitle}」`);
+    }
+    if (nextProject !== (existing.project_group || '')) {
+      changes.push(`計畫：${existing.project_group} → ${nextProject}`);
+    }
+    if (nextSpecialty !== (existing.specialty || '')) {
+      changes.push(`專業：${existing.specialty} → ${nextSpecialty}`);
+    }
+    if (nextSubsystem !== (existing.subsystem || '')) {
+      changes.push(`子系統：${existing.subsystem || '無'} → ${nextSubsystem || '無'}`);
+    }
+    if (nextAssigneeName !== (existing.assignee_name || '')) {
+      changes.push(`承辦：${existing.assignee_name || '無'} → ${nextAssigneeName || '無'}`);
+    }
+    if (nextDeputyName !== (existing.deputy_name || '')) {
+      changes.push(`代理人：${existing.deputy_name || '無'} → ${nextDeputyName || '無'}`);
+    }
+    if (nextApprovalLevel !== (existing.approval_level || '')) {
+      const lvName = { pe: '計畫工程師', pm: '計畫經理', manager: '副理' };
+      changes.push(`結案層級：${lvName[existing.approval_level] || existing.approval_level} → ${lvName[nextApprovalLevel] || nextApprovalLevel}`);
+    }
+    if (nextDueDate !== existing.due_date) {
+      changes.push(`預計完成時間：${existing.due_date} → ${nextDueDate}`);
+    }
+
     if (dueApprovalRequested) {
+      const extra = changes.length > 0 ? `；同步更新：${changes.join('、')}` : '';
       await insertLog(
         env.DB,
         taskId,
         '申請展延期限',
         workUser,
-        `申請將預計完成日由 ${existing.due_date} 改為 ${requestedDue}（原因：${nextDueReason}）`,
+        `申請將預計完成日由 ${existing.due_date} 改為 ${requestedDue}（原因：${nextDueReason}）${extra}`,
         now
       );
     } else {
@@ -703,7 +734,7 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
         taskId,
         isDeputyEdit ? '代理人更新辦理情形' : '更新工作內容',
         workUser,
-        isDeputyEdit ? '代理人已更新辦理情形' : '辦理情形已更新',
+        changes.length > 0 ? changes.join('；') : '儲存無異動',
         now
       );
     }

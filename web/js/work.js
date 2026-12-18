@@ -520,23 +520,26 @@ async function renderWorkDetailPanel(task) {
         }
       </div>
 
-      <!-- Edit Form -->
+      <!-- Edit Form (with type-to-search on all dropdowns) -->
       <form id="work-edit-form" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs pt-2 border-t border-stone-200/80 dark:border-stone-800">
-        <label class="flex flex-col gap-1">
+        <div class="flex flex-col gap-1">
           <span class="text-[11px] text-stone-500">計畫</span>
-          <select name="projectGroup" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">${projOpts}</select>
-        </label>
-        <label class="flex flex-col gap-1">
+          <input type="text" id="search-edit-task-project" placeholder="打字搜尋計畫..." class="px-2 py-0.5 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 text-[10px]" />
+          <select id="edit-task-project" name="projectGroup" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">${projOpts}</select>
+        </div>
+        <div class="flex flex-col gap-1">
           <span class="text-[11px] text-stone-500">專業</span>
+          <input type="text" id="search-edit-task-specialty" placeholder="打字搜尋專業..." class="px-2 py-0.5 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 text-[10px]" />
           <select id="edit-task-specialty" name="specialty" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">${specOpts}</select>
-        </label>
-        <label class="flex flex-col gap-1">
+        </div>
+        <div class="flex flex-col gap-1">
           <span class="text-[11px] text-stone-500">子系統</span>
+          <input type="text" id="search-edit-task-subsystem" placeholder="打字搜尋子系統..." class="px-2 py-0.5 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 text-[10px]" />
           <select id="edit-task-subsystem" name="subsystem" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">${buildSubOpts(task.specialty, task.subsystem)}</select>
-        </label>
+        </div>
         <label class="flex flex-col gap-1">
           <span class="text-[11px] text-stone-500">結案審核層級</span>
-          <select name="approvalLevel" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">
+          <select name="approvalLevel" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 mt-auto">
             <option value="pe" ${task.approvalLevel === 'pe' ? 'selected' : ''}>承辦 → 計畫工程師（結案）</option>
             <option value="pm" ${task.approvalLevel === 'pm' ? 'selected' : ''}>承辦 → 計畫工程師 → 計畫經理（結案）</option>
             <option value="manager" ${task.approvalLevel === 'manager' ? 'selected' : ''}>承辦 → 計畫工程師 → 計畫經理 → 副理（結案）</option>
@@ -544,22 +547,24 @@ async function renderWorkDetailPanel(task) {
         </label>
         <label class="flex flex-col gap-1 sm:col-span-2">
           <span class="text-[11px] text-stone-500">工作事項</span>
-          <input type="text" name="title" value="${escapeHtml(task.title)}" required class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950" />
+          <input type="text" name="title" value="${escapeHtml(task.title)}" required class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 mt-auto" />
         </label>
-        <label class="flex flex-col gap-1">
+        <div class="flex flex-col gap-1">
           <span class="text-[11px] text-stone-500">承辦工程師</span>
-          <select name="assigneeSelect" ${!canAssignOthers ? 'disabled' : ''} class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 disabled:opacity-60">${memberOpts}</select>
-        </label>
-        <label class="flex flex-col gap-1">
+          <input type="text" id="search-edit-task-assignee" ${!canAssignOthers ? 'disabled' : ''} placeholder="打字搜尋姓名／員編..." class="px-2 py-0.5 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 text-[10px] disabled:opacity-50" />
+          <select id="edit-task-assignee" name="assigneeSelect" ${!canAssignOthers ? 'disabled' : ''} class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 disabled:opacity-60">${memberOpts}</select>
+        </div>
+        <div class="flex flex-col gap-1">
           <span class="text-[11px] text-stone-500">代理人（可代更新與送審）</span>
-          <select name="deputySelect" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">${deputyOpts}</select>
-        </label>
+          <input type="text" id="search-edit-task-deputy" placeholder="打字搜尋代理人..." class="px-2 py-0.5 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 text-[10px]" />
+          <select id="edit-task-deputy" name="deputySelect" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">${deputyOpts}</select>
+        </div>
         <label class="flex flex-col gap-1">
           <span class="text-[11px] text-stone-500">預計完成時間（修改須主管同意）</span>
           <input type="date" name="dueDate" value="${escapeHtml(task.dueDate)}" required class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
         </label>
-        <label class="flex flex-col gap-1 col-span-2 sm:col-span-4">
-          <span class="text-[11px] text-stone-500">辦理情形</span>
+        <label class="flex flex-col gap-1 col-span-2 sm:col-span-3">
+          <span class="text-[11px] text-stone-500">辦理情形（每次更新皆會留存歷次更新紀錄）</span>
           <textarea name="progressNote" rows="2" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 resize-y">${escapeHtml(task.progressNote)}</textarea>
         </label>
         <div class="col-span-2 sm:col-span-4 flex items-center justify-between pt-1">
@@ -619,9 +624,36 @@ async function renderWorkDetailPanel(task) {
     }
   });
 
+  const syncEditSubPool = (spec, curSub) => {
+    const names = cachedSubsystems.filter(s => s.specialty === spec).map(s => s.name);
+    const items = [{ value: '', label: '-- 請選擇子系統 --' }, ...names.map(n => ({ value: n, label: n }))];
+    if (curSub && !names.includes(curSub)) items.push({ value: curSub, label: `${curSub}（原資料）` });
+    setSearchableSelectOptions('edit-task-subsystem', items, curSub);
+  };
+  const editMemberItems = cachedUnitMembers.map(m => ({
+    value: `${m.displayName}||${m.email}`,
+    label: `${m.displayName}${m.empNo ? ` (${m.empNo})` : ''}`
+  }));
+  const curAssItem = editMemberItems.find(x => x.value.toLowerCase().endsWith(`||${(task.assigneeEmail || '').toLowerCase()}`));
+  const curDepItem = editMemberItems.find(x => x.value.toLowerCase().endsWith(`||${(task.deputyEmail || '').toLowerCase()}`));
+  setSearchableSelectOptions('edit-task-project', cachedProjectOptions.map(p => ({ value: p, label: p })), task.projectGroup);
+  setSearchableSelectOptions('edit-task-specialty', SPECIALTY_OPTIONS.map(s => ({ value: s, label: s })), task.specialty);
+  syncEditSubPool(task.specialty, task.subsystem);
+  setSearchableSelectOptions('edit-task-assignee', editMemberItems, curAssItem ? curAssItem.value : '');
+  setSearchableSelectOptions('edit-task-deputy', [{ value: '', label: '-- 無代理人 --' }, ...editMemberItems], curDepItem ? curDepItem.value : '');
+
+  [
+    ['search-edit-task-project', 'edit-task-project'],
+    ['search-edit-task-specialty', 'edit-task-specialty'],
+    ['search-edit-task-subsystem', 'edit-task-subsystem'],
+    ['search-edit-task-assignee', 'edit-task-assignee'],
+    ['search-edit-task-deputy', 'edit-task-deputy']
+  ].forEach(([iId, sId]) => bindSearchableSelect(iId, sId));
+
   document.getElementById('edit-task-specialty')?.addEventListener('change', e => {
-    const subSel = document.getElementById('edit-task-subsystem');
-    if (subSel) subSel.innerHTML = buildSubOpts(e.target.value, '');
+    syncEditSubPool(e.target.value, '');
+    const subSearch = document.getElementById('search-edit-task-subsystem');
+    if (subSearch) subSearch.value = '';
   });
 
   document.getElementById('work-edit-form')?.addEventListener('submit', async e => {
@@ -678,14 +710,22 @@ async function renderWorkDetailPanel(task) {
       const logs = Array.isArray(d.logs) ? d.logs : [];
       logsBox.innerHTML =
         logs.length > 0
-          ? `<div class="font-semibold text-stone-700 dark:text-stone-200 mb-1">簽核與異動歷程</div>` +
+          ? `<div class="font-semibold text-stone-700 dark:text-stone-200 mb-1.5">歷次更新與簽核歷程（共 ${logs.length} 筆）</div>` +
+            `<div class="space-y-1.5 max-h-48 overflow-y-auto custom-scrollbar pr-1">` +
             logs
-              .map(
-                l =>
-                  `<div class="flex items-center justify-between gap-2 py-0.5"><span><strong>${escapeHtml(l.action)}</strong> — ${escapeHtml(l.actor_name || l.actor_email)}：${escapeHtml(l.detail)}</span><span class="font-mono text-[10px] text-stone-400 shrink-0">${escapeHtml(new Date(l.created_at).toLocaleString('zh-TW', { hour12: false }))}</span></div>`
-              )
-              .join('')
-          : '尚無簽核歷程';
+              .map(l => {
+                const ts = new Date(l.created_at).toLocaleString('zh-TW', { hour12: false });
+                return `<div class="px-2.5 py-1.5 rounded-md bg-stone-50/90 dark:bg-stone-800/50 border border-stone-200/70 dark:border-stone-700/70 flex flex-col gap-0.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-semibold text-stone-800 dark:text-stone-100">${escapeHtml(l.action)} <span class="font-normal text-stone-500">（${escapeHtml(l.actor_name || l.actor_email)}）</span></span>
+                    <span class="font-mono text-[10px] text-stone-400 shrink-0">${escapeHtml(ts)}</span>
+                  </div>
+                  <div class="text-[11px] text-stone-600 dark:text-stone-300 leading-relaxed">${escapeHtml(l.detail)}</div>
+                </div>`;
+              })
+              .join('') +
+            `</div>`
+          : '尚無歷次更新與簽核歷程';
     }
   } catch {
     // ignore
@@ -913,18 +953,54 @@ function refreshNewTaskSubsystemOptions() {
   if (subSearch) subSearch.value = '';
 }
 
+function getUserTaskDefaultsKey() {
+  const em = (cachedWorkUser.email || appState.currentUserEmail || 'default').toLowerCase();
+  return `DOC_CHECKER_WORK_DEFAULTS_${em}`;
+}
+
+function loadUserTaskDefaults() {
+  try {
+    const raw = localStorage.getItem(getUserTaskDefaultsKey());
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveUserTaskDefaults(defaults) {
+  try {
+    localStorage.setItem(getUserTaskDefaultsKey(), JSON.stringify(defaults));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function populateNewTaskModalSelects() {
+  const saved = loadUserTaskDefaults();
+  const defProject = saved.projectGroup && cachedProjectOptions.includes(saved.projectGroup)
+    ? saved.projectGroup
+    : cachedProjectOptions[0] || '';
+  const defSpecialty = saved.specialty && SPECIALTY_OPTIONS.includes(saved.specialty)
+    ? saved.specialty
+    : '機電';
+
   setSearchableSelectOptions(
     'new-task-project',
     cachedProjectOptions.map(p => ({ value: p, label: p })),
-    cachedProjectOptions[0] || ''
+    defProject
   );
   setSearchableSelectOptions(
     'new-task-specialty',
     SPECIALTY_OPTIONS.map(s => ({ value: s, label: s })),
-    '機電'
+    defSpecialty
   );
   refreshNewTaskSubsystemOptions();
+  if (saved.subsystem) {
+    const subSel = document.getElementById('new-task-subsystem');
+    if (subSel && [...subSel.options].some(o => o.value === saved.subsystem)) {
+      subSel.value = saved.subsystem;
+    }
+  }
 
   const canAssignOthers = cachedWorkUser.isAdmin || cachedWorkUser.orgLevel !== 'engineer';
   const assigneeSel = document.getElementById('new-task-assignee');
@@ -935,7 +1011,14 @@ function populateNewTaskModalSelects() {
   }));
   const myItem = memberItems.find(x => x.value.toLowerCase().endsWith(`||${(cachedWorkUser.email || '').toLowerCase()}`));
   setSearchableSelectOptions('new-task-assignee', memberItems, myItem ? myItem.value : memberItems[0]?.value || '');
-  setSearchableSelectOptions('new-task-deputy', [{ value: '', label: '-- 無代理人 --' }, ...memberItems], '');
+  const deputyPool = [{ value: '', label: '-- 無代理人 --' }, ...memberItems];
+  const defDeputy = saved.deputySelect && deputyPool.some(x => x.value === saved.deputySelect) ? saved.deputySelect : '';
+  setSearchableSelectOptions('new-task-deputy', deputyPool, defDeputy);
+
+  const form = document.getElementById('form-new-work-task');
+  if (form?.elements?.approvalLevel && saved.approvalLevel) {
+    form.elements.approvalLevel.value = saved.approvalLevel;
+  }
 
   [
     ['search-new-task-project', 'new-task-project'],
@@ -1108,6 +1191,14 @@ export function bindWorkEvents() {
       showToast(d?.error || '新增工作失敗');
       return;
     }
+    // 記住此登入者前次輸入的常用欄位，下次登錄免重選
+    saveUserTaskDefaults({
+      projectGroup: payload.projectGroup,
+      specialty: payload.specialty,
+      subsystem: payload.subsystem,
+      deputySelect: selDeputy,
+      approvalLevel: payload.approvalLevel
+    });
     e.target.reset();
     closeTaskModal();
     showToast(`已登錄工作 #${d.task.id}！`);
