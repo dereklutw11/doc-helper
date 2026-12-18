@@ -520,26 +520,23 @@ async function renderWorkDetailPanel(task) {
         }
       </div>
 
-      <!-- Edit Form (with type-to-search on all dropdowns) -->
+      <!-- Edit Form (single-field searchable comboboxes) -->
       <form id="work-edit-form" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs pt-2 border-t border-stone-200/80 dark:border-stone-800">
         <div class="flex flex-col gap-1">
           <span class="text-[11px] text-stone-500">計畫</span>
-          <input type="text" id="search-edit-task-project" placeholder="打字搜尋計畫..." class="px-2 py-0.5 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 text-[10px]" />
           <select id="edit-task-project" name="projectGroup" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">${projOpts}</select>
         </div>
         <div class="flex flex-col gap-1">
           <span class="text-[11px] text-stone-500">專業</span>
-          <input type="text" id="search-edit-task-specialty" placeholder="打字搜尋專業..." class="px-2 py-0.5 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 text-[10px]" />
           <select id="edit-task-specialty" name="specialty" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">${specOpts}</select>
         </div>
         <div class="flex flex-col gap-1">
           <span class="text-[11px] text-stone-500">子系統</span>
-          <input type="text" id="search-edit-task-subsystem" placeholder="打字搜尋子系統..." class="px-2 py-0.5 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 text-[10px]" />
           <select id="edit-task-subsystem" name="subsystem" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">${buildSubOpts(task.specialty, task.subsystem)}</select>
         </div>
         <label class="flex flex-col gap-1">
           <span class="text-[11px] text-stone-500">結案審核層級</span>
-          <select name="approvalLevel" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 mt-auto">
+          <select name="approvalLevel" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">
             <option value="pe" ${task.approvalLevel === 'pe' ? 'selected' : ''}>承辦 → 計畫工程師（結案）</option>
             <option value="pm" ${task.approvalLevel === 'pm' ? 'selected' : ''}>承辦 → 計畫工程師 → 計畫經理（結案）</option>
             <option value="manager" ${task.approvalLevel === 'manager' ? 'selected' : ''}>承辦 → 計畫工程師 → 計畫經理 → 副理（結案）</option>
@@ -547,16 +544,14 @@ async function renderWorkDetailPanel(task) {
         </label>
         <label class="flex flex-col gap-1 sm:col-span-2">
           <span class="text-[11px] text-stone-500">工作事項</span>
-          <input type="text" name="title" value="${escapeHtml(task.title)}" required class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 mt-auto" />
+          <input type="text" name="title" value="${escapeHtml(task.title)}" required class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950" />
         </label>
         <div class="flex flex-col gap-1">
           <span class="text-[11px] text-stone-500">承辦工程師</span>
-          <input type="text" id="search-edit-task-assignee" ${!canAssignOthers ? 'disabled' : ''} placeholder="打字搜尋姓名／員編..." class="px-2 py-0.5 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 text-[10px] disabled:opacity-50" />
           <select id="edit-task-assignee" name="assigneeSelect" ${!canAssignOthers ? 'disabled' : ''} class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 disabled:opacity-60">${memberOpts}</select>
         </div>
         <div class="flex flex-col gap-1">
           <span class="text-[11px] text-stone-500">代理人（可代更新與送審）</span>
-          <input type="text" id="search-edit-task-deputy" placeholder="打字搜尋代理人..." class="px-2 py-0.5 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 text-[10px]" />
           <select id="edit-task-deputy" name="deputySelect" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">${deputyOpts}</select>
         </div>
         <label class="flex flex-col gap-1">
@@ -643,17 +638,15 @@ async function renderWorkDetailPanel(task) {
   setSearchableSelectOptions('edit-task-deputy', [{ value: '', label: '-- 無代理人 --' }, ...editMemberItems], curDepItem ? curDepItem.value : '');
 
   [
-    ['search-edit-task-project', 'edit-task-project'],
-    ['search-edit-task-specialty', 'edit-task-specialty'],
-    ['search-edit-task-subsystem', 'edit-task-subsystem'],
-    ['search-edit-task-assignee', 'edit-task-assignee'],
-    ['search-edit-task-deputy', 'edit-task-deputy']
-  ].forEach(([iId, sId]) => bindSearchableSelect(iId, sId));
+    ['edit-task-project', '選擇或輸入計畫...'],
+    ['edit-task-specialty', '選擇或輸入專業...'],
+    ['edit-task-subsystem', '選擇或輸入子系統...'],
+    ['edit-task-assignee', '選擇或輸入姓名／員編...'],
+    ['edit-task-deputy', '選擇或輸入代理人...']
+  ].forEach(([sId, ph]) => enhanceSearchableCombobox(sId, ph));
 
   document.getElementById('edit-task-specialty')?.addEventListener('change', e => {
     syncEditSubPool(e.target.value, '');
-    const subSearch = document.getElementById('search-edit-task-subsystem');
-    if (subSearch) subSearch.value = '';
   });
 
   document.getElementById('work-edit-form')?.addEventListener('submit', async e => {
@@ -903,6 +896,23 @@ function renderWorkAnalytics() {
 
 const selectOptionPool = new Map();
 
+function syncComboboxDisplay(selectId) {
+  const sel = document.getElementById(selectId);
+  const wrap = document.querySelector(`[data-combo-for="${selectId}"]`);
+  if (!sel || !wrap) return;
+  const inp = wrap.querySelector('[data-combo-input]');
+  const btn = wrap.querySelector('[data-combo-toggle]');
+  const pool = selectOptionPool.get(selectId) || [];
+  const matched = pool.find(it => it.value === sel.value);
+  if (inp) {
+    inp.value = matched ? matched.label : '';
+    inp.disabled = Boolean(sel.disabled);
+  }
+  if (btn) {
+    btn.disabled = Boolean(sel.disabled);
+  }
+}
+
 function setSearchableSelectOptions(selectId, items, defaultVal = '') {
   selectOptionPool.set(selectId, items);
   const sel = document.getElementById(selectId);
@@ -913,35 +923,172 @@ function setSearchableSelectOptions(selectId, items, defaultVal = '') {
         `<option value="${escapeHtml(it.value)}" ${it.value === defaultVal ? 'selected' : ''}>${escapeHtml(it.label)}</option>`
     )
     .join('');
+  syncComboboxDisplay(selectId);
 }
 
-function bindSearchableSelect(inputId, selectId) {
-  const inp = document.getElementById(inputId);
-  if (!inp || inp.dataset.searchBound === '1') return;
-  inp.dataset.searchBound = '1';
-  inp.addEventListener('input', () => {
-    const kw = inp.value.trim().toLowerCase();
-    const sel = document.getElementById(selectId);
-    const pool = selectOptionPool.get(selectId) || [];
-    if (!sel) return;
-    const filtered = kw
-      ? pool.filter(it => `${it.label} ${it.value}`.toLowerCase().includes(kw))
-      : pool;
-    const prev = sel.value;
-    sel.innerHTML =
-      filtered.length > 0
-        ? filtered
-            .map(
-              it =>
-                `<option value="${escapeHtml(it.value)}" ${it.value === prev ? 'selected' : ''}>${escapeHtml(it.label)}</option>`
-            )
-            .join('')
-        : '<option value="">（無符合項目）</option>';
-    if (filtered.length > 0 && !filtered.some(it => it.value === prev)) {
-      sel.value = filtered[0].value;
-      sel.dispatchEvent(new Event('change'));
-    }
-  });
+/**
+ * 單一欄位整合型「可點選下拉＋即時打字搜尋」Combobox：
+ * - 視覺與原生下拉選單完全一致（單一欄位含箭頭，不佔額外高度）
+ * - 點擊即展開完整清單，直接打字即即時過濾（支援姓名、員編、計畫、專業、子系統）
+ * - 支援方向鍵上下選擇、Enter 確認、Esc 關閉，並與隱藏的原生 <select> 完全雙向同步
+ */
+function enhanceSearchableCombobox(selectId, placeholder = '點選或輸入搜尋...') {
+  const sel = document.getElementById(selectId);
+  if (!sel) return;
+
+  sel.classList.add('hidden');
+  let wrap = sel.parentElement?.querySelector(`[data-combo-for="${selectId}"]`);
+  if (!wrap) {
+    wrap = document.createElement('div');
+    wrap.className = 'relative w-full';
+    wrap.dataset.comboFor = selectId;
+    wrap.innerHTML = `
+      <input type="text" autocomplete="off" data-combo-input placeholder="${escapeHtml(placeholder)}" class="w-full px-2.5 py-1.5 pr-7 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-xs text-stone-800 dark:text-stone-100 cursor-pointer focus:cursor-text focus:ring-1 focus:ring-brand-500 focus:border-brand-500 outline-none disabled:opacity-60 disabled:cursor-not-allowed" />
+      <button type="button" tabindex="-1" data-combo-toggle aria-label="展開選單" class="absolute right-0 top-0 bottom-0 px-2 flex items-center text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 disabled:opacity-40 disabled:cursor-not-allowed">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>
+      </button>
+      <div data-combo-menu class="hidden absolute left-0 right-0 top-full mt-1 z-50 max-h-56 overflow-y-auto rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 shadow-lg py-1 text-xs"></div>
+    `;
+    sel.insertAdjacentElement('afterend', wrap);
+
+    const inp = wrap.querySelector('[data-combo-input]');
+    const btn = wrap.querySelector('[data-combo-toggle]');
+    const menu = wrap.querySelector('[data-combo-menu]');
+    let activeIdx = -1;
+    let currentFiltered = [];
+
+    const renderMenu = kw => {
+      const pool = selectOptionPool.get(selectId) || [];
+      const q = (kw || '').trim().toLowerCase();
+      currentFiltered = q
+        ? pool.filter(it => `${it.label} ${it.value}`.toLowerCase().includes(q))
+        : pool;
+      activeIdx = currentFiltered.findIndex(it => it.value === sel.value);
+      if (currentFiltered.length === 0) {
+        menu.innerHTML = '<div class="px-3 py-2 text-[11px] text-stone-400 text-center">無符合項目</div>';
+        return;
+      }
+      menu.innerHTML = currentFiltered
+        .map((it, idx) => {
+          const isSel = it.value === sel.value;
+          const cls = isSel
+            ? 'bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300 font-semibold'
+            : 'text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800';
+          return `<div data-combo-idx="${idx}" class="px-2.5 py-1.5 cursor-pointer truncate ${cls}">${escapeHtml(it.label)}</div>`;
+        })
+        .join('');
+    };
+
+    const highlightActive = () => {
+      const rows = menu.querySelectorAll('[data-combo-idx]');
+      rows.forEach((row, idx) => {
+        if (idx === activeIdx) {
+          row.classList.add('bg-stone-100', 'dark:bg-stone-800');
+          row.scrollIntoView({ block: 'nearest' });
+        } else {
+          row.classList.remove('bg-stone-100', 'dark:bg-stone-800');
+        }
+      });
+    };
+
+    const openMenu = (filterText = '') => {
+      if (sel.disabled) return;
+      renderMenu(filterText);
+      menu.classList.remove('hidden');
+    };
+
+    const closeMenu = () => {
+      menu.classList.add('hidden');
+      syncComboboxDisplay(selectId);
+    };
+
+    const commitOption = opt => {
+      if (!opt) return;
+      const changed = sel.value !== opt.value;
+      sel.value = opt.value;
+      inp.value = opt.label;
+      menu.classList.add('hidden');
+      if (changed) {
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    };
+
+    inp.addEventListener('focus', () => {
+      if (sel.disabled) return;
+      openMenu('');
+      inp.select();
+    });
+
+    inp.addEventListener('click', () => {
+      if (sel.disabled) return;
+      if (menu.classList.contains('hidden')) {
+        openMenu('');
+        inp.select();
+      }
+    });
+
+    inp.addEventListener('input', () => {
+      openMenu(inp.value);
+    });
+
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (menu.classList.contains('hidden')) openMenu('');
+        if (currentFiltered.length > 0) {
+          activeIdx = (activeIdx + 1) % currentFiltered.length;
+          highlightActive();
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (menu.classList.contains('hidden')) openMenu('');
+        if (currentFiltered.length > 0) {
+          activeIdx = (activeIdx - 1 + currentFiltered.length) % currentFiltered.length;
+          highlightActive();
+        }
+      } else if (e.key === 'Enter') {
+        if (!menu.classList.contains('hidden')) {
+          e.preventDefault();
+          const target = currentFiltered[activeIdx >= 0 ? activeIdx : 0];
+          if (target) commitOption(target);
+        }
+      } else if (e.key === 'Escape') {
+        closeMenu();
+        inp.blur();
+      }
+    });
+
+    inp.addEventListener('blur', () => {
+      setTimeout(() => {
+        if (!wrap.contains(document.activeElement)) {
+          closeMenu();
+        }
+      }, 120);
+    });
+
+    btn.addEventListener('mousedown', e => {
+      e.preventDefault();
+      if (sel.disabled) return;
+      if (menu.classList.contains('hidden')) {
+        inp.focus();
+        openMenu('');
+        inp.select();
+      } else {
+        closeMenu();
+        inp.blur();
+      }
+    });
+
+    menu.addEventListener('mousedown', e => {
+      const row = e.target.closest('[data-combo-idx]');
+      if (!row) return;
+      e.preventDefault();
+      const idx = Number(row.dataset.comboIdx);
+      commitOption(currentFiltered[idx]);
+    });
+  }
+
+  syncComboboxDisplay(selectId);
 }
 
 function refreshNewTaskSubsystemOptions() {
@@ -949,8 +1096,6 @@ function refreshNewTaskSubsystemOptions() {
   const subs = cachedSubsystems.filter(s => s.specialty === specVal).map(s => ({ value: s.name, label: s.name }));
   const items = [{ value: '', label: subs.length > 0 ? '-- 請選擇子系統 --' : '（此專業尚未建置子系統）' }, ...subs];
   setSearchableSelectOptions('new-task-subsystem', items, '');
-  const subSearch = document.getElementById('search-new-task-subsystem');
-  if (subSearch) subSearch.value = '';
 }
 
 function getUserTaskDefaultsKey() {
@@ -999,6 +1144,7 @@ function populateNewTaskModalSelects() {
     const subSel = document.getElementById('new-task-subsystem');
     if (subSel && [...subSel.options].some(o => o.value === saved.subsystem)) {
       subSel.value = saved.subsystem;
+      syncComboboxDisplay('new-task-subsystem');
     }
   }
 
@@ -1021,16 +1167,12 @@ function populateNewTaskModalSelects() {
   }
 
   [
-    ['search-new-task-project', 'new-task-project'],
-    ['search-new-task-specialty', 'new-task-specialty'],
-    ['search-new-task-subsystem', 'new-task-subsystem'],
-    ['search-new-task-assignee', 'new-task-assignee'],
-    ['search-new-task-deputy', 'new-task-deputy']
-  ].forEach(([inpId, selId]) => {
-    const inp = document.getElementById(inpId);
-    if (inp) inp.value = '';
-    bindSearchableSelect(inpId, selId);
-  });
+    ['new-task-project', '選擇或輸入計畫...'],
+    ['new-task-specialty', '選擇或輸入專業...'],
+    ['new-task-subsystem', '選擇或輸入子系統...'],
+    ['new-task-assignee', '選擇或輸入姓名／員編...'],
+    ['new-task-deputy', '選擇或輸入代理人...']
+  ].forEach(([selId, ph]) => enhanceSearchableCombobox(selId, ph));
 }
 
 function renderManageSubsystemsList() {
