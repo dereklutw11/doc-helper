@@ -121,8 +121,8 @@ export async function copyImprovedVersion() {
     const lines = [
       `計畫審查意見表`,
       `工程名稱：${s.projectName || ''}`,
-      `主辦機關：${s.agencyName || ''}　監造單位：${s.supervisorUnit || ''}　承攬廠商：${s.contractorName || ''}`,
-      `審查項目：${s.reviewItem || ''}　送審日期：${s.submitDate || ''}　送審版次：${s.submitVersion || ''}`,
+      `主辦機關：${s.agencyName || ''} ｜ 監造單位：${s.supervisorUnit || ''} ｜ 承攬廠商：${s.contractorName || ''}`,
+      `審查項目：${s.reviewItem || ''} ｜ 送審日期：${s.submitDate || ''} ｜ 送審版次：${s.submitVersion || ''}`,
       `----------------------------------------`,
       ...(s.items || []).map(
         (it, i) => `${i + 1}. [${it.pageRef || '全文'}] ${it.comment || ''}${it.remark ? `（${it.remark}）` : ''}`
