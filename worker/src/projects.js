@@ -271,9 +271,14 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
   const path = url.pathname.replace(/\/+$/, '');
   const access = await resolveUserAccess(env, user);
 
-  // GET /api/projects/me — 供前端判斷是否顯示「計畫」與「權限」分頁
+  // GET /api/projects/me — 供前端判斷是否顯示「工作」、「計畫」與「權限」分頁
   if (request.method === 'GET' && path === '/api/projects/me') {
     const settings = await getUnitSettingsMap(env.DB);
+    const workPubRow = await env.DB.prepare(
+      "SELECT value FROM unit_settings WHERE key = 'work_public_to_unit'"
+    ).first();
+    const workPublicToUnit = String(workPubRow?.value || 'false').toLowerCase() === 'true';
+    const canViewWork = access.role === 'admin' || (workPublicToUnit && access.isInUnit);
     return jsonResponse(
       {
         email: access.email,
@@ -283,6 +288,7 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
         assignedProjects: access.assignedProjects,
         canViewProjects: access.canViewProjects,
         canManagePermissions: access.canManagePermissions,
+        canViewWork,
         settings
       },
       200,
@@ -685,7 +691,7 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
   // GET /api/permissions — 取得所有人員權限清單、組別人數與設定
   if (request.method === 'GET' && path === '/api/permissions') {
     const { results } = await env.DB.prepare(
-      'SELECT email, emp_no, display_name, is_in_unit, role, assigned_projects, updated_at FROM user_permissions ORDER BY is_in_unit DESC, emp_no ASC, email ASC'
+      'SELECT email, emp_no, display_name, is_in_unit, role, assigned_projects, org_level, work_project_scope, work_specialty, updated_at FROM user_permissions ORDER BY is_in_unit DESC, emp_no ASC, email ASC'
     ).all();
     const users = (results || []).map(r => ({
       email: r.email,
@@ -694,6 +700,9 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
       isInUnit: Boolean(r.is_in_unit),
       role: r.role,
       assignedProjects: parseJsonSafe(r.assigned_projects, []),
+      orgLevel: r.org_level || 'engineer',
+      workProjectScope: parseJsonSafe(r.work_project_scope, []),
+      workSpecialty: parseJsonSafe(r.work_specialty, []),
       updatedAt: r.updated_at
     }));
     const settings = await getUnitSettingsMap(env.DB);
@@ -780,27 +789,59 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
     const assignedProjects = Array.isArray(body.assignedProjects)
       ? body.assignedProjects.map(p => String(p).trim().toUpperCase()).filter(Boolean)
       : [];
+    const orgLevel = ['engineer', 'pe', 'pm', 'manager'].includes(body.orgLevel) ? body.orgLevel : 'engineer';
+    const workProjectScope = Array.isArray(body.workProjectScope)
+      ? body.workProjectScope.map(s => String(s).trim()).filter(Boolean)
+      : [];
+    const workSpecialty = Array.isArray(body.workSpecialty)
+      ? body.workSpecialty.map(s => String(s).trim()).filter(Boolean)
+      : [];
     const now = new Date().toISOString();
 
     await env.DB.prepare(
-      `INSERT INTO user_permissions (email, emp_no, display_name, is_in_unit, role, assigned_projects, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO user_permissions (email, emp_no, display_name, is_in_unit, role, assigned_projects, org_level, work_project_scope, work_specialty, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(email) DO UPDATE SET
          emp_no = excluded.emp_no,
          display_name = excluded.display_name,
          is_in_unit = excluded.is_in_unit,
          role = excluded.role,
          assigned_projects = excluded.assigned_projects,
+         org_level = excluded.org_level,
+         work_project_scope = excluded.work_project_scope,
+         work_specialty = excluded.work_specialty,
          updated_at = excluded.updated_at`
     )
-      .bind(email, empNo, displayName, isInUnit, role, JSON.stringify(assignedProjects), now)
+      .bind(
+        email,
+        empNo,
+        displayName,
+        isInUnit,
+        role,
+        JSON.stringify(assignedProjects),
+        orgLevel,
+        JSON.stringify(workProjectScope),
+        JSON.stringify(workSpecialty),
+        now
+      )
       .run();
 
     const zeroTrust = await syncCloudflareAccessAllowlist(env, env.DB);
     const settings = await getUnitSettingsMap(env.DB);
     return jsonResponse(
       {
-        user: { email, empNo, displayName, isInUnit: Boolean(isInUnit), role, assignedProjects, updatedAt: now },
+        user: {
+          email,
+          empNo,
+          displayName,
+          isInUnit: Boolean(isInUnit),
+          role,
+          assignedProjects,
+          orgLevel,
+          workProjectScope,
+          workSpecialty,
+          updatedAt: now
+        },
         zeroTrust,
         settings
       },

@@ -178,6 +178,17 @@ function renderPermissionsTable() {
     return '<span class="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 text-[10px] font-medium">一般同仁</span>';
   };
 
+  const orgLevelBadge = lv => {
+    const map = {
+      manager: { label: '副理／組長', cls: 'bg-brand-100 dark:bg-brand-900/60 text-brand-800 dark:text-brand-300' },
+      pm: { label: '計畫經理', cls: 'bg-indigo-100 dark:bg-indigo-900/50 text-indigo-800 dark:text-indigo-300' },
+      pe: { label: '計畫工程師', cls: 'bg-sky-100 dark:bg-sky-900/50 text-sky-800 dark:text-sky-300' },
+      engineer: { label: '承辦工程師', cls: 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300' }
+    };
+    const m = map[lv] || map.engineer;
+    return `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${m.cls}">${m.label}</span>`;
+  };
+
   const rows = sorted
     .map(u => {
       const unitPill = u.isInUnit
@@ -194,6 +205,10 @@ function renderPermissionsTable() {
                 )
                 .join('')
             : '<span class="text-[11px] text-stone-400">-</span>';
+      const workMeta = [
+        ...(u.workProjectScope || []),
+        ...(u.workSpecialty || [])
+      ].join(' / ');
 
       const isSelected = selectedEditEmail === u.email;
       const rowCls = isSelected
@@ -207,6 +222,10 @@ function renderPermissionsTable() {
           <td class="py-2.5 px-2.5 text-xs text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(u.displayName || '-')}</td>
           <td class="py-2.5 px-2.5 whitespace-nowrap">${unitPill}</td>
           <td class="py-2.5 px-2.5 whitespace-nowrap">${roleBadge(u.role)}</td>
+          <td class="py-2.5 px-2.5 whitespace-nowrap">
+            ${orgLevelBadge(u.orgLevel)}
+            ${workMeta ? `<div class="text-[10px] text-stone-400 mt-0.5">${escapeHtml(workMeta)}</div>` : ''}
+          </td>
           <td class="py-2.5 px-3">${projs}</td>
         </tr>
       `;
@@ -226,6 +245,7 @@ function renderPermissionsTable() {
             <th class="py-2.5 px-2.5">${sortHeader('displayName', '姓名')}</th>
             <th class="py-2.5 px-2.5">${sortHeader('isInUnit', '所屬組別')}</th>
             <th class="py-2.5 px-2.5">${sortHeader('role', '系統角色')}</th>
+            <th class="py-2.5 px-2.5">組內職階／專業</th>
             <th class="py-2.5 px-3">${sortHeader('assignedProjects', '可檢視計畫')}</th>
           </tr>
         </thead>
@@ -348,13 +368,18 @@ export function bindPermissionsEvents() {
     e.preventDefault();
     const fd = new FormData(e.target);
     const assignedProjects = fd.getAll('assignedProjects').map(String);
+    const workProjectScope = fd.getAll('workProjectScope').map(String);
+    const workSpecialty = fd.getAll('workSpecialty').map(String);
     const payload = {
       empNo: String(fd.get('empNo') || '').trim(),
       email: String(fd.get('email') || '').trim(),
       displayName: String(fd.get('displayName') || '').trim(),
       isInUnit: fd.get('isInUnit') === 'true',
       role: String(fd.get('role') || 'user'),
-      assignedProjects
+      assignedProjects,
+      orgLevel: String(fd.get('orgLevel') || 'engineer'),
+      workProjectScope,
+      workSpecialty
     };
 
     try {
@@ -443,6 +468,15 @@ export function bindPermissionsEvents() {
       form.elements.displayName.value = user.displayName || '';
       form.elements.isInUnit.value = user.isInUnit ? 'true' : 'false';
       form.elements.role.value = user.role || 'user';
+      if (form.elements.orgLevel) form.elements.orgLevel.value = user.orgLevel || 'engineer';
+      const scopeSet = new Set(user.workProjectScope || []);
+      form.querySelectorAll('input[name="workProjectScope"]').forEach(cb => {
+        cb.checked = scopeSet.has(cb.value);
+      });
+      const specSet = new Set(user.workSpecialty || []);
+      form.querySelectorAll('input[name="workSpecialty"]').forEach(cb => {
+        cb.checked = specSet.has(cb.value);
+      });
       renderAssignProjectCheckboxes(user.assignedProjects || []);
       document.getElementById('btn-delete-selected-user')?.classList.remove('hidden');
       renderPermissionsTable();

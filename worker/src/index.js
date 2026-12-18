@@ -13,6 +13,7 @@ import { handleAudioRequest } from './audio.js';
 import { handleHistoryRequest } from './history.js';
 import { handlePermissionsRequest, handleProjectsRequest } from './projects.js';
 import { handleSpecsRequest } from './specs.js';
+import { handleWorkRequest, sendTeamsDueReminder } from './work.js';
 
 const MAX_PAYLOAD_BYTES = 20 * 1024 * 1024; // 20MB (對齊 Google generateContent inline 上限)
 const ALLOWED_MODELS = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
@@ -308,6 +309,10 @@ export default {
         return await handleSpecsRequest(request, env, corsHeaders, auth.user);
       }
 
+      if (pathname === '/api/work' || pathname.startsWith('/api/work/')) {
+        return await handleWorkRequest(request, env, corsHeaders, auth.user);
+      }
+
       if (pathname === '/') {
         return await handleGeminiProxy(request, env, corsHeaders);
       }
@@ -315,6 +320,12 @@ export default {
       return jsonError('Not Found', 404, corsHeaders);
     } catch {
       return jsonError('Worker 內部處理異常，請稍後再試。', 500, corsHeaders);
+    }
+  },
+
+  async scheduled(_event, env, ctx) {
+    if (env.DB) {
+      ctx.waitUntil(sendTeamsDueReminder(env, { isTest: false }));
     }
   }
 };

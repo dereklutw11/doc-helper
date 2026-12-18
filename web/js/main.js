@@ -71,6 +71,7 @@ import {
   loadTenderSpecsList,
   uploadPdfToGeminiFilesApi
 } from './review-specs.js';
+import { bindWorkEvents, loadWorkDashboard } from './work.js';
 
 let audioTranscribeAbortController = null;
 
@@ -203,7 +204,7 @@ function setOfficialSubType(subType) {
 }
 
 function setActiveTopNavVisual(activeKey) {
-  const allKeys = ['official', 'review', 'minutes', 'projects', 'permissions'];
+  const allKeys = ['official', 'review', 'minutes', 'work', 'projects', 'permissions'];
   allKeys.forEach(k => {
     const btn = document.getElementById(`mode-btn-${k}`);
     if (!btn) return;
@@ -229,13 +230,21 @@ function setActiveTopNavVisual(activeKey) {
 function showWorkspaceView(viewKey) {
   const isDocMode = ['official', 'review', 'minutes'].includes(viewKey);
   document.getElementById('doc-checker-workspace')?.classList.toggle('hidden', !isDocMode);
+  document.getElementById('work-workspace')?.classList.toggle('hidden', viewKey !== 'work');
   document.getElementById('projects-workspace')?.classList.toggle('hidden', viewKey !== 'projects');
   document.getElementById('permissions-workspace')?.classList.toggle('hidden', viewKey !== 'permissions');
   setActiveTopNavVisual(viewKey);
 }
 
 function openStandaloneSection(sectionKey) {
-  if (sectionKey === 'projects') {
+  if (sectionKey === 'work') {
+    if (!appState.projectAccess?.canViewWork) {
+      showToast('「工作」分頁目前尚未開放或您尚未獲得權限');
+      return;
+    }
+    showWorkspaceView('work');
+    loadWorkDashboard();
+  } else if (sectionKey === 'projects') {
     if (!appState.projectAccess?.canViewProjects) {
       showToast('您尚未獲得「計畫」頁面存取權限');
       return;
@@ -253,7 +262,7 @@ function openStandaloneSection(sectionKey) {
 }
 
 function switchMode(rawModeKey, { skipToast = false, preserveInput = false } = {}) {
-  if (rawModeKey === 'projects' || rawModeKey === 'permissions') {
+  if (rawModeKey === 'work' || rawModeKey === 'projects' || rawModeKey === 'permissions') {
     openStandaloneSection(rawModeKey);
     return;
   }
@@ -1014,8 +1023,8 @@ function bindEvents() {
   document.getElementById('btn-save-settings')?.addEventListener('click', saveApiKeyConfig);
   document.getElementById('selected-model-dropdown')?.addEventListener('change', handleModelDropdownChange);
 
-  // Mode buttons (desktop + mobile: 5 clean 2-char tabs)
-  ['official', 'review', 'minutes', 'projects', 'permissions'].forEach(modeKey => {
+  // Mode buttons (desktop + mobile)
+  ['official', 'review', 'minutes', 'work', 'projects', 'permissions'].forEach(modeKey => {
     document.getElementById(`mode-btn-${modeKey}`)?.addEventListener('click', () => switchMode(modeKey));
   });
   document.querySelectorAll('[data-mobile-mode]').forEach(btn => {
@@ -1259,6 +1268,8 @@ function bindEvents() {
       document.getElementById('modal-mis-sync')?.classList.add('hidden');
       document.getElementById('modal-dir-sync')?.classList.add('hidden');
       document.getElementById('modal-add-spec')?.classList.add('hidden');
+      document.getElementById('modal-work-task')?.classList.add('hidden');
+      document.getElementById('modal-work-settings')?.classList.add('hidden');
     }
   });
 
@@ -1307,11 +1318,16 @@ window.addEventListener('DOMContentLoaded', async () => {
   bindProjectsEvents();
   bindPermissionsEvents();
   bindTenderSpecsEvents();
+  bindWorkEvents();
   switchMode('official', { skipToast: true });
   refreshHistoryDrawer();
 
-  // 依 Cloudflare Zero Trust 登入身分動態揭露「計畫」與「權限」分頁（未授權同仁完全看不到）
+  // 依 Cloudflare Zero Trust 登入身分動態揭露「工作」、「計畫」與「權限」分頁
   const access = await fetchUserProjectAccess();
+  if (access?.canViewWork) {
+    document.getElementById('mode-btn-work')?.classList.remove('hidden');
+    document.getElementById('mobile-mode-btn-work')?.classList.remove('hidden');
+  }
   if (access?.canViewProjects) {
     document.getElementById('mode-btn-projects')?.classList.remove('hidden');
     document.getElementById('mobile-mode-btn-projects')?.classList.remove('hidden');

@@ -12,6 +12,7 @@ import { extractTextFromFileObj, validateDocFileSize } from './file-parser.js';
 import { escapeHtml, showToast } from './ui-renderer.js';
 
 let cachedSpecs = [];
+let cachedRecentProjects = [];
 const cachedSpecContents = new Map();
 
 function buildAuthHeaders(extra = {}) {
@@ -32,7 +33,9 @@ export async function loadTenderSpecsList() {
     if (!res.ok) return;
     const data = await res.json();
     cachedSpecs = Array.isArray(data.specs) ? data.specs : [];
+    cachedRecentProjects = Array.isArray(data.recentProjects) ? data.recentProjects : [];
     renderTenderSpecsSelector();
+    populateSpecProjectDropdown();
   } catch {
     // silent fallback
   }
@@ -62,13 +65,16 @@ export function renderTenderSpecsSelector() {
       const checked = appState.selectedSpecIds.includes(sp.id) ? 'checked' : '';
       const canDel = isAdmin || (myEmail && sp.uploadedBy && sp.uploadedBy.toLowerCase() === myEmail);
       const kb = Math.max(1, Math.round((sp.charCount || 0) / 1000));
+      const ver = Math.max(1, Number(sp.version || 1));
+      const ts = sp.updatedAt ? new Date(sp.updatedAt).toLocaleString('zh-TW', { hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
       return `
         <div class="flex items-center justify-between gap-2 px-2 py-1.5 rounded-md bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-700 text-[11px]">
-          <label class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
+          <label class="flex items-center gap-1.5 min-w-0 flex-1 cursor-pointer">
             <input type="checkbox" data-spec-toggle="${sp.id}" ${checked} class="accent-brand-600 rounded shrink-0" />
             <span class="px-1.5 py-0.5 rounded bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 font-mono text-[10px] font-semibold shrink-0">${escapeHtml(sp.projectTag)}</span>
             <span class="truncate text-stone-700 dark:text-stone-200 font-medium" title="${escapeHtml(sp.title)}">${escapeHtml(sp.title)}</span>
-            <span class="text-[10px] text-stone-400 font-mono shrink-0">(${kb}K字)</span>
+            <span class="px-1 py-0.2 rounded bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 font-mono text-[9px] shrink-0">v${ver}</span>
+            <span class="text-[10px] text-stone-400 font-mono shrink-0" title="字數 ${kb}K，最後更新 ${ts}">${ts}</span>
           </label>
           ${
             canDel
@@ -346,6 +352,98 @@ export function renderReviewSheetEditor(reviewSheet) {
   });
 }
 
+function findSimilarProjectTags(input) {
+  const clean = String(input || '').replace(/\s+/g, '').toLowerCase();
+  if (clean.length < 2) return [];
+  const allTags = Array.from(new Set(cachedSpecs.map(s => s.projectTag).filter(Boolean)));
+  const numMatch = clean.match(/\d{4,6}/);
+  const inputNum = numMatch ? numMatch[0] : '';
+
+  return allTags.filter(tag => {
+    const tClean = tag.replace(/\s+/g, '').toLowerCase();
+    if (tClean === clean) return false;
+    if (inputNum && tClean.includes(inputNum)) return true;
+    if (tClean.includes(clean) || clean.includes(tClean)) return true;
+    // 2-gram overlap check for Chinese project names
+    const grams = new Set();
+    for (let i = 0; i < clean.length - 1; i++) grams.add(clean.slice(i, i + 2));
+    let hit = 0;
+    for (const g of grams) {
+      if (tClean.includes(g)) hit += 1;
+    }
+    return grams.size > 0 && hit / grams.size >= 0.5;
+  });
+}
+
+function renderExistingProjectFiles(projectTag) {
+  const box = document.getElementById('spec-existing-files-box');
+  if (!box) return;
+  const tag = String(projectTag || '').trim();
+  if (!tag || tag === '__new__') {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  const files = cachedSpecs.filter(s => s.projectTag === tag);
+  box.classList.remove('hidden');
+  if (files.length === 0) {
+    box.innerHTML = `<div class="text-[11px] text-stone-400">此標案目前尚未上傳任何規範文件。</div>`;
+    return;
+  }
+  box.innerHTML = `
+    <div class="text-[11px] font-semibold text-stone-700 dark:text-stone-200 mb-1">「${escapeHtml(tag)}」目前已上傳文件（共 ${files.length} 份，上傳同名將自動升版）：</div>
+    <div class="space-y-1 max-h-28 overflow-y-auto custom-scrollbar">
+      ${files
+        .map(f => {
+          const ts = f.updatedAt ? new Date(f.updatedAt).toLocaleString('zh-TW', { hour12: false }) : '';
+          return `<div class="flex items-center justify-between gap-2 text-[11px] bg-white dark:bg-stone-900 px-2 py-1 rounded border border-stone-200/70 dark:border-stone-700">
+            <span class="truncate text-stone-700 dark:text-stone-200">${escapeHtml(f.title)}</span>
+            <span class="shrink-0 font-mono text-[10px] text-stone-500">
+              <span class="px-1 py-0.2 rounded bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 font-semibold mr-1">v${Math.max(1, Number(f.version || 1))}</span>${escapeHtml(ts)}
+            </span>
+          </div>`;
+        })
+        .join('')}
+    </div>
+  `;
+}
+
+function populateSpecProjectDropdown() {
+  const sel = document.getElementById('spec-project-select');
+  if (!sel) return;
+  const prevVal = sel.value;
+  const options = [
+    '<option value="__new__">＋ 新增標案名稱...</option>',
+    ...cachedRecentProjects.slice(0, 10).map(
+      tag => `<option value="${escapeHtml(tag)}">${escapeHtml(tag)}</option>`
+    )
+  ];
+  sel.innerHTML = options.join('');
+  if (prevVal && cachedRecentProjects.includes(prevVal)) {
+    sel.value = prevVal;
+  } else if (cachedRecentProjects.length > 0 && !prevVal) {
+    sel.value = cachedRecentProjects[0];
+  }
+  syncSpecProjectInputUI();
+}
+
+function syncSpecProjectInputUI() {
+  const sel = document.getElementById('spec-project-select');
+  const customWrap = document.getElementById('spec-project-custom-wrap');
+  const customInput = document.getElementById('spec-project-custom-input');
+  const warnBox = document.getElementById('spec-similar-warning');
+  if (!sel) return;
+  const isNew = sel.value === '__new__';
+  customWrap?.classList.toggle('hidden', !isNew);
+  if (customInput) customInput.required = isNew;
+  if (!isNew) {
+    warnBox?.classList.add('hidden');
+    renderExistingProjectFiles(sel.value);
+  } else {
+    renderExistingProjectFiles(customInput?.value || '');
+  }
+}
+
 export function bindTenderSpecsEvents() {
   document.getElementById('tender-specs-list')?.addEventListener('change', e => {
     const cb = e.target.closest('[data-spec-toggle]');
@@ -385,11 +483,60 @@ export function bindTenderSpecsEvents() {
 
   const modal = document.getElementById('modal-add-spec');
   const closeModal = () => modal?.classList.add('hidden');
-  document.getElementById('btn-open-add-spec')?.addEventListener('click', () => modal?.classList.remove('hidden'));
+  document.getElementById('btn-open-add-spec')?.addEventListener('click', async e => {
+    e.preventDefault();
+    e.stopPropagation();
+    await loadTenderSpecsList();
+    modal?.classList.remove('hidden');
+  });
   document.getElementById('btn-close-add-spec')?.addEventListener('click', closeModal);
   document.getElementById('btn-cancel-add-spec')?.addEventListener('click', closeModal);
   modal?.addEventListener('click', e => {
     if (e.target === modal) closeModal();
+  });
+
+  document.getElementById('spec-project-select')?.addEventListener('change', syncSpecProjectInputUI);
+  document.getElementById('spec-project-custom-input')?.addEventListener('input', e => {
+    const val = e.target.value.trim();
+    renderExistingProjectFiles(val);
+    const warnBox = document.getElementById('spec-similar-warning');
+    if (!warnBox) return;
+    const matches = findSimilarProjectTags(val);
+    if (matches.length > 0) {
+      warnBox.classList.remove('hidden');
+      warnBox.innerHTML = `
+        <span>⚠ 偵測到系統已有類似標案名稱（避免同案異名），點擊直接沿用：</span>
+        <div class="flex flex-wrap gap-1 mt-1">
+          ${matches
+            .slice(0, 5)
+            .map(
+              m =>
+                `<button type="button" data-use-similar-tag="${escapeHtml(m)}" class="px-2 py-0.5 rounded bg-amber-200/80 dark:bg-amber-900/70 hover:bg-amber-300 text-amber-950 dark:text-amber-100 font-semibold text-[11px] transition">${escapeHtml(m)}</button>`
+            )
+            .join('')}
+        </div>
+      `;
+    } else {
+      warnBox.classList.add('hidden');
+      warnBox.innerHTML = '';
+    }
+  });
+  document.getElementById('spec-similar-warning')?.addEventListener('click', e => {
+    const btn = e.target.closest('[data-use-similar-tag]');
+    if (!btn) return;
+    const tag = btn.dataset.useSimilarTag;
+    const sel = document.getElementById('spec-project-select');
+    if (sel) {
+      if (![...sel.options].some(o => o.value === tag)) {
+        const opt = document.createElement('option');
+        opt.value = tag;
+        opt.textContent = tag;
+        sel.appendChild(opt);
+      }
+      sel.value = tag;
+      syncSpecProjectInputUI();
+      showToast(`已切換沿用既有標案「${tag}」`);
+    }
   });
 
   const specFileInput = document.getElementById('spec-file-input');
@@ -420,7 +567,11 @@ export function bindTenderSpecsEvents() {
   document.getElementById('form-add-spec')?.addEventListener('submit', async e => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const projectTag = String(fd.get('projectTag') || '').trim();
+    const selVal = String(document.getElementById('spec-project-select')?.value || '__new__');
+    const projectTag =
+      selVal === '__new__'
+        ? String(document.getElementById('spec-project-custom-input')?.value || '').trim()
+        : selVal.trim();
     const title = String(fd.get('title') || '').trim();
     const contentText = String(fd.get('contentText') || '').trim();
     const fileName = specFileInput?.files?.[0]?.name || '';
@@ -444,7 +595,12 @@ export function bindTenderSpecsEvents() {
       if (data?.spec?.id && !appState.selectedSpecIds.includes(data.spec.id)) {
         appState.selectedSpecIds.push(data.spec.id);
       }
-      showToast(`已儲存標案規範「${projectTag} — ${title}」並自動勾選套用！`);
+      cachedSpecContents.delete(data?.spec?.id);
+      showToast(
+        data?.isVersionUpdate
+          ? `已更新「${projectTag} — ${title}」至 v${data.spec.version} 並自動勾選套用！`
+          : `已新增標案規範「${projectTag} — ${title} (v1)」並自動勾選套用！`
+      );
       await loadTenderSpecsList();
     } catch {
       showToast('儲存規範失敗，請檢查網路');
