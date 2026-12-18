@@ -82,6 +82,8 @@ function mapTaskRow(r) {
     progressNote: r.progress_note || '',
     assigneeEmail: r.assignee_email || '',
     assigneeName: r.assignee_name || '',
+    deputyEmail: r.deputy_email || '',
+    deputyName: r.deputy_name || '',
     createdByEmail: r.created_by_email || '',
     createdByName: r.created_by_name || '',
     approvalLevel: r.approval_level || 'pe',
@@ -188,13 +190,15 @@ export async function sendTeamsDueReminder(env, { isTest = false } = {}) {
   if (overdue.length > 0) {
     lines.push('\n🔴 **已逾期工作**：');
     overdue.slice(0, 15).forEach(t => {
-      lines.push(`- [#${t.id}] ${t.projectGroup}｜${t.specialty}｜${t.title}（承辦：${t.assigneeName || '未指派'}，逾期 ${Math.abs(t.diffDays)} 天，期限 ${t.dueDate}）`);
+      const people = t.deputyName ? `${t.assigneeName || '未指派'}／代理：${t.deputyName}` : t.assigneeName || '未指派';
+      lines.push(`- [#${t.id}] ${t.projectGroup}｜${t.specialty}｜${t.title}（承辦：${people}，逾期 ${Math.abs(t.diffDays)} 天，期限 ${t.dueDate}）`);
     });
   }
   if (dueSoon.length > 0) {
     lines.push(`\n🟠 **即將逾期（${settings.dueSoonDays} 天內）**：`);
     dueSoon.slice(0, 15).forEach(t => {
-      lines.push(`- [#${t.id}] ${t.projectGroup}｜${t.specialty}｜${t.title}（承辦：${t.assigneeName || '未指派'}，${t.diffDays === 0 ? '今日到期' : `剩 ${t.diffDays} 天`}，期限 ${t.dueDate}）`);
+      const people = t.deputyName ? `${t.assigneeName || '未指派'}／代理：${t.deputyName}` : t.assigneeName || '未指派';
+      lines.push(`- [#${t.id}] ${t.projectGroup}｜${t.specialty}｜${t.title}（承辦：${people}，${t.diffDays === 0 ? '今日到期' : `剩 ${t.diffDays} 天`}，期限 ${t.dueDate}）`);
     });
   }
   if (isTest && overdue.length === 0 && dueSoon.length === 0) {
@@ -260,6 +264,9 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
     const { results: projRows } = await env.DB.prepare(
       "SELECT proj_no, proj_name FROM managed_projects WHERE status = 'active' ORDER BY proj_no ASC"
     ).all();
+    const { results: subRows } = await env.DB.prepare(
+      'SELECT id, specialty, name FROM work_subsystems ORDER BY specialty ASC, id ASC'
+    ).all();
 
     // 組合計畫編號選項（優先呈現 14124 蘇花、13120 南迴，並動態帶入其餘進行中控管計畫）
     const projectOptions = [];
@@ -298,11 +305,48 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
           workProjectScope: parseJsonArr(m.work_project_scope),
           workSpecialty: parseJsonArr(m.work_specialty)
         })),
-        projectOptions
+        projectOptions,
+        subsystems: (subRows || []).map(s => ({ id: s.id, specialty: s.specialty, name: s.name }))
       },
       200,
       corsHeaders
     );
+  }
+
+  // POST /api/work/subsystems — 僅計畫工程師以上主管可新增子系統
+  if (request.method === 'POST' && path === '/api/work/subsystems') {
+    if (!workUser.isAdmin && workUser.orgLevel === 'engineer') {
+      return jsonResponse({ error: 'Forbidden: 僅計畫工程師以上主管可建構子系統' }, 403, corsHeaders);
+    }
+    const body = await request.json();
+    const specialty = String(body.specialty || '').trim().slice(0, 30);
+    const name = String(body.name || '').trim().slice(0, 60);
+    if (!specialty || !name) {
+      return jsonResponse({ error: '請選擇專業並輸入子系統名稱' }, 400, corsHeaders);
+    }
+    const now = new Date().toISOString();
+    await env.DB.prepare(
+      'INSERT OR IGNORE INTO work_subsystems (specialty, name, created_by, created_at) VALUES (?, ?, ?, ?)'
+    )
+      .bind(specialty, name, workUser.email, now)
+      .run();
+    const { results } = await env.DB.prepare(
+      'SELECT id, specialty, name FROM work_subsystems ORDER BY specialty ASC, id ASC'
+    ).all();
+    return jsonResponse({ subsystems: results || [] }, 201, corsHeaders);
+  }
+
+  // DELETE /api/work/subsystems/:id — 僅計畫工程師以上主管可移除子系統
+  const subDelMatch = path.match(/^\/api\/work\/subsystems\/(\d+)$/);
+  if (request.method === 'DELETE' && subDelMatch) {
+    if (!workUser.isAdmin && workUser.orgLevel === 'engineer') {
+      return jsonResponse({ error: 'Forbidden: 僅計畫工程師以上主管可刪除子系統' }, 403, corsHeaders);
+    }
+    await env.DB.prepare('DELETE FROM work_subsystems WHERE id = ?').bind(Number(subDelMatch[1])).run();
+    const { results } = await env.DB.prepare(
+      'SELECT id, specialty, name FROM work_subsystems ORDER BY specialty ASC, id ASC'
+    ).all();
+    return jsonResponse({ subsystems: results || [] }, 200, corsHeaders);
   }
 
   // PUT /api/work/settings — 僅管理員可設定即將逾期天數、Teams Webhook 與開放狀態
@@ -375,14 +419,17 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
       canAssignOthers && body.assigneeName
         ? String(body.assigneeName).trim().slice(0, 50)
         : workUser.displayName;
+    const deputyEmail = String(body.deputyEmail || '').trim().toLowerCase().slice(0, 100);
+    const deputyName = String(body.deputyName || '').trim().slice(0, 50);
 
     const now = new Date().toISOString();
     const res = await env.DB.prepare(
       `INSERT INTO work_tasks (
         project_group, specialty, subsystem, title, progress_note,
-        assignee_email, assignee_name, created_by_email, created_by_name,
+        assignee_email, assignee_name, deputy_email, deputy_name,
+        created_by_email, created_by_name,
         approval_level, status, due_date, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?)`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?)`
     )
       .bind(
         projectGroup,
@@ -392,6 +439,8 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
         progressNote,
         assigneeEmail,
         assigneeName,
+        deputyEmail,
+        deputyName,
         workUser.email,
         workUser.displayName,
         approvalLevel,
@@ -407,7 +456,7 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
       taskId,
       assigneeEmail !== workUser.email ? '指派工作' : '登錄工作',
       workUser,
-      `承辦：${assigneeName}，預計完成：${dueDate}，結案層級：${approvalLevel}`,
+      `承辦：${assigneeName}${deputyName ? `（代理：${deputyName}）` : ''}，預計完成：${dueDate}，結案層級：${approvalLevel}`,
       now
     );
 
@@ -445,13 +494,25 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
       if (existing.status !== 'in_progress') {
         return jsonResponse({ error: '目前狀態無法提交審查' }, 400, corsHeaders);
       }
+      const isDeputySubmit =
+        existing.deputy_email &&
+        workUser.email &&
+        existing.deputy_email.toLowerCase() === workUser.email &&
+        (existing.assignee_email || '').toLowerCase() !== workUser.email;
       const nextStatus = 'review_pe';
       await env.DB.prepare(
         'UPDATE work_tasks SET status = ?, submitted_at = ?, last_review_note = ?, updated_at = ? WHERE id = ?'
       )
         .bind(nextStatus, now, note || existing.last_review_note, now, taskId)
         .run();
-      await insertLog(env.DB, taskId, '提交審查', workUser, note || '承辦已完成辦理，提交主管審查', now);
+      await insertLog(
+        env.DB,
+        taskId,
+        isDeputySubmit ? '代理人提交審查' : '提交審查',
+        workUser,
+        note || (isDeputySubmit ? '由代理人代為提交主管審查' : '承辦已完成辦理，提交主管審查'),
+        now
+      );
     } else if (action === 'approve') {
       if (!['review_pe', 'review_pm', 'review_manager'].includes(existing.status)) {
         return jsonResponse({ error: '此案件目前不在待審核狀態' }, 400, corsHeaders);
@@ -565,6 +626,14 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
       canAssignOthers && body.assigneeName !== undefined
         ? String(body.assigneeName).trim().slice(0, 50)
         : existing.assignee_name;
+    const nextDeputyEmail =
+      body.deputyEmail !== undefined
+        ? String(body.deputyEmail).trim().toLowerCase().slice(0, 100)
+        : existing.deputy_email || '';
+    const nextDeputyName =
+      body.deputyName !== undefined
+        ? String(body.deputyName).trim().slice(0, 50)
+        : existing.deputy_name || '';
 
     let nextDueDate = existing.due_date;
     let nextPendingDue = existing.pending_due_date || '';
@@ -588,7 +657,7 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
     await env.DB.prepare(
       `UPDATE work_tasks SET
         project_group = ?, specialty = ?, subsystem = ?, title = ?, progress_note = ?,
-        assignee_email = ?, assignee_name = ?, approval_level = ?,
+        assignee_email = ?, assignee_name = ?, deputy_email = ?, deputy_name = ?, approval_level = ?,
         due_date = ?, pending_due_date = ?, due_change_reason = ?, due_change_status = ?,
         updated_at = ?
       WHERE id = ?`
@@ -601,6 +670,8 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
         nextProgress,
         nextAssigneeEmail,
         nextAssigneeName,
+        nextDeputyEmail,
+        nextDeputyName,
         nextApprovalLevel,
         nextDueDate,
         nextPendingDue,
@@ -610,6 +681,12 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
         taskId
       )
       .run();
+
+    const isDeputyEdit =
+      existing.deputy_email &&
+      workUser.email &&
+      existing.deputy_email.toLowerCase() === workUser.email &&
+      (existing.assignee_email || '').toLowerCase() !== workUser.email;
 
     if (dueApprovalRequested) {
       await insertLog(
@@ -621,7 +698,14 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
         now
       );
     } else {
-      await insertLog(env.DB, taskId, '更新工作內容', workUser, `辦理情形已更新`, now);
+      await insertLog(
+        env.DB,
+        taskId,
+        isDeputyEdit ? '代理人更新辦理情形' : '更新工作內容',
+        workUser,
+        isDeputyEdit ? '代理人已更新辦理情形' : '辦理情形已更新',
+        now
+      );
     }
 
     const updated = await env.DB.prepare('SELECT * FROM work_tasks WHERE id = ?').bind(taskId).first();

@@ -1270,6 +1270,7 @@ function bindEvents() {
       document.getElementById('modal-add-spec')?.classList.add('hidden');
       document.getElementById('modal-work-task')?.classList.add('hidden');
       document.getElementById('modal-work-settings')?.classList.add('hidden');
+      document.getElementById('modal-work-subsystems')?.classList.add('hidden');
     }
   });
 
@@ -1353,5 +1354,8 @@ window.addEventListener('DOMContentLoaded', async () => {
       await handleIncomingProjectSyncHash(b64);
       openStandaloneSection('projects');
     }
+  } else if (access?.canViewWork) {
+    // 具備「工作」分頁權限者，登入後預設第一個看到的就是最左邊的「工作」分頁
+    openStandaloneSection('work');
   }
 });

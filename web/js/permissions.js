@@ -131,6 +131,12 @@ function getSortedUsers(list) {
     } else if (sortCol === 'role') {
       const rank = { admin: 0, pm: 1, user: 2 };
       return ((rank[a.role] ?? 9) - (rank[b.role] ?? 9)) * dir;
+    } else if (sortCol === 'orgLevel') {
+      const rank = { manager: 0, pm: 1, pe: 2, engineer: 3 };
+      const diff = (rank[a.orgLevel] ?? 9) - (rank[b.orgLevel] ?? 9);
+      if (diff !== 0) return diff * dir;
+      va = (a.workSpecialty || []).join(',') || 'ZZZZZZ';
+      vb = (b.workSpecialty || []).join(',') || 'ZZZZZZ';
     } else if (sortCol === 'assignedProjects') {
       va = a.role === 'admin' ? '00000_ALL' : (a.assignedProjects || []).join(',') || 'ZZZZZZ';
       vb = b.role === 'admin' ? '00000_ALL' : (b.assignedProjects || []).join(',') || 'ZZZZZZ';
@@ -245,7 +251,7 @@ function renderPermissionsTable() {
             <th class="py-2.5 px-2.5">${sortHeader('displayName', '姓名')}</th>
             <th class="py-2.5 px-2.5">${sortHeader('isInUnit', '所屬組別')}</th>
             <th class="py-2.5 px-2.5">${sortHeader('role', '系統角色')}</th>
-            <th class="py-2.5 px-2.5">組內職階／專業</th>
+            <th class="py-2.5 px-2.5">${sortHeader('orgLevel', '組內職階／專業')}</th>
             <th class="py-2.5 px-3">${sortHeader('assignedProjects', '可檢視計畫')}</th>
           </tr>
         </thead>

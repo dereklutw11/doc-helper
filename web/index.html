@@ -81,12 +81,12 @@
         <h1 class="font-semibold text-stone-900 dark:text-stone-100 text-xs sm:text-sm tracking-tight truncate">公文小老師</h1>
       </div>
 
-      <!-- Segmented Mode Switcher (Desktop: 5 clean 2-char tabs) -->
+      <!-- Segmented Mode Switcher (Desktop: 工作 leftmost when enabled) -->
       <nav aria-label="審核模式" class="hidden md:flex items-center bg-stone-100/90 dark:bg-stone-800/80 p-1 rounded-lg border border-stone-200/80 dark:border-stone-700/70">
+        <button type="button" id="mode-btn-work" class="hidden mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">工作</button>
         <button type="button" id="mode-btn-official" class="mode-btn px-3.5 py-1 rounded-md text-xs font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-400 shadow-2xs transition">公文</button>
         <button type="button" id="mode-btn-review" class="mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">審查</button>
         <button type="button" id="mode-btn-minutes" class="mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">紀錄</button>
-        <button type="button" id="mode-btn-work" class="hidden mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">工作</button>
         <button type="button" id="mode-btn-projects" class="hidden mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">計畫</button>
         <button type="button" id="mode-btn-permissions" class="hidden mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">權限</button>
       </nav>
@@ -126,10 +126,10 @@
 
     <!-- Mobile Mode Switcher -->
     <div class="md:hidden border-t border-stone-200/70 dark:border-stone-800 px-3 py-2 flex items-center gap-1.5 overflow-x-auto">
+      <button type="button" data-mobile-mode="work" id="mobile-mode-btn-work" class="hidden mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">工作</button>
       <button type="button" data-mobile-mode="official" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-semibold bg-brand-600 text-white">公文</button>
       <button type="button" data-mobile-mode="review" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">審查</button>
       <button type="button" data-mobile-mode="minutes" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">紀錄</button>
-      <button type="button" data-mobile-mode="work" id="mobile-mode-btn-work" class="hidden mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">工作</button>
       <button type="button" data-mobile-mode="projects" id="mobile-mode-btn-projects" class="hidden mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">計畫</button>
       <button type="button" data-mobile-mode="permissions" id="mobile-mode-btn-permissions" class="hidden mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">權限</button>
     </div>
@@ -683,12 +683,16 @@
           <span>營運管理組工作控管與簽核看板</span>
           <span id="work-preview-badge" class="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 text-[10px] font-semibold">管理員預覽測試中</span>
         </h2>
-        <p class="text-xs text-stone-500 dark:text-stone-400 mt-0.5">涵蓋 14124 蘇花、13120 南迴與組內四大專業（機電／交控／防災／交管）之工作指派、多層級結案審查與逾期預警</p>
+        <p class="text-xs text-stone-500 dark:text-stone-400 mt-0.5">涵蓋 14124 蘇花、13120 南迴與組內專業（機電／交控／防災／交管／行政）之工作指派、代理人、多層級審查與逾期預警</p>
       </div>
       <div class="flex items-center flex-wrap gap-2">
         <button type="button" id="btn-open-new-task" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1 transition">
           <i class="ph-bold ph-plus"></i>
           <span>登錄／指派工作</span>
+        </button>
+        <button type="button" id="btn-open-work-subsystems" class="hidden px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-brand-600 text-stone-700 dark:text-stone-200 text-xs font-medium flex items-center gap-1 transition">
+          <i class="ph ph-tree-structure"></i>
+          <span>子系統管理</span>
         </button>
         <button type="button" id="btn-open-work-settings" class="hidden px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-brand-600 text-stone-700 dark:text-stone-200 text-xs font-medium flex items-center gap-1 transition">
           <i class="ph ph-gear-six"></i>
@@ -727,7 +731,7 @@
           <span class="text-[11px] font-semibold text-stone-500 w-12 shrink-0">專業：</span>
           <div id="work-filter-specialties" class="flex flex-wrap gap-1.5 flex-1"></div>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
+        <div id="work-filter-subsystems-row" class="hidden flex flex-wrap items-center gap-2 pt-1.5 border-t border-stone-200/60 dark:border-stone-800/80">
           <span class="text-[11px] font-semibold text-stone-500 w-12 shrink-0">子系統：</span>
           <div id="work-filter-subsystems" class="flex flex-wrap gap-1.5 flex-1"></div>
         </div>
@@ -910,6 +914,7 @@
                 <label class="inline-flex items-center gap-1 text-[11px] cursor-pointer"><input type="checkbox" name="workSpecialty" value="交控" class="accent-brand-600" /><span>交控</span></label>
                 <label class="inline-flex items-center gap-1 text-[11px] cursor-pointer"><input type="checkbox" name="workSpecialty" value="防災" class="accent-brand-600" /><span>防災</span></label>
                 <label class="inline-flex items-center gap-1 text-[11px] cursor-pointer"><input type="checkbox" name="workSpecialty" value="交管" class="accent-brand-600" /><span>交管</span></label>
+                <label class="inline-flex items-center gap-1 text-[11px] cursor-pointer"><input type="checkbox" name="workSpecialty" value="行政" class="accent-brand-600" /><span>行政</span></label>
               </div>
             </div>
           </div>
@@ -1204,35 +1209,46 @@
       </div>
       <form id="form-new-work-task" class="space-y-3 text-xs">
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          <label class="flex flex-col gap-1">
+          <div class="flex flex-col gap-1">
             <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">計畫 *</span>
+            <input type="text" id="search-new-task-project" placeholder="打字搜尋計畫..." class="px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 text-[11px]" />
             <select id="new-task-project" name="projectGroup" required class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950"></select>
-          </label>
-          <label class="flex flex-col gap-1">
+          </div>
+          <div class="flex flex-col gap-1">
             <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">專業 *</span>
-            <select name="specialty" required class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950">
+            <input type="text" id="search-new-task-specialty" placeholder="打字搜尋專業..." class="px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 text-[11px]" />
+            <select id="new-task-specialty" name="specialty" required class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950">
               <option value="機電">機電</option>
               <option value="交控">交控</option>
               <option value="防災">防災</option>
               <option value="交管">交管</option>
+              <option value="行政">行政</option>
               <option value="綜合">綜合</option>
             </select>
-          </label>
-          <label class="flex flex-col gap-1">
-            <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">子系統</span>
-            <input type="text" name="subsystem" list="work-subsystem-datalist" placeholder="選擇或自行輸入" class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950" />
-            <datalist id="work-subsystem-datalist"></datalist>
-          </label>
+          </div>
+          <div class="flex flex-col gap-1">
+            <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">子系統（主管建置清單）</span>
+            <input type="text" id="search-new-task-subsystem" placeholder="打字搜尋子系統..." class="px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 text-[11px]" />
+            <select id="new-task-subsystem" name="subsystem" class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950"></select>
+          </div>
         </div>
         <label class="flex flex-col gap-1">
           <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">工作事項 *</span>
           <input type="text" name="title" required placeholder="例：完成隧道照明迴路定期檢測報告審查" class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950" />
         </label>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          <label class="flex flex-col gap-1">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div class="flex flex-col gap-1">
             <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">承辦工程師 *</span>
+            <input type="text" id="search-new-task-assignee" placeholder="打字搜尋姓名／員編..." class="px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 text-[11px]" />
             <select id="new-task-assignee" name="assigneeSelect" class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950"></select>
-          </label>
+          </div>
+          <div class="flex flex-col gap-1">
+            <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">代理人（選填，同步接收逾期通知並可代送審）</span>
+            <input type="text" id="search-new-task-deputy" placeholder="打字搜尋代理人姓名／員編..." class="px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 text-[11px]" />
+            <select id="new-task-deputy" name="deputySelect" class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950"></select>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <label class="flex flex-col gap-1">
             <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">預計完成時間 *</span>
             <input type="date" name="dueDate" required class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
@@ -1290,6 +1306,38 @@
           <button type="submit" class="px-4 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold">儲存設定</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Supervisor Subsystem Management Modal (PE / PM / Manager only) -->
+  <div id="modal-work-subsystems" class="hidden fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-stone-900 rounded-xl shadow-2xl w-full max-w-lg border border-stone-200 dark:border-stone-800 p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-stone-200 dark:border-stone-800 pb-3">
+        <h3 class="text-sm font-bold text-stone-900 dark:text-stone-100">子系統清單管理（計畫工程師以上主管專用）</h3>
+        <button type="button" id="btn-close-work-subsystems" class="px-2 py-1 rounded-md text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800 text-sm">✕</button>
+      </div>
+      <form id="form-add-work-subsystem" class="flex flex-wrap items-end gap-2 text-xs">
+        <label class="flex flex-col gap-1 w-28">
+          <span class="text-[11px] text-stone-500">專業</span>
+          <select id="manage-sub-specialty" name="specialty" class="px-2 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950">
+            <option value="機電">機電</option>
+            <option value="交控">交控</option>
+            <option value="防災">防災</option>
+            <option value="交管">交管</option>
+            <option value="行政">行政</option>
+            <option value="綜合">綜合</option>
+          </select>
+        </label>
+        <label class="flex flex-col gap-1 flex-1 min-w-[160px]">
+          <span class="text-[11px] text-stone-500">新增子系統名稱</span>
+          <input type="text" name="name" required placeholder="例：排煙控制系統" class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950" />
+        </label>
+        <button type="submit" class="px-3.5 py-1.5 rounded-md bg-brand-600 hover:bg-brand-700 text-white font-semibold">新增</button>
+      </form>
+      <div id="manage-subsystems-list" class="max-h-64 overflow-y-auto custom-scrollbar space-y-1.5 text-xs"></div>
+      <div class="flex justify-end pt-1">
+        <button type="button" id="btn-done-work-subsystems" class="px-3.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 text-xs text-stone-600 dark:text-stone-300">完成關閉</button>
+      </div>
     </div>
   </div>
 

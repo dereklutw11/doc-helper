@@ -11,16 +11,10 @@ import { appState } from './state.js';
 import { resolveCurrentUserIdentity } from './history.js';
 import { escapeHtml, showToast } from './ui-renderer.js';
 
-const SPECIALTY_OPTIONS = ['機電', '交控', '防災', '交管', '綜合'];
-const SUBSYSTEM_PRESETS = {
-  機電: ['供電系統', '照明系統', '通風系統', '給排水系統', 'UPS／發電機'],
-  交控: ['CCTV 監視', 'CMS 資訊可變標誌', '號誌／匝道儀控', '通訊網路', '中央控制系統'],
-  防災: ['火警偵測', '水霧／消防栓', '排煙系統', '緊急廣播／電話', '避難誘導'],
-  交管: ['三班輪值調度', '交通維持／封道', '事故應變演練', '定期報表／KPI'],
-  綜合: ['契約履約', '會議追蹤', '行政支援']
-};
+const SPECIALTY_OPTIONS = ['機電', '交控', '防災', '交管', '行政', '綜合'];
 
 let cachedTasks = [];
+let cachedSubsystems = [];
 let cachedWorkSettings = { dueSoonDays: 3, teamsWebhookConfigured: false, publicToUnit: false };
 let cachedWorkUser = { email: '', displayName: '', isAdmin: false, orgLevel: 'engineer', workProjectScope: [], workSpecialty: [] };
 let cachedUnitMembers = [];
@@ -113,6 +107,7 @@ export async function loadWorkDashboard() {
     cachedProjectOptions = Array.isArray(data.projectOptions) && data.projectOptions.length > 0
       ? data.projectOptions
       : ['14124 蘇花', '13120 南迴', '組務／其他'];
+    cachedSubsystems = Array.isArray(data.subsystems) ? data.subsystems : [];
 
     renderWorkDashboard();
   } catch {
@@ -132,6 +127,7 @@ function renderWorkDashboard() {
       : 'px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 text-[10px] font-semibold';
   }
   document.getElementById('btn-open-work-settings')?.classList.toggle('hidden', !cachedWorkUser.isAdmin);
+  document.getElementById('btn-open-work-subsystems')?.classList.toggle('hidden', !isSupervisor());
   document.getElementById('work-view-analytics')?.classList.toggle('hidden', !isSupervisor());
 
   // 頂部逾期／待審預警橫幅
@@ -213,23 +209,31 @@ function renderHierarchicalFilters() {
     ).join('');
   }
 
-  if (subBox) {
-    // 動態收集符合所選計畫＋專業的所有子系統
-    const subSet = new Set();
-    const activeSpecs = filterSpecialties.size > 0 ? Array.from(filterSpecialties) : SPECIALTY_OPTIONS;
-    activeSpecs.forEach(sp => (SUBSYSTEM_PRESETS[sp] || []).forEach(sub => subSet.add(sub)));
-    cachedTasks.forEach(t => {
-      if (filterProjects.size > 0 && !filterProjects.has(t.projectGroup)) return;
-      if (filterSpecialties.size > 0 && !filterSpecialties.has(t.specialty)) return;
-      if (t.subsystem) subSet.add(t.subsystem);
-    });
-    const subs = Array.from(subSet);
-    subBox.innerHTML =
-      subs.length > 0
-        ? subs
-            .map(s => `<button type="button" data-filter-sub="${escapeHtml(s)}" class="${pillCls(filterSubsystems.has(s))}">${escapeHtml(s)}</button>`)
-            .join('')
-        : '<span class="text-[11px] text-stone-400">尚無子系統</span>';
+  const subRow = document.getElementById('work-filter-subsystems-row');
+  if (subRow && subBox) {
+    // 子系統平時隱藏，先點選專業後才顯示對應子系統
+    if (filterSpecialties.size === 0) {
+      subRow.classList.add('hidden');
+      filterSubsystems.clear();
+      subBox.innerHTML = '';
+    } else {
+      subRow.classList.remove('hidden');
+      const subSet = new Set();
+      cachedSubsystems.forEach(s => {
+        if (filterSpecialties.has(s.specialty)) subSet.add(s.name);
+      });
+      cachedTasks.forEach(t => {
+        if (filterProjects.size > 0 && !filterProjects.has(t.projectGroup)) return;
+        if (filterSpecialties.has(t.specialty) && t.subsystem) subSet.add(t.subsystem);
+      });
+      const subs = Array.from(subSet);
+      subBox.innerHTML =
+        subs.length > 0
+          ? subs
+              .map(s => `<button type="button" data-filter-sub="${escapeHtml(s)}" class="${pillCls(filterSubsystems.has(s))}">${escapeHtml(s)}</button>`)
+              .join('')
+          : '<span class="text-[11px] text-stone-400">此專業尚未建置子系統（可由主管於「子系統管理」新增）</span>';
+    }
   }
 }
 
@@ -246,9 +250,10 @@ function renderWorkTable() {
     } else if (activeWorkView === 'mine') {
       if (t.status === 'closed') return false;
       const isMine = (t.assigneeEmail || '').toLowerCase() === myEmail;
+      const isDeputy = Boolean(myEmail) && (t.deputyEmail || '').toLowerCase() === myEmail;
       const needMyReview = ['review_pe', 'review_pm', 'review_manager'].includes(t.status) && canReviewTask(t);
       const needMyDue = canApproveDue(t);
-      if (!isMine && !needMyReview && !needMyDue) return false;
+      if (!isMine && !isDeputy && !needMyReview && !needMyDue) return false;
     } else {
       if (t.status === 'closed') return false;
     }
@@ -264,7 +269,7 @@ function renderWorkTable() {
     if (filterAlertStatus === 'pending_due' && t.dueChangeStatus !== 'pending') return false;
 
     if (kw) {
-      const hay = `${t.id} ${t.projectGroup} ${t.specialty} ${t.subsystem} ${t.title} ${t.assigneeName} ${t.progressNote}`.toLowerCase();
+      const hay = `${t.id} ${t.projectGroup} ${t.specialty} ${t.subsystem} ${t.title} ${t.assigneeName} ${t.deputyName || ''} ${t.progressNote}`.toLowerCase();
       if (!hay.includes(kw)) return false;
     }
     return true;
@@ -341,7 +346,10 @@ function renderWorkTable() {
             <div class="font-semibold line-clamp-1" title="${escapeHtml(t.title)}">${escapeHtml(t.title)}</div>
             ${t.progressNote ? `<div class="text-[11px] text-stone-500 dark:text-stone-400 line-clamp-1" title="${escapeHtml(t.progressNote)}">${escapeHtml(t.progressNote)}</div>` : ''}
           </td>
-          <td class="py-2.5 px-2 text-xs text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(t.assigneeName || '-')}</td>
+          <td class="py-2.5 px-2 text-xs text-stone-700 dark:text-stone-200 whitespace-nowrap">
+            <div>${escapeHtml(t.assigneeName || '-')}</div>
+            ${t.deputyName ? `<div class="text-[10px] text-stone-400">代：${escapeHtml(t.deputyName)}${myEmail && (t.deputyEmail || '').toLowerCase() === myEmail ? ' <span class="px-1 rounded bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-sky-300 font-semibold">我代理</span>' : ''}</div>` : ''}
+          </td>
           <td class="py-2.5 px-2 whitespace-nowrap">
             <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold ${st.cls}">${escapeHtml(st.label)}</span>
             <div class="w-20 h-1 rounded-full bg-stone-200 dark:bg-stone-700 mt-1 overflow-hidden">
@@ -416,6 +424,22 @@ async function renderWorkDetailPanel(task) {
       return `<option value="${escapeHtml(val)}" ${sel}>${escapeHtml(m.displayName)} (${escapeHtml(m.empNo || m.email)})</option>`;
     })
     .join('');
+  const deputyOpts = [
+    '<option value="">-- 無代理人 --</option>',
+    ...cachedUnitMembers.map(m => {
+      const val = `${m.displayName}||${m.email}`;
+      const sel = m.email.toLowerCase() === (task.deputyEmail || '').toLowerCase() ? 'selected' : '';
+      return `<option value="${escapeHtml(val)}" ${sel}>${escapeHtml(m.displayName)} (${escapeHtml(m.empNo || m.email)})</option>`;
+    })
+  ].join('');
+  const buildSubOpts = (spec, currentSub) => {
+    const names = cachedSubsystems.filter(s => s.specialty === spec).map(s => s.name);
+    const list = ['<option value="">-- 請選擇子系統 --</option>', ...names.map(n => `<option value="${escapeHtml(n)}" ${n === currentSub ? 'selected' : ''}>${escapeHtml(n)}</option>`)];
+    if (currentSub && !names.includes(currentSub)) {
+      list.push(`<option value="${escapeHtml(currentSub)}" selected>${escapeHtml(currentSub)}（原資料）</option>`);
+    }
+    return list.join('');
+  };
 
   const stepperHtml = st.levelSteps
     .map((label, idx) => {
@@ -504,11 +528,11 @@ async function renderWorkDetailPanel(task) {
         </label>
         <label class="flex flex-col gap-1">
           <span class="text-[11px] text-stone-500">專業</span>
-          <select name="specialty" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">${specOpts}</select>
+          <select id="edit-task-specialty" name="specialty" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">${specOpts}</select>
         </label>
         <label class="flex flex-col gap-1">
           <span class="text-[11px] text-stone-500">子系統</span>
-          <input type="text" name="subsystem" value="${escapeHtml(task.subsystem)}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950" />
+          <select id="edit-task-subsystem" name="subsystem" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">${buildSubOpts(task.specialty, task.subsystem)}</select>
         </label>
         <label class="flex flex-col gap-1">
           <span class="text-[11px] text-stone-500">結案審核層級</span>
@@ -525,6 +549,10 @@ async function renderWorkDetailPanel(task) {
         <label class="flex flex-col gap-1">
           <span class="text-[11px] text-stone-500">承辦工程師</span>
           <select name="assigneeSelect" ${!canAssignOthers ? 'disabled' : ''} class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 disabled:opacity-60">${memberOpts}</select>
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-[11px] text-stone-500">代理人（可代更新與送審）</span>
+          <select name="deputySelect" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">${deputyOpts}</select>
         </label>
         <label class="flex flex-col gap-1">
           <span class="text-[11px] text-stone-500">預計完成時間（修改須主管同意）</span>
@@ -591,6 +619,11 @@ async function renderWorkDetailPanel(task) {
     }
   });
 
+  document.getElementById('edit-task-specialty')?.addEventListener('change', e => {
+    const subSel = document.getElementById('edit-task-subsystem');
+    if (subSel) subSel.innerHTML = buildSubOpts(e.target.value, '');
+  });
+
   document.getElementById('work-edit-form')?.addEventListener('submit', async e => {
     e.preventDefault();
     const fd = new FormData(e.target);
@@ -603,6 +636,8 @@ async function renderWorkDetailPanel(task) {
     }
     const selAssignee = String(fd.get('assigneeSelect') || '');
     const [aName = task.assigneeName, aEmail = task.assigneeEmail] = selAssignee ? selAssignee.split('||') : [];
+    const selDeputy = String(fd.get('deputySelect') || '');
+    const [dName = '', dEmail = ''] = selDeputy ? selDeputy.split('||') : ['', ''];
     const payload = {
       projectGroup: String(fd.get('projectGroup') || ''),
       specialty: String(fd.get('specialty') || ''),
@@ -613,7 +648,9 @@ async function renderWorkDetailPanel(task) {
       dueDate: newDue,
       dueChangeReason,
       assigneeName: aName,
-      assigneeEmail: aEmail
+      assigneeEmail: aEmail,
+      deputyName: dName,
+      deputyEmail: dEmail
     };
     const res = await fetch(`${PROXY_BASE_URL}/api/work/${task.id}`, {
       method: 'PUT',
@@ -824,36 +861,113 @@ function renderWorkAnalytics() {
   `;
 }
 
+const selectOptionPool = new Map();
+
+function setSearchableSelectOptions(selectId, items, defaultVal = '') {
+  selectOptionPool.set(selectId, items);
+  const sel = document.getElementById(selectId);
+  if (!sel) return;
+  sel.innerHTML = items
+    .map(
+      it =>
+        `<option value="${escapeHtml(it.value)}" ${it.value === defaultVal ? 'selected' : ''}>${escapeHtml(it.label)}</option>`
+    )
+    .join('');
+}
+
+function bindSearchableSelect(inputId, selectId) {
+  const inp = document.getElementById(inputId);
+  if (!inp || inp.dataset.searchBound === '1') return;
+  inp.dataset.searchBound = '1';
+  inp.addEventListener('input', () => {
+    const kw = inp.value.trim().toLowerCase();
+    const sel = document.getElementById(selectId);
+    const pool = selectOptionPool.get(selectId) || [];
+    if (!sel) return;
+    const filtered = kw
+      ? pool.filter(it => `${it.label} ${it.value}`.toLowerCase().includes(kw))
+      : pool;
+    const prev = sel.value;
+    sel.innerHTML =
+      filtered.length > 0
+        ? filtered
+            .map(
+              it =>
+                `<option value="${escapeHtml(it.value)}" ${it.value === prev ? 'selected' : ''}>${escapeHtml(it.label)}</option>`
+            )
+            .join('')
+        : '<option value="">（無符合項目）</option>';
+    if (filtered.length > 0 && !filtered.some(it => it.value === prev)) {
+      sel.value = filtered[0].value;
+      sel.dispatchEvent(new Event('change'));
+    }
+  });
+}
+
+function refreshNewTaskSubsystemOptions() {
+  const specVal = document.getElementById('new-task-specialty')?.value || '機電';
+  const subs = cachedSubsystems.filter(s => s.specialty === specVal).map(s => ({ value: s.name, label: s.name }));
+  const items = [{ value: '', label: subs.length > 0 ? '-- 請選擇子系統 --' : '（此專業尚未建置子系統）' }, ...subs];
+  setSearchableSelectOptions('new-task-subsystem', items, '');
+  const subSearch = document.getElementById('search-new-task-subsystem');
+  if (subSearch) subSearch.value = '';
+}
+
 function populateNewTaskModalSelects() {
-  const projSel = document.getElementById('new-task-project');
-  if (projSel) {
-    projSel.innerHTML = cachedProjectOptions
-      .map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`)
-      .join('');
-  }
+  setSearchableSelectOptions(
+    'new-task-project',
+    cachedProjectOptions.map(p => ({ value: p, label: p })),
+    cachedProjectOptions[0] || ''
+  );
+  setSearchableSelectOptions(
+    'new-task-specialty',
+    SPECIALTY_OPTIONS.map(s => ({ value: s, label: s })),
+    '機電'
+  );
+  refreshNewTaskSubsystemOptions();
+
+  const canAssignOthers = cachedWorkUser.isAdmin || cachedWorkUser.orgLevel !== 'engineer';
   const assigneeSel = document.getElementById('new-task-assignee');
-  if (assigneeSel) {
-    const canAssignOthers = cachedWorkUser.isAdmin || cachedWorkUser.orgLevel !== 'engineer';
-    assigneeSel.disabled = !canAssignOthers;
-    assigneeSel.innerHTML = cachedUnitMembers
-      .map(m => {
-        const val = `${m.displayName}||${m.email}`;
-        const sel = m.email.toLowerCase() === (cachedWorkUser.email || '').toLowerCase() ? 'selected' : '';
-        return `<option value="${escapeHtml(val)}" ${sel}>${escapeHtml(m.displayName)}${m.empNo ? ` (${escapeHtml(m.empNo)})` : ''}</option>`;
-      })
-      .join('');
+  if (assigneeSel) assigneeSel.disabled = !canAssignOthers;
+  const memberItems = cachedUnitMembers.map(m => ({
+    value: `${m.displayName}||${m.email}`,
+    label: `${m.displayName}${m.empNo ? ` (${m.empNo})` : ''}`
+  }));
+  const myItem = memberItems.find(x => x.value.toLowerCase().endsWith(`||${(cachedWorkUser.email || '').toLowerCase()}`));
+  setSearchableSelectOptions('new-task-assignee', memberItems, myItem ? myItem.value : memberItems[0]?.value || '');
+  setSearchableSelectOptions('new-task-deputy', [{ value: '', label: '-- 無代理人 --' }, ...memberItems], '');
+
+  [
+    ['search-new-task-project', 'new-task-project'],
+    ['search-new-task-specialty', 'new-task-specialty'],
+    ['search-new-task-subsystem', 'new-task-subsystem'],
+    ['search-new-task-assignee', 'new-task-assignee'],
+    ['search-new-task-deputy', 'new-task-deputy']
+  ].forEach(([inpId, selId]) => {
+    const inp = document.getElementById(inpId);
+    if (inp) inp.value = '';
+    bindSearchableSelect(inpId, selId);
+  });
+}
+
+function renderManageSubsystemsList() {
+  const box = document.getElementById('manage-subsystems-list');
+  const spec = document.getElementById('manage-sub-specialty')?.value || '機電';
+  if (!box) return;
+  const list = cachedSubsystems.filter(s => s.specialty === spec);
+  if (list.length === 0) {
+    box.innerHTML = `<div class="py-6 text-center text-stone-400">「${escapeHtml(spec)}」專業目前尚未建置任何子系統</div>`;
+    return;
   }
-  const subList = document.getElementById('work-subsystem-datalist');
-  if (subList) {
-    const allSubs = new Set();
-    Object.values(SUBSYSTEM_PRESETS).forEach(arr => arr.forEach(s => allSubs.add(s)));
-    cachedTasks.forEach(t => {
-      if (t.subsystem) allSubs.add(t.subsystem);
-    });
-    subList.innerHTML = Array.from(allSubs)
-      .map(s => `<option value="${escapeHtml(s)}"></option>`)
-      .join('');
-  }
+  box.innerHTML = list
+    .map(
+      s => `
+      <div class="flex items-center justify-between px-2.5 py-1.5 rounded-md bg-stone-50 dark:bg-stone-800/60 border border-stone-200/80 dark:border-stone-700">
+        <span class="font-medium text-stone-700 dark:text-stone-200">${escapeHtml(s.name)}</span>
+        <button type="button" data-del-subsystem="${s.id}" class="text-stone-400 hover:text-rose-600 text-xs px-1" title="移除子系統">✕</button>
+      </div>`
+    )
+    .join('');
 }
 
 export function bindWorkEvents() {
@@ -962,11 +1076,15 @@ export function bindWorkEvents() {
     if (e.target === taskModal) closeTaskModal();
   });
 
+  document.getElementById('new-task-specialty')?.addEventListener('change', refreshNewTaskSubsystemOptions);
+
   document.getElementById('form-new-work-task')?.addEventListener('submit', async e => {
     e.preventDefault();
     const fd = new FormData(e.target);
     const selAssignee = String(fd.get('assigneeSelect') || '');
     const [aName = cachedWorkUser.displayName, aEmail = cachedWorkUser.email] = selAssignee ? selAssignee.split('||') : [];
+    const selDeputy = String(fd.get('deputySelect') || '');
+    const [dName = '', dEmail = ''] = selDeputy ? selDeputy.split('||') : ['', ''];
     const payload = {
       projectGroup: String(fd.get('projectGroup') || ''),
       specialty: String(fd.get('specialty') || ''),
@@ -976,7 +1094,9 @@ export function bindWorkEvents() {
       dueDate: String(fd.get('dueDate') || ''),
       approvalLevel: String(fd.get('approvalLevel') || 'pe'),
       assigneeName: aName,
-      assigneeEmail: aEmail
+      assigneeEmail: aEmail,
+      deputyName: dName,
+      deputyEmail: dEmail
     };
     const res = await fetch(`${PROXY_BASE_URL}/api/work`, {
       method: 'POST',
@@ -992,6 +1112,59 @@ export function bindWorkEvents() {
     closeTaskModal();
     showToast(`已登錄工作 #${d.task.id}！`);
     await loadWorkDashboard();
+  });
+
+  // Supervisor Subsystem Manager Modal
+  const subModal = document.getElementById('modal-work-subsystems');
+  const closeSubModal = () => subModal?.classList.add('hidden');
+  document.getElementById('btn-open-work-subsystems')?.addEventListener('click', () => {
+    renderManageSubsystemsList();
+    subModal?.classList.remove('hidden');
+  });
+  document.getElementById('btn-close-work-subsystems')?.addEventListener('click', closeSubModal);
+  document.getElementById('btn-done-work-subsystems')?.addEventListener('click', closeSubModal);
+  subModal?.addEventListener('click', e => {
+    if (e.target === subModal) closeSubModal();
+  });
+  document.getElementById('manage-sub-specialty')?.addEventListener('change', renderManageSubsystemsList);
+  document.getElementById('form-add-work-subsystem')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const specialty = String(fd.get('specialty') || '').trim();
+    const name = String(fd.get('name') || '').trim();
+    if (!specialty || !name) return;
+    const res = await fetch(`${PROXY_BASE_URL}/api/work/subsystems`, {
+      method: 'POST',
+      headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ specialty, name })
+    });
+    const d = await res.json();
+    if (!res.ok) {
+      showToast(d?.error || '新增子系統失敗');
+      return;
+    }
+    if (Array.isArray(d.subsystems)) cachedSubsystems = d.subsystems;
+    e.target.elements.name.value = '';
+    renderManageSubsystemsList();
+    renderHierarchicalFilters();
+    showToast(`已於「${specialty}」新增子系統「${name}」`);
+  });
+  document.getElementById('manage-subsystems-list')?.addEventListener('click', async e => {
+    const delBtn = e.target.closest('[data-del-subsystem]');
+    if (!delBtn) return;
+    const id = Number(delBtn.dataset.delSubsystem);
+    if (!window.confirm('確定要移除此子系統選項嗎？（已登錄的歷史工作不會被刪除）')) return;
+    const res = await fetch(`${PROXY_BASE_URL}/api/work/subsystems/${id}`, {
+      method: 'DELETE',
+      headers: buildAuthHeaders()
+    });
+    const d = await res.json();
+    if (res.ok && Array.isArray(d.subsystems)) {
+      cachedSubsystems = d.subsystems;
+      renderManageSubsystemsList();
+      renderHierarchicalFilters();
+      showToast('已移除子系統');
+    }
   });
 
   // Admin Work Settings Modal (Due-soon days + Teams Webhook + Public Toggle)
