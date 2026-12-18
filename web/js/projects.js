@@ -385,10 +385,11 @@ function renderProjectsDashboard() {
       `;
 
       document.getElementById('btn-edit-annual-target')?.addEventListener('click', async () => {
-        const currentStr = annualTarget > 0 ? formatMoney(annualTarget) : '';
-        const input = window.prompt('請輸入「營運管理組」本年度總達成值目標（單位：元，可輸入千分號）：', currentStr);
+        const currentWan = annualTarget > 0 ? String(Math.round((annualTarget / 10000) * 100) / 100) : '';
+        const input = window.prompt('請輸入「營運管理組」本年度總達成值目標（單位：萬元，例：12000 代表 1.2 億）：', currentWan);
         if (input === null) return;
-        const nextVal = Math.max(0, Math.round(parseMoneyInput(input)));
+        const wanVal = Math.max(0, parseMoneyInput(input));
+        const nextVal = Math.round(wanVal * 10000);
         try {
           const res = await fetch(`${PROXY_BASE_URL}/api/projects/target`, {
             method: 'PUT',
@@ -402,7 +403,7 @@ function renderProjectsDashboard() {
           }
           if (data.settings) cachedSettings = data.settings;
           renderProjectsDashboard();
-          showToast(nextVal > 0 ? `已設定本年度達成值目標：NT$ ${formatMoney(nextVal)}` : '已清除年度達成值目標');
+          showToast(nextVal > 0 ? `已設定本年度達成值目標：${formatWan(nextVal)}（NT$ ${formatMoney(nextVal)}）` : '已清除年度達成值目標');
         } catch {
           showToast('設定目標失敗，請檢查網路連線');
         }

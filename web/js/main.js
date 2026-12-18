@@ -9,9 +9,16 @@ import {
   getActiveModelName,
   getModelDisplayName
 } from './config.js';
-import { MODE_SPECS } from './modes.js';
+import { MODE_SPECS, normalizeModeKey } from './modes.js';
 import { appState } from './state.js';
-import { extractTextFromFileObj, isImageFile, optimizeImageFile, validateDocFileSize } from './file-parser.js';
+import {
+  extractPdfTextWithPages,
+  extractTextFromFileObj,
+  isImageFile,
+  isPdfFile,
+  optimizeImageFile,
+  validateDocFileSize
+} from './file-parser.js';
 import {
   buildInspectionPayload,
   buildRefinementPayload,
@@ -58,6 +65,12 @@ import {
   handleIncomingDirectorySyncHash,
   loadPermissionsDashboard
 } from './permissions.js';
+import {
+  bindTenderSpecsEvents,
+  getSelectedTenderSpecsText,
+  loadTenderSpecsList,
+  uploadPdfToGeminiFilesApi
+} from './review-specs.js';
 
 let audioTranscribeAbortController = null;
 
@@ -106,9 +119,12 @@ function removeUploadedImage(notify = true) {
 function clearDocBadge() {
   appState.loadedDocumentText = '';
   appState.loadedDocumentName = '';
+  appState.uploadedPdfFile = null;
+  appState.uploadedPdfName = '';
   appState.uploadedFileRole = 'source';
   const badge = document.getElementById('doc-badge-container');
   if (badge) badge.classList.add('hidden');
+  document.getElementById('pdf-upload-progress')?.classList.add('hidden');
   const radios = document.getElementsByName('uploaded-file-role');
   if (radios && radios.length > 0) radios[0].checked = true;
 }
@@ -176,8 +192,18 @@ function setMinutesInputMode(sourceMode) {
   updateMinutesSourceUI();
 }
 
+function setOfficialSubType(subType) {
+  appState.officialSubType = ['auto', 'letter', 'memo'].includes(subType) ? subType : 'auto';
+  document.querySelectorAll('[data-official-subtype]').forEach(btn => {
+    const active = btn.dataset.officialSubtype === appState.officialSubType;
+    btn.className = active
+      ? 'py-1.5 px-2 rounded-md text-xs font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-400 shadow-2xs transition'
+      : 'py-1.5 px-2 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition';
+  });
+}
+
 function setActiveTopNavVisual(activeKey) {
-  const allKeys = ['anomaly', 'letter', 'memo', 'minutes', 'projects', 'permissions'];
+  const allKeys = ['official', 'review', 'minutes', 'projects', 'permissions'];
   allKeys.forEach(k => {
     const btn = document.getElementById(`mode-btn-${k}`);
     if (!btn) return;
@@ -201,7 +227,7 @@ function setActiveTopNavVisual(activeKey) {
 }
 
 function showWorkspaceView(viewKey) {
-  const isDocMode = ['anomaly', 'letter', 'memo', 'minutes'].includes(viewKey);
+  const isDocMode = ['official', 'review', 'minutes'].includes(viewKey);
   document.getElementById('doc-checker-workspace')?.classList.toggle('hidden', !isDocMode);
   document.getElementById('projects-workspace')?.classList.toggle('hidden', viewKey !== 'projects');
   document.getElementById('permissions-workspace')?.classList.toggle('hidden', viewKey !== 'permissions');
@@ -226,12 +252,15 @@ function openStandaloneSection(sectionKey) {
   }
 }
 
-function switchMode(modeKey, { skipToast = false, preserveInput = false } = {}) {
-  if (modeKey === 'projects' || modeKey === 'permissions') {
-    openStandaloneSection(modeKey);
+function switchMode(rawModeKey, { skipToast = false, preserveInput = false } = {}) {
+  if (rawModeKey === 'projects' || rawModeKey === 'permissions') {
+    openStandaloneSection(rawModeKey);
     return;
   }
+  const modeKey = normalizeModeKey(rawModeKey);
   if (!MODE_SPECS[modeKey]) return;
+  if (rawModeKey === 'letter') setOfficialSubType('letter');
+  if (rawModeKey === 'memo') setOfficialSubType('memo');
 
   // 先保存原模式的工作台內容，切換回來不遺失
   saveCurrentModeWorkspace();
@@ -245,11 +274,17 @@ function switchMode(modeKey, { skipToast = false, preserveInput = false } = {}) 
   const btnTextEl = document.getElementById('run-audit-btn-text');
   if (btnTextEl) btnTextEl.textContent = spec.buttonText || '執行檢核';
 
+  document.getElementById('official-subtype-tabs')?.classList.toggle('hidden', modeKey !== 'official');
+  document.getElementById('review-controls-group')?.classList.toggle('hidden', modeKey !== 'review');
+  if (modeKey === 'review') {
+    loadTenderSpecsList();
+  }
+
   const m1Label = document.getElementById('label-metric-1');
   const m2Label = document.getElementById('label-metric-2');
-  if (modeKey === 'anomaly') {
-    if (m1Label) m1Label.textContent = '通順與結構';
-    if (m2Label) m2Label.textContent = '簡體與用語';
+  if (modeKey === 'review') {
+    if (m1Label) m1Label.textContent = '章節與完整度';
+    if (m2Label) m2Label.textContent = '規範符合性';
   } else {
     if (m1Label) m1Label.textContent = '結構與附件';
     if (m2Label) m2Label.textContent = '稱謂與法規';
@@ -257,10 +292,10 @@ function switchMode(modeKey, { skipToast = false, preserveInput = false } = {}) 
 
   const briefBtn = document.getElementById('btn-load-brief-example');
   if (briefBtn) {
-    briefBtn.classList.toggle('hidden', !(modeKey === 'letter' || modeKey === 'memo'));
+    briefBtn.classList.toggle('hidden', modeKey !== 'official');
   }
 
-  const showOfficialSections = modeKey === 'letter' || modeKey === 'memo' || modeKey === 'minutes';
+  const showOfficialSections = modeKey === 'official' || modeKey === 'minutes' || modeKey === 'review';
   ['official-extras-group', 'doc-basis-option-row'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.classList.toggle('hidden', !showOfficialSections);
@@ -270,13 +305,11 @@ function switchMode(modeKey, { skipToast = false, preserveInput = false } = {}) 
   const improvedTitleEl = document.getElementById('improved-text-title');
   if (improvedTitleEl) {
     improvedTitleEl.textContent =
-      modeKey === 'anomaly'
-        ? '校對修正後全文'
-        : modeKey === 'letter'
-          ? '修正後正式函稿'
-          : modeKey === 'memo'
-            ? '修正後正式簽稿'
-            : '修正後正式會議紀錄';
+      modeKey === 'review'
+        ? '計畫審查意見表'
+        : modeKey === 'official'
+          ? '修正後正式公文'
+          : '修正後正式會議紀錄';
   }
 
   // 還原目標模式各自獨立保存的工作台狀態
@@ -339,7 +372,38 @@ async function handleFileUpload(event) {
   try {
     if (isImageFile(file)) {
       await loadAndDisplayImage(file, file.name);
+    } else if (isPdfFile(file)) {
+      const mb = (file.size / (1024 * 1024)).toFixed(1);
+      let extracted = { numPages: 0, text: '' };
+      if (file.size <= 4 * 1024 * 1024) {
+        try {
+          extracted = await extractPdfTextWithPages(file);
+        } catch {
+          extracted = { numPages: 0, text: '' };
+        }
+      }
+      if (file.size <= 4 * 1024 * 1024 && extracted.text.length >= 200) {
+        appState.uploadedPdfFile = null;
+        appState.uploadedPdfName = '';
+        appState.loadedDocumentText = extracted.text;
+        appState.loadedDocumentName = file.name;
+        document.getElementById('uploaded-doc-name').textContent = file.name;
+        document.getElementById('doc-badge-container').classList.remove('hidden');
+        document.getElementById('uploaded-doc-meta').textContent = `已解析文字型 PDF（共 ${extracted.numPages} 頁、${extracted.text.length.toLocaleString('zh-TW')} 字）`;
+        showToast(`已載入 PDF「${file.name}」（共 ${extracted.numPages} 頁）`);
+      } else {
+        appState.loadedDocumentText = '';
+        appState.loadedDocumentName = file.name;
+        appState.uploadedPdfFile = file;
+        appState.uploadedPdfName = file.name;
+        document.getElementById('uploaded-doc-name').textContent = file.name;
+        document.getElementById('doc-badge-container').classList.remove('hidden');
+        document.getElementById('uploaded-doc-meta').textContent = `大檔／掃描型 PDF（${mb} MB）— 執行審查時將自動直傳 Google Files API 完整閱讀各頁（不佔雲端空間）`;
+        showToast(`已載入 PDF「${file.name}」（${mb} MB，支援完整圖表／掃描頁審查）`);
+      }
     } else {
+      appState.uploadedPdfFile = null;
+      appState.uploadedPdfName = '';
       appState.loadedDocumentText = await extractTextFromFileObj(file);
       appState.loadedDocumentName = file.name;
       document.getElementById('uploaded-doc-name').textContent = file.name;
@@ -445,7 +509,8 @@ async function runDocumentInspection({ overrideText = null } = {}) {
   const hasBasisFiles = appState.basisDocuments.length > 0;
   const hasAttachments = appState.uploadedAttachments.length > 0;
 
-  if (!hasImage && !textVal && !hasLoadedDoc && !hasAttachments) {
+  const hasPdfFile = Boolean(appState.uploadedPdfFile);
+  if (!hasImage && !textVal && !hasLoadedDoc && !hasAttachments && !hasPdfFile) {
     showToast('請先輸入文字、Ctrl+V 貼圖，或上傳檔案');
     return;
   }
@@ -478,6 +543,10 @@ async function runDocumentInspection({ overrideText = null } = {}) {
       basisParts.push(`【依據檔案 ${idx + 1}（${doc.name}）】：\n${doc.text}`);
     });
   }
+  if (appState.currentMode === 'review') {
+    const specText = await getSelectedTenderSpecsText();
+    if (specText) basisParts.unshift(specText);
+  }
   const combinedBasisText = basisParts.join('\n\n');
 
   const combinedAttachmentText = appState.uploadedAttachments
@@ -485,13 +554,29 @@ async function runDocumentInspection({ overrideText = null } = {}) {
     .join('\n\n');
 
   const mentionsAttachment = checkAttachmentMentions(combinedMainText);
-  const isMissingAttachment = appState.currentMode !== 'anomaly' && mentionsAttachment && !hasAttachments;
+  const isMissingAttachment = appState.currentMode !== 'review' && mentionsAttachment && !hasAttachments;
 
   try {
+    let pdfFileData = null;
+    if (hasPdfFile) {
+      const progBox = document.getElementById('pdf-upload-progress');
+      const progStage = document.getElementById('pdf-upload-stage');
+      const progPct = document.getElementById('pdf-upload-pct');
+      const progBar = document.getElementById('pdf-upload-bar');
+      progBox?.classList.remove('hidden');
+      pdfFileData = await uploadPdfToGeminiFilesApi(appState.uploadedPdfFile, (pct, stage) => {
+        if (progStage) progStage.textContent = stage;
+        if (progPct) progPct.textContent = `${pct}%`;
+        if (progBar) progBar.style.width = `${pct}%`;
+      });
+    }
+
     const apiKey = (localStorage.getItem(STORAGE_KEYS.CUSTOM_API_KEY) || '').trim();
     const selectedModel = getActiveModelName();
     const payload = buildInspectionPayload({
       currentMode: appState.currentMode,
+      officialSubType: appState.officialSubType,
+      reviewDocType: appState.reviewDocType,
       currentSpec,
       combinedMainText,
       combinedBasisText,
@@ -499,7 +584,8 @@ async function runDocumentInspection({ overrideText = null } = {}) {
       isMissingAttachment,
       hasImage,
       uploadedImageMime: appState.uploadedImageMime,
-      uploadedImageBase64: appState.uploadedImageBase64
+      uploadedImageBase64: appState.uploadedImageBase64,
+      pdfFileData
     });
 
     const { parsed: result, usedModel, fallbackUsed } = await requestCloudAiProxy(
@@ -545,6 +631,7 @@ async function runDocumentInspection({ overrideText = null } = {}) {
     showToast('雲端 AI 連線異常，請查看錯誤說明並點擊重試');
   } finally {
     setAuditLoading(false);
+    document.getElementById('pdf-upload-progress')?.classList.add('hidden');
   }
 }
 
@@ -676,17 +763,18 @@ async function convertMinutesToLetter() {
     return;
   }
 
-  // 先完整保存目前的會議紀錄工作台，再切換到「函稿」模式生成
+  // 先完整保存目前的會議紀錄工作台，再切換到「公文（對外函稿）」模式生成
   saveCurrentModeWorkspace();
-  appState.modeWorkspaces.letter.fromMinutesLink = true;
-  switchMode('letter', { skipToast: true, preserveInput: true });
+  appState.modeWorkspaces.official.fromMinutesLink = true;
+  setOfficialSubType('letter');
+  switchMode('official', { skipToast: true, preserveInput: true });
 
   const textEl = document.getElementById('document-text');
   if (textEl) {
     textEl.value = `請依據以下確認後之會議紀錄，撰擬一份正式「檢送會議紀錄」對外函稿（含受文者、主旨、說明、附件、正本、副本）：\n\n${minutesText}`;
     updateCharCounter();
   }
-  showToast('已保留原會議紀錄，並帶入「函稿」模式自動生成發文稿...');
+  showToast('已保留原會議紀錄，並帶入「公文（對外函稿）」自動生成發文稿...');
   await runDocumentInspection();
 }
 
@@ -926,12 +1014,18 @@ function bindEvents() {
   document.getElementById('btn-save-settings')?.addEventListener('click', saveApiKeyConfig);
   document.getElementById('selected-model-dropdown')?.addEventListener('change', handleModelDropdownChange);
 
-  // Mode buttons (desktop + mobile)
-  ['anomaly', 'letter', 'memo', 'minutes', 'projects', 'permissions'].forEach(modeKey => {
+  // Mode buttons (desktop + mobile: 5 clean 2-char tabs)
+  ['official', 'review', 'minutes', 'projects', 'permissions'].forEach(modeKey => {
     document.getElementById(`mode-btn-${modeKey}`)?.addEventListener('click', () => switchMode(modeKey));
   });
   document.querySelectorAll('[data-mobile-mode]').forEach(btn => {
     btn.addEventListener('click', () => switchMode(btn.dataset.mobileMode));
+  });
+  document.querySelectorAll('[data-official-subtype]').forEach(btn => {
+    btn.addEventListener('click', () => setOfficialSubType(btn.dataset.officialSubtype));
+  });
+  document.getElementById('review-doc-type-select')?.addEventListener('change', e => {
+    appState.reviewDocType = e.target.value || 'auto';
   });
 
   // Result tabs
@@ -1164,6 +1258,7 @@ function bindEvents() {
       document.getElementById('modal-add-project')?.classList.add('hidden');
       document.getElementById('modal-mis-sync')?.classList.add('hidden');
       document.getElementById('modal-dir-sync')?.classList.add('hidden');
+      document.getElementById('modal-add-spec')?.classList.add('hidden');
     }
   });
 
@@ -1211,7 +1306,8 @@ window.addEventListener('DOMContentLoaded', async () => {
   bindEvents();
   bindProjectsEvents();
   bindPermissionsEvents();
-  switchMode('anomaly', { skipToast: true });
+  bindTenderSpecsEvents();
+  switchMode('official', { skipToast: true });
   refreshHistoryDrawer();
 
   // 依 Cloudflare Zero Trust 登入身分動態揭露「計畫」與「權限」分頁（未授權同仁完全看不到）

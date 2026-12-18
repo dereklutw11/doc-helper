@@ -14,9 +14,40 @@ export function validateDocFileSize(file) {
   return { ok: true };
 }
 
+export function isPdfFile(file) {
+  const ext = (file?.name || '').split('.').pop().toLowerCase();
+  return file?.type === 'application/pdf' || ext === 'pdf';
+}
+
+export async function extractPdfTextWithPages(file) {
+  if (typeof window.pdfjsLib === 'undefined') {
+    throw new Error('PDF 解析元件尚未載入，請重新整理頁面');
+  }
+  const arrayBuffer = await file.arrayBuffer();
+  const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  const pageTexts = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    const str = content.items.map(it => it.str || '').join(' ').replace(/\s+/g, ' ').trim();
+    if (str) {
+      pageTexts.push(`【第 ${i} 頁】${str}`);
+    }
+  }
+  return {
+    numPages: pdf.numPages,
+    text: pageTexts.join('\n').trim()
+  };
+}
+
 export async function extractTextFromFileObj(file) {
   const fileName = file.name;
   const ext = fileName.split('.').pop().toLowerCase();
+
+  if (ext === 'pdf') {
+    const { text } = await extractPdfTextWithPages(file);
+    return text;
+  }
 
   if (ext === 'docx') {
     const arrayBuffer = await file.arrayBuffer();

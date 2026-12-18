@@ -12,6 +12,7 @@ import { authenticateRequest } from './auth.js';
 import { handleAudioRequest } from './audio.js';
 import { handleHistoryRequest } from './history.js';
 import { handlePermissionsRequest, handleProjectsRequest } from './projects.js';
+import { handleSpecsRequest } from './specs.js';
 
 const MAX_PAYLOAD_BYTES = 20 * 1024 * 1024; // 20MB (對齊 Google generateContent inline 上限)
 const ALLOWED_MODELS = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
@@ -301,6 +302,10 @@ export default {
 
       if (pathname === '/api/permissions' || pathname.startsWith('/api/permissions/')) {
         return await handlePermissionsRequest(request, env, corsHeaders, auth.user);
+      }
+
+      if (pathname === '/api/specs' || pathname.startsWith('/api/specs/')) {
+        return await handleSpecsRequest(request, env, corsHeaders, auth.user);
       }
 
       if (pathname === '/') {

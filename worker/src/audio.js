@@ -64,8 +64,17 @@ export async function handleAudioRequest(request, env, corsHeaders) {
     if (fileSize > MAX_AUDIO_BYTES) {
       return jsonResponse({ error: '音檔大小超過 200MB 上限' }, 413, corsHeaders);
     }
-    if (!mimeType.startsWith('audio/') && mimeType !== 'video/mp4' && mimeType !== 'video/webm') {
-      return jsonResponse({ error: '僅支援音訊格式檔案（.mp3 / .m4a / .wav / .ogg / .webm）' }, 400, corsHeaders);
+    if (
+      !mimeType.startsWith('audio/') &&
+      mimeType !== 'video/mp4' &&
+      mimeType !== 'video/webm' &&
+      mimeType !== 'application/pdf'
+    ) {
+      return jsonResponse(
+        { error: '僅支援音訊格式（.mp3 / .m4a / .wav / .ogg / .webm）或 PDF 技術文件' },
+        400,
+        corsHeaders
+      );
     }
 
     // 依序嘗試金鑰（優先免費層，429/503 切換下一把）

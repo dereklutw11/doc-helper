@@ -116,6 +116,23 @@ export async function copyImprovedVersion() {
     return;
   }
 
+  if (appState.currentMode === 'review' && appState.lastAuditResult?.reviewSheet) {
+    const s = appState.lastAuditResult.reviewSheet;
+    const lines = [
+      `計畫審查意見表`,
+      `工程名稱：${s.projectName || ''}`,
+      `主辦機關：${s.agencyName || ''}　監造單位：${s.supervisorUnit || ''}　承攬廠商：${s.contractorName || ''}`,
+      `審查項目：${s.reviewItem || ''}　送審日期：${s.submitDate || ''}　送審版次：${s.submitVersion || ''}`,
+      `----------------------------------------`,
+      ...(s.items || []).map(
+        (it, i) => `${i + 1}. [${it.pageRef || '全文'}] ${it.comment || ''}${it.remark ? `（${it.remark}）` : ''}`
+      )
+    ];
+    await copyTextToClipboard(lines.join('\n'));
+    showToast(`已複製計畫審查意見表（共 ${(s.items || []).length} 筆意見）！`);
+    return;
+  }
+
   const text = document.getElementById('improved-text-box').textContent.trim();
   if (!text || text === '尚未產出修訂內容。') {
     showToast('尚無可複製的修訂文稿');
@@ -347,13 +364,90 @@ function buildOfficialMinutesBody(r) {
   `;
 }
 
+/**
+ * 技術文件審查模式：完全對齊 formet/計畫審查意見表範本.doc 制式格式
+ */
+function buildReviewSheetBody(r) {
+  const s = r.reviewSheet || {};
+  const items = Array.isArray(s.items) ? s.items : [];
+  const rowsHtml =
+    items.length > 0
+      ? items
+          .map(
+            (it, idx) => `
+          <tr>
+            <td style="width:10%;text-align:center;vertical-align:top;">${idx + 1}</td>
+            <td style="width:18%;text-align:center;vertical-align:top;">${escapeHtml(it.pageRef || '')}</td>
+            <td style="width:56%;line-height:1.65;vertical-align:top;">${escapeHtml(it.comment || '').replace(/\n/g, '<br>')}</td>
+            <td style="width:16%;text-align:center;vertical-align:top;">${escapeHtml(it.remark || '')}</td>
+          </tr>`
+          )
+          .join('')
+      : `<tr><td colspan="4" style="text-align:center;color:#64748b;padding:14pt;">（無審查意見）</td></tr>`;
+
+  return `
+    <p style="margin:0 0 6pt 0;font-size:18pt;font-weight:bold;text-align:center;letter-spacing:4pt;">計畫審查意見表</p>
+    <table border="0" cellspacing="0" cellpadding="2" style="width:100%;border:none;margin-bottom:4pt;font-size:10.5pt;">
+      <tr>
+        <td style="border:none;width:55%;padding:2pt 0;">送審日期：${escapeHtml(s.submitDate || '')}</td>
+        <td style="border:none;width:45%;padding:2pt 0;text-align:right;">送審版次：${escapeHtml(s.submitVersion || '')}</td>
+      </tr>
+    </table>
+    <table border="1" cellspacing="0" cellpadding="6" style="width:100%;border-collapse:collapse;font-size:11pt;margin-bottom:8pt;">
+      <tr>
+        <th style="width:18%;text-align:center;background:#f1f5f9;">工程名稱</th>
+        <td colspan="3" style="width:82%;">${escapeHtml(s.projectName || '')}</td>
+      </tr>
+      <tr>
+        <th style="width:18%;text-align:center;background:#f1f5f9;">主辦機關</th>
+        <td style="width:32%;">${escapeHtml(s.agencyName || '')}</td>
+        <th style="width:18%;text-align:center;background:#f1f5f9;">監造單位</th>
+        <td style="width:32%;">${escapeHtml(s.supervisorUnit || '台灣世曦工程顧問股份有限公司')}</td>
+      </tr>
+      <tr>
+        <th style="width:18%;text-align:center;background:#f1f5f9;">承攬廠商</th>
+        <td style="width:32%;">${escapeHtml(s.contractorName || '')}</td>
+        <th style="width:18%;text-align:center;background:#f1f5f9;">審查項目</th>
+        <td style="width:32%;">${escapeHtml(s.reviewItem || '')}</td>
+      </tr>
+    </table>
+    <table border="1" cellspacing="0" cellpadding="6" style="width:100%;border-collapse:collapse;font-size:11pt;margin-bottom:10pt;">
+      <thead>
+        <tr style="background:#f1f5f9;">
+          <th style="width:10%;text-align:center;">審查意見<br>序號</th>
+          <th style="width:18%;text-align:center;">計畫之頁碼<br>或圖表編號</th>
+          <th style="width:56%;text-align:center;">審查意見</th>
+          <th style="width:16%;text-align:center;">備註</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rowsHtml}
+      </tbody>
+    </table>
+    <table border="1" cellspacing="0" cellpadding="8" style="width:100%;border-collapse:collapse;font-size:11pt;">
+      <tr>
+        <th style="width:22%;text-align:center;background:#f1f5f9;height:36pt;vertical-align:middle;">審查人員簽章</th>
+        <td style="width:78%;height:36pt;">&nbsp;</td>
+      </tr>
+    </table>
+    <p style="margin:6pt 0 0 0;font-size:9pt;color:#64748b;">註：本意見表由公文小老師 AI 輔助初審產出，提送前請審查人員再次複核確認。</p>
+  `;
+}
+
 function buildAuditReportHtml({ forWord = false } = {}) {
   const mode = appState.currentMode;
-  const spec = MODE_SPECS[mode];
+  const spec = MODE_SPECS[mode] || MODE_SPECS.official;
   const r = appState.lastAuditResult;
 
   let bodyContent = '';
-  if (mode === 'anomaly') {
+  if (mode === 'review') {
+    bodyContent = r.reviewSheet ? buildReviewSheetBody(r) : build04208ReportBody(r);
+  } else if (mode === 'official') {
+    const isLetter =
+      appState.officialSubType === 'letter' ||
+      (appState.officialSubType === 'auto' && /^受文者[：:]|正本[：:]/m.test(r.improvedText || ''));
+    bodyContent = isLetter ? buildOfficialLetterBody(r) : buildOfficialMemoBody(r);
+  } else if (mode === 'anomaly') {
     bodyContent = build04208ReportBody(r);
   } else if (mode === 'letter') {
     bodyContent = buildOfficialLetterBody(r);

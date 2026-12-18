@@ -13,6 +13,14 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <!-- JSZip for .pptx parsing -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <!-- PDF.js for client-side PDF page-by-page text extraction -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script>
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+  </script>
   <!-- html2pdf.js for direct one-click PDF download -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <!-- Google Fonts: Inter & Noto Sans TC -->
@@ -73,11 +81,10 @@
         <h1 class="font-semibold text-stone-900 dark:text-stone-100 text-xs sm:text-sm tracking-tight truncate">公文小老師</h1>
       </div>
 
-      <!-- Segmented Mode Switcher (Desktop) -->
+      <!-- Segmented Mode Switcher (Desktop: 5 clean 2-char tabs) -->
       <nav aria-label="審核模式" class="hidden md:flex items-center bg-stone-100/90 dark:bg-stone-800/80 p-1 rounded-lg border border-stone-200/80 dark:border-stone-700/70">
-        <button type="button" id="mode-btn-anomaly" class="mode-btn px-3.5 py-1 rounded-md text-xs font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-400 shadow-2xs transition">檢核</button>
-        <button type="button" id="mode-btn-letter" class="mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">函稿</button>
-        <button type="button" id="mode-btn-memo" class="mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">簽辦</button>
+        <button type="button" id="mode-btn-official" class="mode-btn px-3.5 py-1 rounded-md text-xs font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-400 shadow-2xs transition">公文</button>
+        <button type="button" id="mode-btn-review" class="mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">審查</button>
         <button type="button" id="mode-btn-minutes" class="mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">紀錄</button>
         <button type="button" id="mode-btn-projects" class="hidden mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">計畫</button>
         <button type="button" id="mode-btn-permissions" class="hidden mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">權限</button>
@@ -118,9 +125,8 @@
 
     <!-- Mobile Mode Switcher -->
     <div class="md:hidden border-t border-stone-200/70 dark:border-stone-800 px-3 py-2 flex items-center gap-1.5 overflow-x-auto">
-      <button type="button" data-mobile-mode="anomaly" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-semibold bg-brand-600 text-white">檢核</button>
-      <button type="button" data-mobile-mode="letter" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">函稿</button>
-      <button type="button" data-mobile-mode="memo" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">簽辦</button>
+      <button type="button" data-mobile-mode="official" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-semibold bg-brand-600 text-white">公文</button>
+      <button type="button" data-mobile-mode="review" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">審查</button>
       <button type="button" data-mobile-mode="minutes" class="mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">紀錄</button>
       <button type="button" data-mobile-mode="projects" id="mobile-mode-btn-projects" class="hidden mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">計畫</button>
       <button type="button" data-mobile-mode="permissions" id="mobile-mode-btn-permissions" class="hidden mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">權限</button>
@@ -136,8 +142,41 @@
         <!-- Compact Header & 1-Line Mode Hint -->
         <div class="flex flex-col gap-1.5">
           <p id="mode-description" class="text-xs text-stone-500 dark:text-stone-400 leading-snug">
-            通泛排查文字與圖片 OCR 錯字、簡體、大陸用語及敏感特徵（不套用公文格式）。
+            整併「對外函稿」與「內部簽辦」：可貼上草稿檢核、輸入簡述生稿，或貼上前次核定截圖＋變更說明產出新版公文。
           </p>
+
+          <!-- Official Mode Sub-Type Switcher (Auto / Letter / Memo) -->
+          <div id="official-subtype-tabs" class="grid grid-cols-3 gap-1 p-1 rounded-lg bg-stone-100 dark:bg-stone-800/80 border border-stone-200/80 dark:border-stone-700/70 mt-0.5">
+            <button type="button" data-official-subtype="auto" class="py-1.5 px-2 rounded-md text-xs font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-400 shadow-2xs transition">自動判斷</button>
+            <button type="button" data-official-subtype="letter" class="py-1.5 px-2 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">對外函稿</button>
+            <button type="button" data-official-subtype="memo" class="py-1.5 px-2 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">內部簽辦</button>
+          </div>
+
+          <!-- Technical Review Controls (Doc Type + Shared Tender Spec Library) -->
+          <div id="review-controls-group" class="hidden space-y-2 mt-0.5">
+            <div class="flex items-center gap-2">
+              <label for="review-doc-type-select" class="text-[11px] font-medium text-stone-600 dark:text-stone-300 shrink-0">審查文件類型</label>
+              <select id="review-doc-type-select" class="flex-1 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md text-xs text-stone-800 dark:text-stone-100 py-1.5 px-2 outline-none">
+                <option value="auto" selected>自動判斷（施工／品質／型錄／交維／一般報告）</option>
+                <option value="construction">施工計畫書</option>
+                <option value="quality">品質計畫書</option>
+                <option value="catalog">送審型錄／材料設備</option>
+                <option value="safety">職安衛／交通維持計畫</option>
+                <option value="general">一般工程報告／簡報／表單檢核</option>
+              </select>
+            </div>
+            <details id="tender-specs-box" class="rounded-lg bg-stone-50/90 dark:bg-stone-800/40 border border-stone-200/80 dark:border-stone-700/70 overflow-hidden">
+              <summary class="flex items-center justify-between px-2.5 py-2 cursor-pointer select-none text-xs">
+                <span class="font-medium text-stone-700 dark:text-stone-200 flex items-center gap-1.5">
+                  <i class="ph-bold ph-caret-down chevron-rotate text-stone-400 transition-transform"></i>
+                  <span>標案招標規範庫（可勾選套用比對）</span>
+                  <span id="tender-specs-count" class="px-1.5 py-0.5 rounded bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 text-[10px] font-mono">0 份可用</span>
+                </span>
+                <button type="button" id="btn-open-add-spec" class="px-2 py-0.5 rounded bg-brand-600 hover:bg-brand-700 text-white text-[10px] font-semibold transition">+ 上傳規範</button>
+              </summary>
+              <div id="tender-specs-list" class="px-2.5 pb-2.5 pt-1 space-y-1.5 max-h-40 overflow-y-auto custom-scrollbar"></div>
+            </details>
+          </div>
 
           <!-- Minutes Mode Dual-Source Switcher (Hidden outside minutes mode) -->
           <div id="minutes-source-tabs" class="hidden grid grid-cols-2 gap-1 p-1 rounded-lg bg-stone-100 dark:bg-stone-800/80 border border-stone-200/80 dark:border-stone-700/70 mt-0.5">
@@ -217,12 +256,21 @@
             </div>
           </div>
 
-          <!-- Compact Upload Bar (Supports Click & Drag-and-Drop) -->
+          <!-- Compact Upload Bar (Supports Click & Drag-and-Drop, up to 50MB PDF/Word/PPTX/Image) -->
           <label id="file-dropzone" for="file-upload-input" class="cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border border-dashed border-stone-300 dark:border-stone-700 hover:border-stone-400 dark:hover:border-stone-500 hover:bg-stone-50 dark:hover:bg-stone-800/60 transition text-xs text-stone-600 dark:text-stone-300">
             <i class="ph ph-upload-simple text-sm text-stone-500 dark:text-stone-400"></i>
-            <span>點擊或拖拉上傳 Word / 簡報 / 圖片（單檔上限 50MB）</span>
-            <input id="file-upload-input" type="file" accept=".docx,.pptx,.txt,image/*" class="hidden" />
+            <span>點擊或拖拉上傳 PDF / Word / 簡報 / 圖片（單檔上限 50MB）</span>
+            <input id="file-upload-input" type="file" accept=".pdf,.docx,.pptx,.txt,image/*" class="hidden" />
           </label>
+          <div id="pdf-upload-progress" class="hidden space-y-1 px-1">
+            <div class="flex items-center justify-between text-[11px] text-brand-800 dark:text-brand-300">
+              <span id="pdf-upload-stage">正在處理 PDF...</span>
+              <span id="pdf-upload-pct" class="font-mono font-semibold">0%</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-brand-100 dark:bg-stone-800 overflow-hidden">
+              <div id="pdf-upload-bar" class="h-full bg-brand-600 transition-all" style="width:0%"></div>
+            </div>
+          </div>
         </div>
 
         <!-- Meeting Audio Upload Card (Minutes mode only, up to 200MB) -->
@@ -446,6 +494,9 @@
 
             <!-- Read-only Formatted View -->
             <div id="improved-text-box" class="p-4 rounded-lg bg-stone-50/70 dark:bg-stone-950/60 border border-stone-200/80 dark:border-stone-800 font-sans text-sm text-stone-800 dark:text-stone-100 whitespace-pre-wrap leading-7 select-text cursor-text selection:bg-brand-100 selection:text-brand-900 dark:selection:bg-brand-500/30 dark:selection:text-brand-100 min-h-[260px]">尚未產出修訂內容。</div>
+
+            <!-- Structured Technical Review Sheet Editor (Review mode only) -->
+            <div id="review-sheet-editor-container" class="hidden"></div>
 
             <!-- Manual Edit Workbench (Hidden unless editing) -->
             <div id="manual-edit-container" class="hidden flex flex-col gap-2.5 p-3 rounded-lg bg-brand-50/35 dark:bg-brand-900/15 border border-brand-500/50 dark:border-brand-400/40">
@@ -979,6 +1030,41 @@
       <div class="overflow-auto max-w-[95vw] max-h-[85vh] rounded-lg border border-white/15 bg-stone-950 p-1 shadow-2xl">
         <img id="lightbox-image-el" src="" alt="放大檢視圖片" class="max-w-none max-h-[82vh] w-auto h-auto object-contain" />
       </div>
+    </div>
+  </div>
+
+  <!-- Add Tender Spec Modal (Shared D1 Tender Specification Library) -->
+  <div id="modal-add-spec" class="hidden fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-stone-900 rounded-xl shadow-2xl w-full max-w-lg border border-stone-200 dark:border-stone-800 p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-stone-200 dark:border-stone-800 pb-3">
+        <h3 class="text-sm font-bold text-stone-900 dark:text-stone-100">上傳標案招標文件／契約規範（全組共用）</h3>
+        <button type="button" id="btn-close-add-spec" class="px-2 py-1 rounded-md text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800 text-sm">✕</button>
+      </div>
+      <form id="form-add-spec" class="space-y-3 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <label class="flex flex-col gap-1">
+            <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">標案編號／簡稱 *</span>
+            <input type="text" name="projectTag" required placeholder="例：14124 蘇花改營運" class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950" />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">規範文件標題 *</span>
+            <input type="text" id="spec-title-input" name="title" required placeholder="例：契約技術規範第03章" class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950" />
+          </label>
+        </div>
+        <label class="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-dashed border-brand-500/60 bg-brand-50/30 dark:bg-brand-900/15 hover:bg-brand-50/60 cursor-pointer text-xs text-brand-800 dark:text-brand-300 transition">
+          <i class="ph ph-file-arrow-up text-sm"></i>
+          <span>選擇 PDF / Word (.docx) / 文字檔自動擷取條文（單檔上限 50MB）</span>
+          <input type="file" id="spec-file-input" accept=".pdf,.docx,.txt" class="hidden" />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">招標規範條文內容（純文字輕量儲存，不佔空間） *</span>
+          <textarea id="spec-content-input" name="contentText" rows="7" required placeholder="上傳上方檔案會自動填入文字，或可直接貼上招標規範重點條文..." class="px-2.5 py-2 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 leading-relaxed resize-y custom-scrollbar"></textarea>
+        </label>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" id="btn-cancel-add-spec" class="px-3.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300">取消</button>
+          <button type="submit" class="px-4 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold">儲存至標案規範庫</button>
+        </div>
+      </form>
     </div>
   </div>
 

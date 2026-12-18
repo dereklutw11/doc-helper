@@ -5,6 +5,7 @@
 
 import { MODE_SPECS } from './modes.js';
 import { appState } from './state.js';
+import { renderReviewSheetEditor } from './review-specs.js';
 
 let toastTimer = null;
 
@@ -232,6 +233,7 @@ export function resetAuditDashboardUI() {
   document.getElementById('typo-tbody').innerHTML = `<tr><td colspan="4" class="py-8 text-center text-slate-400 dark:text-slate-500">尚無勘誤項目</td></tr>`;
   document.getElementById('issues-list').innerHTML = `<div class="p-6 rounded-lg bg-slate-50 dark:bg-slate-800/40 text-slate-400 dark:text-slate-500 text-center">尚無診斷項目</div>`;
   document.getElementById('improved-text-box').textContent = '尚未產出修訂內容。';
+  renderReviewSheetEditor(null);
   document.getElementById('procurement-note-box').classList.add('hidden');
   document.getElementById('chat-refinement-panel')?.classList.add('hidden');
   document.getElementById('minutes-next-step-card')?.classList.add('hidden');
@@ -312,10 +314,16 @@ export function renderAuditDashboard(result, customTimestamp = null) {
 
   // 5. Tab 1: Improved Text
   const formattedImproved = formatImprovedText(result.improvedText, appState.currentMode);
-  document.getElementById('improved-text-box').textContent = formattedImproved || '（無修訂文字內容）';
+  const isReviewSheetMode = appState.currentMode === 'review' && Boolean(result.reviewSheet);
+  if (isReviewSheetMode) {
+    renderReviewSheetEditor(result.reviewSheet);
+  } else {
+    renderReviewSheetEditor(null);
+    document.getElementById('improved-text-box').textContent = formattedImproved || '（無修訂文字內容）';
+  }
   setManualEditMode(false);
 
-  const hasImprovedText = Boolean(formattedImproved && formattedImproved.trim());
+  const hasImprovedText = !isReviewSheetMode && Boolean(formattedImproved && formattedImproved.trim());
   document.getElementById('btn-edit-improved')?.classList.toggle('hidden', !hasImprovedText);
   document.getElementById('manual-edited-badge')?.classList.toggle('hidden', !appState.isManuallyEdited);
 
@@ -336,12 +344,12 @@ export function renderAuditDashboard(result, customTimestamp = null) {
     procBox.classList.add('hidden');
   }
 
-  // Show chat refinement panel in letter/memo modes, next-step card in minutes mode, and return banner in letter mode
-  const showRefinement = appState.currentMode === 'letter' || appState.currentMode === 'memo';
+  // Show chat refinement panel in official mode, next-step card in minutes mode, and return banner in official mode
+  const showRefinement = appState.currentMode === 'official';
   document.getElementById('chat-refinement-panel')?.classList.toggle('hidden', !showRefinement);
   document.getElementById('minutes-next-step-card')?.classList.toggle('hidden', appState.currentMode !== 'minutes');
   const showReturnToMinutes =
-    appState.currentMode === 'letter' && Boolean(appState.modeWorkspaces?.letter?.fromMinutesLink);
+    appState.currentMode === 'official' && Boolean(appState.modeWorkspaces?.official?.fromMinutesLink);
   document.getElementById('letter-from-minutes-banner')?.classList.toggle('hidden', !showReturnToMinutes);
   syncTranscriptTabVisibility();
   const verBadge = document.getElementById('revision-version-badge');
