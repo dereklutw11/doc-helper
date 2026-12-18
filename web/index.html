@@ -888,7 +888,13 @@
           <div id="perm-assigned-projects-box" class="flex flex-wrap gap-1.5"></div>
         </div>
         <div class="pt-2 border-t border-stone-200/80 dark:border-stone-800 space-y-2">
-          <span class="text-[11px] font-semibold text-brand-700 dark:text-brand-400 block">工作控管簽核階層與分析範圍（營運管理組專用）</span>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-[11px] font-semibold text-brand-700 dark:text-brand-400">工作控管簽核階層與分析範圍</span>
+            <label class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-sky-50/90 dark:bg-sky-950/40 border border-sky-200/80 dark:border-sky-800 text-[11px] font-medium text-sky-800 dark:text-sky-300 cursor-pointer">
+              <input type="checkbox" name="canAccessWork" class="accent-brand-600" />
+              <span>開放其他組別此人員使用「工作」分頁（不計入本組人數）</span>
+            </label>
+          </div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <label class="flex flex-col gap-1">
               <span class="text-stone-600 dark:text-stone-300">組內主管職階</span>

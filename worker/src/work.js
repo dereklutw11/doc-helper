@@ -106,12 +106,13 @@ async function resolveWorkUser(env, user) {
   const isAdmin = isAdminEmail(env, email);
   const row = email
     ? await env.DB.prepare(
-        'SELECT email, emp_no, display_name, is_in_unit, role, org_level, work_project_scope, work_specialty FROM user_permissions WHERE email = ?'
+        'SELECT email, emp_no, display_name, is_in_unit, can_access_work, role, org_level, work_project_scope, work_specialty FROM user_permissions WHERE email = ?'
       )
         .bind(email)
         .first()
     : null;
   const isInUnit = isAdmin || Number(row?.is_in_unit || 0) === 1;
+  const canAccessWork = isAdmin || Number(row?.can_access_work || 0) === 1;
   const orgLevel = isAdmin
     ? 'manager'
     : VALID_ORG_LEVELS.includes(row?.org_level)
@@ -122,6 +123,7 @@ async function resolveWorkUser(env, user) {
     displayName: row?.display_name || (email ? email.split('@')[0] : ''),
     isAdmin,
     isInUnit,
+    canAccessWork,
     orgLevel,
     workProjectScope: parseJsonArr(row?.work_project_scope),
     workSpecialty: parseJsonArr(row?.work_specialty)
@@ -245,9 +247,9 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
   const workUser = await resolveWorkUser(env, user);
   const settings = await getWorkSettings(env.DB);
 
-  // 預設暫時僅限管理員可見與操作；待管理員確認開放後才開放營運管理組同仁
-  if (!workUser.isAdmin && (!settings.publicToUnit || !workUser.isInUnit)) {
-    return jsonResponse({ error: 'Forbidden: 「工作」分頁目前尚未開放或您非營運管理組同仁' }, 403, corsHeaders);
+  // 開放後限營運管理組（is_in_unit = 1）或經管理員個別授權（can_access_work = 1）之其他組別同仁使用
+  if (!workUser.isAdmin && (!settings.publicToUnit || (!workUser.isInUnit && !workUser.canAccessWork))) {
+    return jsonResponse({ error: 'Forbidden: 「工作」分頁目前僅開放營運管理組及經授權同仁使用' }, 403, corsHeaders);
   }
 
   const url = new URL(request.url);
@@ -259,7 +261,7 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
       'SELECT * FROM work_tasks ORDER BY id DESC LIMIT 1000'
     ).all();
     const { results: memberRows } = await env.DB.prepare(
-      'SELECT emp_no, display_name, email, org_level, work_project_scope, work_specialty FROM user_permissions WHERE is_in_unit = 1 ORDER BY emp_no ASC, display_name ASC'
+      'SELECT emp_no, display_name, email, org_level, work_project_scope, work_specialty FROM user_permissions WHERE is_in_unit = 1 OR can_access_work = 1 ORDER BY is_in_unit DESC, emp_no ASC, display_name ASC'
     ).all();
     const { results: projRows } = await env.DB.prepare(
       "SELECT proj_no, proj_name FROM managed_projects WHERE status = 'active' ORDER BY proj_no ASC"

@@ -158,6 +158,7 @@ async function resolveUserAccess(env, user) {
       email: '',
       role: 'user',
       isInUnit: false,
+      canAccessWork: false,
       assignedProjects: [],
       canViewProjects: false,
       canManagePermissions: false
@@ -168,7 +169,7 @@ async function resolveUserAccess(env, user) {
   let row = null;
   if (env.DB) {
     row = await env.DB.prepare(
-      'SELECT email, emp_no, display_name, is_in_unit, role, assigned_projects FROM user_permissions WHERE email = ?'
+      'SELECT email, emp_no, display_name, is_in_unit, can_access_work, role, assigned_projects FROM user_permissions WHERE email = ?'
     )
       .bind(email)
       .first();
@@ -177,6 +178,7 @@ async function resolveUserAccess(env, user) {
   const isEnvAdmin = envAdmins.has(email);
   const role = isEnvAdmin ? 'admin' : row?.role || 'user';
   const isInUnit = row ? Boolean(row.is_in_unit) : isEnvAdmin;
+  const canAccessWork = Boolean(row?.can_access_work);
   const assignedProjects = Array.isArray(parseJsonSafe(row?.assigned_projects, []))
     ? parseJsonSafe(row?.assigned_projects, []).map(p => String(p).trim().toUpperCase()).filter(Boolean)
     : [];
@@ -187,6 +189,7 @@ async function resolveUserAccess(env, user) {
     displayName: row?.display_name || '',
     role,
     isInUnit,
+    canAccessWork,
     assignedProjects,
     canViewProjects: role === 'admin' || (role === 'pm' && assignedProjects.length > 0),
     canManagePermissions: role === 'admin'
@@ -278,7 +281,9 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
       "SELECT value FROM unit_settings WHERE key = 'work_public_to_unit'"
     ).first();
     const workPublicToUnit = String(workPubRow?.value || 'false').toLowerCase() === 'true';
-    const canViewWork = access.role === 'admin' || (workPublicToUnit && access.isInUnit);
+    const canViewWork =
+      access.role === 'admin' ||
+      (workPublicToUnit && (access.isInUnit || access.canAccessWork));
     return jsonResponse(
       {
         email: access.email,
@@ -691,13 +696,14 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
   // GET /api/permissions — 取得所有人員權限清單、組別人數與設定
   if (request.method === 'GET' && path === '/api/permissions') {
     const { results } = await env.DB.prepare(
-      'SELECT email, emp_no, display_name, is_in_unit, role, assigned_projects, org_level, work_project_scope, work_specialty, updated_at FROM user_permissions ORDER BY is_in_unit DESC, emp_no ASC, email ASC'
+      'SELECT email, emp_no, display_name, is_in_unit, can_access_work, role, assigned_projects, org_level, work_project_scope, work_specialty, updated_at FROM user_permissions ORDER BY is_in_unit DESC, emp_no ASC, email ASC'
     ).all();
     const users = (results || []).map(r => ({
       email: r.email,
       empNo: r.emp_no || '',
       displayName: r.display_name,
       isInUnit: Boolean(r.is_in_unit),
+      canAccessWork: Boolean(r.can_access_work),
       role: r.role,
       assignedProjects: parseJsonSafe(r.assigned_projects, []),
       orgLevel: r.org_level || 'engineer',
@@ -785,6 +791,7 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
     const empNo = String(body.empNo || '').trim().slice(0, 20);
     const role = ['admin', 'pm', 'user'].includes(body.role) ? body.role : 'user';
     const isInUnit = body.isInUnit === false ? 0 : 1;
+    const canAccessWork = body.canAccessWork === true ? 1 : 0;
     const displayName = String(body.displayName || '').trim().slice(0, 60);
     const assignedProjects = Array.isArray(body.assignedProjects)
       ? body.assignedProjects.map(p => String(p).trim().toUpperCase()).filter(Boolean)
@@ -799,12 +806,13 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
     const now = new Date().toISOString();
 
     await env.DB.prepare(
-      `INSERT INTO user_permissions (email, emp_no, display_name, is_in_unit, role, assigned_projects, org_level, work_project_scope, work_specialty, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO user_permissions (email, emp_no, display_name, is_in_unit, can_access_work, role, assigned_projects, org_level, work_project_scope, work_specialty, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(email) DO UPDATE SET
          emp_no = excluded.emp_no,
          display_name = excluded.display_name,
          is_in_unit = excluded.is_in_unit,
+         can_access_work = excluded.can_access_work,
          role = excluded.role,
          assigned_projects = excluded.assigned_projects,
          org_level = excluded.org_level,
@@ -817,6 +825,7 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
         empNo,
         displayName,
         isInUnit,
+        canAccessWork,
         role,
         JSON.stringify(assignedProjects),
         orgLevel,
@@ -835,6 +844,7 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
           empNo,
           displayName,
           isInUnit: Boolean(isInUnit),
+          canAccessWork: Boolean(canAccessWork),
           role,
           assignedProjects,
           orgLevel,

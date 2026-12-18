@@ -199,7 +199,7 @@ function renderPermissionsTable() {
     .map(u => {
       const unitPill = u.isInUnit
         ? '<span class="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 text-[10px] font-semibold">營運管理組</span>'
-        : '<span class="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 text-[10px] font-medium">其他組別（不計入人數）</span>';
+        : `<div class="flex flex-wrap items-center gap-1"><span class="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 text-[10px] font-medium">其他組別（不計入人數）</span>${u.canAccessWork ? '<span class="px-1.5 py-0.5 rounded-md bg-sky-100 dark:bg-sky-900/50 text-sky-800 dark:text-sky-300 text-[10px] font-semibold">可用工作</span>' : ''}</div>`;
       const projs =
         u.role === 'admin'
           ? '<span class="text-[11px] text-brand-700 dark:text-brand-400 font-medium">全部控管計畫</span>'
@@ -381,6 +381,7 @@ export function bindPermissionsEvents() {
       email: String(fd.get('email') || '').trim(),
       displayName: String(fd.get('displayName') || '').trim(),
       isInUnit: fd.get('isInUnit') === 'true',
+      canAccessWork: Boolean(e.target.elements.canAccessWork?.checked),
       role: String(fd.get('role') || 'user'),
       assignedProjects,
       orgLevel: String(fd.get('orgLevel') || 'engineer'),
@@ -473,6 +474,7 @@ export function bindPermissionsEvents() {
       form.elements.email.value = user.email;
       form.elements.displayName.value = user.displayName || '';
       form.elements.isInUnit.value = user.isInUnit ? 'true' : 'false';
+      if (form.elements.canAccessWork) form.elements.canAccessWork.checked = Boolean(user.canAccessWork);
       form.elements.role.value = user.role || 'user';
       if (form.elements.orgLevel) form.elements.orgLevel.value = user.orgLevel || 'engineer';
       const scopeSet = new Set(user.workProjectScope || []);
