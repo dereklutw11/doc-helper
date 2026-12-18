@@ -48,6 +48,7 @@ async function getUnitSettingsMap(db) {
     unit_headcount_limit: '52',
     br208_profit_cap_rate: '0.35',
     br208_base_profit_rate: '0.20',
+    annual_profit_target: '0',
     directory_last_synced_at: '',
     projects_last_synced_at: ''
   };
@@ -65,6 +66,7 @@ async function getUnitSettingsMap(db) {
     unitMemberCount,
     br208ProfitCapRate: 0.35,
     br208BaseProfitRate: 0.2,
+    annualProfitTarget: Math.max(0, toNum(map.annual_profit_target, 0)),
     directoryLastSyncedAt: map.directory_last_synced_at || '',
     projectsLastSyncedAt: map.projects_last_synced_at || ''
   };
@@ -220,6 +222,8 @@ function mapProjectRow(row) {
     outsourcingPaid03: toNum(row.outsourcing_paid_03),
     outsourcingEst08: toNum(row.outsourcing_est_08),
     outsourcingPaid08: toNum(row.outsourcing_paid_08),
+    prevYearSameMonthProfit: toNum(row.prev_year_same_month_profit),
+    prevYearSameMonthYm: row.prev_year_same_month_ym || '',
     customRecognizedProgress:
       row.custom_recognized_progress !== null && row.custom_recognized_progress !== undefined
         ? toNum(row.custom_recognized_progress)
@@ -401,6 +405,19 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
     return jsonResponse({ project: mapProjectRow(saved) }, 201, corsHeaders);
   }
 
+  // PUT /api/projects/target — 僅管理員可設定全組年度達成值總目標
+  if (request.method === 'PUT' && path === '/api/projects/target') {
+    if (access.role !== 'admin') {
+      return jsonResponse({ error: 'Forbidden: 僅管理員可設定年度達成值目標' }, 403, corsHeaders);
+    }
+    const body = await request.json();
+    const targetVal = Math.max(0, Math.round(toNum(body.annualProfitTarget, 0)));
+    const now = new Date().toISOString();
+    await upsertUnitSetting(env.DB, 'annual_profit_target', targetVal, now);
+    const updatedSettings = await getUnitSettingsMap(env.DB);
+    return jsonResponse({ settings: updatedSettings }, 200, corsHeaders);
+  }
+
   // POST /api/projects/sync — Chrome 書籤批次同步 MIS 數據（管理員可同步全部；計畫主辦僅同步其負責計畫）
   if (request.method === 'POST' && path === '/api/projects/sync') {
     const body = await request.json();
@@ -440,8 +457,9 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
           cum_billed_amount, cum_collected_amount, cost_salary, cost_support, cost_indirect,
           outsourcing_est_settlement, outsourcing_paid,
           outsourcing_est_03, outsourcing_paid_03, outsourcing_est_08, outsourcing_paid_08,
+          prev_year_same_month_profit, prev_year_same_month_ym,
           custom_recognized_progress, notes, updated_by, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(proj_no) DO UPDATE SET
           proj_name = excluded.proj_name,
           client_name = excluded.client_name,
@@ -466,6 +484,8 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
           outsourcing_paid_03 = excluded.outsourcing_paid_03,
           outsourcing_est_08 = excluded.outsourcing_est_08,
           outsourcing_paid_08 = excluded.outsourcing_paid_08,
+          prev_year_same_month_profit = excluded.prev_year_same_month_profit,
+          prev_year_same_month_ym = excluded.prev_year_same_month_ym,
           custom_recognized_progress = COALESCE(excluded.custom_recognized_progress, managed_projects.custom_recognized_progress),
           updated_by = excluded.updated_by,
           updated_at = excluded.updated_at`
@@ -498,6 +518,8 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
           pickNum(item.outsourcingPaid03, existing?.outsourcing_paid_03),
           pickNum(item.outsourcingEst08, existing?.outsourcing_est_08),
           pickNum(item.outsourcingPaid08, existing?.outsourcing_paid_08),
+          pickNum(item.prevYearSameMonthProfit, existing?.prev_year_same_month_profit),
+          pickStr(item.prevYearSameMonthYm, existing?.prev_year_same_month_ym).slice(0, 20),
           item.customRecognizedProgress !== undefined &&
             item.customRecognizedProgress !== null &&
             Number.isFinite(Number(item.customRecognizedProgress)) &&
