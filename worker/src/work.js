@@ -187,11 +187,60 @@ async function resolveWorkUser(env, user) {
   };
 }
 
-function canSupervisorAct(workUser, requiredStage) {
+function isTaskSelf(workUser, task) {
+  const userEmail = String(workUser?.email || '').trim().toLowerCase();
+  const assigneeEmail = String(task?.assignee_email ?? task?.assigneeEmail ?? '').trim().toLowerCase();
+  return Boolean(userEmail && assigneeEmail && userEmail === assigneeEmail);
+}
+
+function getTaskProjMeta(task) {
+  const projectGroup = String(task?.project_group ?? task?.projectGroup ?? '').trim();
+  const specialty = String(task?.specialty ?? '').trim();
+  const projMatch = projectGroup.match(/^(\d+)/);
+  const projNo = projMatch ? projMatch[1] : '';
+  return { projNo, projectGroup, specialty };
+}
+
+function isSupervisorInTaskScope(workUser, task) {
   if (workUser.isAdmin || workUser.orgLevel === 'manager') return true;
-  if (requiredStage === 'review_pe') return workUser.orgLevel === 'pe' || workUser.orgLevel === 'pm';
-  if (requiredStage === 'review_pm') return workUser.orgLevel === 'pm';
-  if (requiredStage === 'review_manager') return false;
+  if (!task) return workUser.orgLevel !== 'engineer';
+  const { projNo, projectGroup, specialty } = getTaskProjMeta(task);
+  if (workUser.orgLevel === 'pm') {
+    return projectMatchesScope(workUser.workProjectScope, projNo, projectGroup);
+  }
+  if (workUser.orgLevel === 'pe') {
+    return (
+      projectMatchesScope(workUser.workProjectScope, projNo, projectGroup) &&
+      specialtyMatchesScope(workUser.workSpecialty, specialty)
+    );
+  }
+  return false;
+}
+
+function canEditTask(workUser, task) {
+  if (workUser.isAdmin || workUser.orgLevel === 'manager') return true;
+  const userEmail = String(workUser?.email || '').trim().toLowerCase();
+  const assigneeEmail = String(task?.assignee_email ?? task?.assigneeEmail ?? '').trim().toLowerCase();
+  const deputyEmail = String(task?.deputy_email ?? task?.deputyEmail ?? '').trim().toLowerCase();
+  const creatorEmail = String(task?.created_by_email ?? task?.createdByEmail ?? '').trim().toLowerCase();
+  if (userEmail && assigneeEmail && userEmail === assigneeEmail) return true;
+  if (userEmail && deputyEmail && userEmail === deputyEmail) return true;
+  if (!assigneeEmail && userEmail && creatorEmail && userEmail === creatorEmail) return true;
+  return isSupervisorInTaskScope(workUser, task);
+}
+
+function canSupervisorAct(workUser, requiredStage, task = null, assigneeOrgLevel = 'engineer') {
+  if (workUser.isAdmin) return true;
+  if (task && isTaskSelf(workUser, task)) return false;
+  if (task && !isSupervisorInTaskScope(workUser, task)) return false;
+  if (requiredStage === 'review_pe') return ['pe', 'pm', 'manager'].includes(workUser.orgLevel);
+  if (requiredStage === 'review_pm') return ['pm', 'manager'].includes(workUser.orgLevel);
+  if (requiredStage === 'review_manager') return workUser.orgLevel === 'manager';
+  if (requiredStage === 'due') {
+    if (assigneeOrgLevel === 'pm') return workUser.orgLevel === 'manager';
+    if (assigneeOrgLevel === 'pe') return workUser.orgLevel === 'pm' || workUser.orgLevel === 'manager';
+    return ['pe', 'pm', 'manager'].includes(workUser.orgLevel);
+  }
   return workUser.orgLevel !== 'engineer';
 }
 
@@ -838,11 +887,12 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
       }
     }
 
-    // 承辦工程師僅能幫自己登錄（或匯入待指派來文／紀要）；計畫工程師以上可指派他人
+    // 承辦工程師僅能幫自己登錄（或透過內網來文／紀要書籤匯入待指派）；計畫工程師以上可指派他人或手動建立待指派
     const canAssignOthers = workUser.isAdmin || workUser.orgLevel !== 'engineer';
+    const canCreateUnassigned = canAssignOthers ? allowUnassigned : Boolean(sourceSheetNo);
     let assigneeEmail = '';
     let assigneeName = '';
-    if (allowUnassigned && !String(body.assigneeEmail || '').trim()) {
+    if (canCreateUnassigned && !String(body.assigneeEmail || '').trim()) {
       assigneeEmail = '';
       assigneeName = '';
     } else if (canAssignOthers && body.assigneeEmail) {
@@ -967,10 +1017,22 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
     const members = await loadWorkMembersForNotify(env.DB);
     const sups = resolveSupervisorsForTask(members, mapTaskRow(existing), adminList);
     const ownerTargets = [existing.assignee_email, existing.deputy_email].filter(Boolean);
+    const assigneeMember = (members || []).find(
+      m => String(m.email || '').trim().toLowerCase() === String(existing.assignee_email || '').trim().toLowerCase()
+    );
+    const assigneeOrgLevel = VALID_ORG_LEVELS.includes(assigneeMember?.org_level)
+      ? assigneeMember.org_level
+      : 'engineer';
 
     if (action === 'submit') {
       if (existing.status !== 'in_progress') {
         return jsonResponse({ error: '目前狀態無法提交審查' }, 400, corsHeaders);
+      }
+      if (!canEditTask(workUser, existing)) {
+        return jsonResponse({ error: 'Forbidden: 僅承辦人、代理人或負責主管可提交審查' }, 403, corsHeaders);
+      }
+      if (!existing.assignee_email || !existing.due_date) {
+        return jsonResponse({ error: '尚未指派承辦人或未設定預計完成時間，無法提交審查' }, 400, corsHeaders);
       }
       const isDeputySubmit =
         existing.deputy_email &&
@@ -1000,8 +1062,11 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
       if (!['review_pe', 'review_pm', 'review_manager'].includes(existing.status)) {
         return jsonResponse({ error: '此案件目前不在待審核狀態' }, 400, corsHeaders);
       }
-      if (!canSupervisorAct(workUser, existing.status)) {
-        return jsonResponse({ error: 'Forbidden: 您的職階無權審核此階段' }, 403, corsHeaders);
+      if (!canSupervisorAct(workUser, existing.status, existing)) {
+        const msg = isTaskSelf(workUser, existing)
+          ? 'Forbidden: 不可自行核准本人的工作'
+          : 'Forbidden: 您的職階或負責範圍無權審核此案件';
+        return jsonResponse({ error: msg }, 403, corsHeaders);
       }
 
       let nextStatus = 'closed';
@@ -1048,8 +1113,11 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
       if (!['review_pe', 'review_pm', 'review_manager'].includes(existing.status)) {
         return jsonResponse({ error: '此案件目前不在待審核狀態' }, 400, corsHeaders);
       }
-      if (!canSupervisorAct(workUser, existing.status)) {
-        return jsonResponse({ error: 'Forbidden: 您的職階無權退回此階段' }, 403, corsHeaders);
+      if (!canSupervisorAct(workUser, existing.status, existing)) {
+        const msg = isTaskSelf(workUser, existing)
+          ? 'Forbidden: 不可自行退回本人的工作'
+          : 'Forbidden: 您的職階或負責範圍無權退回此案件';
+        return jsonResponse({ error: msg }, 403, corsHeaders);
       }
       await env.DB.prepare(
         "UPDATE work_tasks SET status = 'in_progress', last_review_note = ?, updated_at = ? WHERE id = ?"
@@ -1066,8 +1134,11 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
       if (existing.due_change_status !== 'pending' || !existing.pending_due_date) {
         return jsonResponse({ error: '此案件目前無待審核的期限變更申請' }, 400, corsHeaders);
       }
-      if (!canSupervisorAct(workUser, 'due')) {
-        return jsonResponse({ error: 'Forbidden: 僅上一層主管可核准預計完成時間變更' }, 403, corsHeaders);
+      if (!canSupervisorAct(workUser, 'due', existing, assigneeOrgLevel)) {
+        const msg = isTaskSelf(workUser, existing)
+          ? 'Forbidden: 不可自行核准本人的展延申請'
+          : 'Forbidden: 僅負責此案的上一層主管可核准預計完成時間變更';
+        return jsonResponse({ error: msg }, 403, corsHeaders);
       }
       const nextExtCount = Number(existing.extension_count || 0) + 1;
       await env.DB.prepare(
@@ -1092,8 +1163,11 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
       if (existing.due_change_status !== 'pending') {
         return jsonResponse({ error: '此案件目前無待審核的期限變更申請' }, 400, corsHeaders);
       }
-      if (!canSupervisorAct(workUser, 'due')) {
-        return jsonResponse({ error: 'Forbidden: 僅上一層主管可退回展延申請' }, 403, corsHeaders);
+      if (!canSupervisorAct(workUser, 'due', existing, assigneeOrgLevel)) {
+        const msg = isTaskSelf(workUser, existing)
+          ? 'Forbidden: 不可自行退回本人的展延申請'
+          : 'Forbidden: 僅負責此案的上一層主管可退回展延申請';
+        return jsonResponse({ error: msg }, 403, corsHeaders);
       }
       await env.DB.prepare(
         "UPDATE work_tasks SET pending_due_date = '', due_change_reason = '', due_change_status = '', last_review_note = ?, updated_at = ? WHERE id = ?"
@@ -1123,8 +1197,21 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
     if (!existing) {
       return jsonResponse({ error: '找不到指定的工作事項' }, 404, corsHeaders);
     }
+    if (!canEditTask(workUser, existing)) {
+      return jsonResponse({ error: 'Forbidden: 僅承辦人、代理人或負責主管可修改此工作' }, 403, corsHeaders);
+    }
 
     const body = await request.json();
+    const canAssignOthers = workUser.isAdmin || workUser.orgLevel !== 'engineer';
+    if (
+      !canAssignOthers &&
+      body.approvalLevel !== undefined &&
+      VALID_APPROVAL_LEVELS.includes(body.approvalLevel) &&
+      body.approvalLevel !== existing.approval_level
+    ) {
+      return jsonResponse({ error: 'Forbidden: 僅主管或管理員可調整結案審核層級' }, 403, corsHeaders);
+    }
+
     const now = new Date().toISOString();
     const nextProject = body.projectGroup !== undefined ? String(body.projectGroup).trim().slice(0, 60) : existing.project_group;
     const nextSpecialty = body.specialty !== undefined ? String(body.specialty).trim().slice(0, 30) : existing.specialty;
@@ -1132,11 +1219,10 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
     const nextTitle = body.title !== undefined ? String(body.title).trim().slice(0, 200) : existing.title;
     const nextProgress = body.progressNote !== undefined ? String(body.progressNote).trim().slice(0, 1000) : existing.progress_note;
     const nextApprovalLevel =
-      body.approvalLevel && VALID_APPROVAL_LEVELS.includes(body.approvalLevel)
+      canAssignOthers && body.approvalLevel && VALID_APPROVAL_LEVELS.includes(body.approvalLevel)
         ? body.approvalLevel
         : existing.approval_level;
 
-    const canAssignOthers = workUser.isAdmin || workUser.orgLevel !== 'engineer';
     const nextAssigneeEmail =
       canAssignOthers && body.assigneeEmail !== undefined
         ? String(body.assigneeEmail).trim().toLowerCase().slice(0, 100)

@@ -96,8 +96,76 @@ function getStatusMeta(task) {
   return { ...info, levelSteps, pct };
 }
 
-function canReviewTask(task) {
+function projectMatchesScopeClient(scopeArr, projectGroup) {
+  if (!Array.isArray(scopeArr) || scopeArr.length === 0) return true;
+  const pg = String(projectGroup || '').trim();
+  const projMatch = pg.match(/^(\d+)/);
+  const projNo = projMatch ? projMatch[1] : '';
+  return scopeArr.some(sc => {
+    const s = String(sc || '').trim();
+    if (!s) return false;
+    return (projNo && s.includes(projNo)) || (pg && pg.includes(s)) || (pg && s.includes(pg));
+  });
+}
+
+function specialtyMatchesScopeClient(scopeArr, specialty) {
+  if (!Array.isArray(scopeArr) || scopeArr.length === 0) return true;
+  return scopeArr.some(sc => String(sc || '').trim() === specialty);
+}
+
+function isTaskSelfClient(task) {
+  const userEmail = String(cachedWorkUser.email || '').trim().toLowerCase();
+  const assigneeEmail = String(task?.assigneeEmail || '').trim().toLowerCase();
+  return Boolean(userEmail && assigneeEmail && userEmail === assigneeEmail);
+}
+
+function isSupervisorInTaskScopeClient(task) {
   if (cachedWorkUser.isAdmin || cachedWorkUser.orgLevel === 'manager') return true;
+  if (cachedWorkUser.orgLevel === 'pm') {
+    return projectMatchesScopeClient(cachedWorkUser.workProjectScope, task.projectGroup);
+  }
+  if (cachedWorkUser.orgLevel === 'pe') {
+    return (
+      projectMatchesScopeClient(cachedWorkUser.workProjectScope, task.projectGroup) &&
+      specialtyMatchesScopeClient(cachedWorkUser.workSpecialty, task.specialty)
+    );
+  }
+  return false;
+}
+
+function canEditTaskClient(task) {
+  if (cachedWorkUser.isAdmin || cachedWorkUser.orgLevel === 'manager') return true;
+  const userEmail = String(cachedWorkUser.email || '').trim().toLowerCase();
+  const assigneeEmail = String(task?.assigneeEmail || '').trim().toLowerCase();
+  const deputyEmail = String(task?.deputyEmail || '').trim().toLowerCase();
+  const creatorEmail = String(task?.createdByEmail || '').trim().toLowerCase();
+  if (userEmail && assigneeEmail && userEmail === assigneeEmail) return true;
+  if (userEmail && deputyEmail && userEmail === deputyEmail) return true;
+  if (!assigneeEmail && userEmail && creatorEmail && userEmail === creatorEmail) return true;
+  return isSupervisorInTaskScopeClient(task);
+}
+
+function canSubmitTaskClient(task) {
+  return (
+    task.status === 'in_progress' &&
+    Boolean(task.assigneeEmail) &&
+    Boolean(task.dueDate) &&
+    canEditTaskClient(task)
+  );
+}
+
+function getAssigneeOrgLevelClient(task) {
+  const assigneeEmail = String(task?.assigneeEmail || '').trim().toLowerCase();
+  if (!assigneeEmail) return 'engineer';
+  const matched = cachedUnitMembers.find(m => String(m.email || '').trim().toLowerCase() === assigneeEmail);
+  return matched?.orgLevel || 'engineer';
+}
+
+function canReviewTask(task) {
+  if (cachedWorkUser.isAdmin) return true;
+  if (isTaskSelfClient(task)) return false;
+  if (!isSupervisorInTaskScopeClient(task)) return false;
+  if (cachedWorkUser.orgLevel === 'manager') return true;
   if (task.status === 'review_pe') return cachedWorkUser.orgLevel === 'pe' || cachedWorkUser.orgLevel === 'pm';
   if (task.status === 'review_pm') return cachedWorkUser.orgLevel === 'pm';
   return false;
@@ -105,7 +173,13 @@ function canReviewTask(task) {
 
 function canApproveDue(task) {
   if (task.dueChangeStatus !== 'pending') return false;
-  return cachedWorkUser.isAdmin || cachedWorkUser.orgLevel !== 'engineer';
+  if (cachedWorkUser.isAdmin) return true;
+  if (isTaskSelfClient(task)) return false;
+  if (!isSupervisorInTaskScopeClient(task)) return false;
+  const assigneeLevel = getAssigneeOrgLevelClient(task);
+  if (assigneeLevel === 'pm') return cachedWorkUser.orgLevel === 'manager';
+  if (assigneeLevel === 'pe') return cachedWorkUser.orgLevel === 'pm' || cachedWorkUser.orgLevel === 'manager';
+  return cachedWorkUser.orgLevel !== 'engineer';
 }
 
 function isSupervisor() {
@@ -513,6 +587,11 @@ async function renderWorkDetailPanel(task) {
   const canApprove = ['review_pe', 'review_pm', 'review_manager'].includes(task.status) && canReviewTask(task);
   const canExtAct = canApproveDue(task);
   const canAssignOthers = cachedWorkUser.isAdmin || cachedWorkUser.orgLevel !== 'engineer';
+  const canEdit = canEditTaskClient(task);
+  const canSubmit = canSubmitTaskClient(task);
+  const editDisabledAttr = canEdit ? '' : 'disabled';
+  const assigneeDisabledAttr = !canEdit || !canAssignOthers ? 'disabled' : '';
+  const levelDisabledAttr = !canEdit || !canAssignOthers ? 'disabled' : '';
 
   const editProjPool = task.projectGroup && !cachedProjectOptions.includes(task.projectGroup)
     ? [...cachedProjectOptions, task.projectGroup]
@@ -617,7 +696,7 @@ async function renderWorkDetailPanel(task) {
       <!-- Workflow Action Strip -->
       <div class="flex flex-wrap items-center gap-2">
         ${
-          task.status === 'in_progress'
+          canSubmit
             ? `<button type="button" id="btn-submit-task-review" class="px-3.5 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold flex items-center gap-1.5"><i class="ph-bold ph-paper-plane-tilt"></i><span>工作完成，提交主管審查</span></button>`
             : ''
         }
@@ -631,23 +710,29 @@ async function renderWorkDetailPanel(task) {
         }
       </div>
 
+      ${
+        !canEdit
+          ? `<div class="p-2.5 rounded-lg bg-stone-100 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700 text-sm text-stone-700 dark:text-stone-200">🔒 唯讀檢視模式（僅承辦人、代理人或負責主管可修改此工作）</div>`
+          : ''
+      }
+
       <!-- Edit Form (single-field searchable comboboxes) -->
       <form id="work-edit-form" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-sm pt-2 border-t border-stone-200/80 dark:border-stone-800">
         <div class="flex flex-col gap-1">
           <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">計畫</span>
-          <select id="edit-task-project" name="projectGroup" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">${projOpts}</select>
+          <select id="edit-task-project" name="projectGroup" ${editDisabledAttr} class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 disabled:opacity-60">${projOpts}</select>
         </div>
         <div class="flex flex-col gap-1">
           <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">專業</span>
-          <select id="edit-task-specialty" name="specialty" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">${specOpts}</select>
+          <select id="edit-task-specialty" name="specialty" ${editDisabledAttr} class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 disabled:opacity-60">${specOpts}</select>
         </div>
         <div class="flex flex-col gap-1">
           <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">子系統</span>
-          <select id="edit-task-subsystem" name="subsystem" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">${buildSubOpts(task.specialty, task.subsystem)}</select>
+          <select id="edit-task-subsystem" name="subsystem" ${editDisabledAttr} class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 disabled:opacity-60">${buildSubOpts(task.specialty, task.subsystem)}</select>
         </div>
         <label class="flex flex-col gap-1">
           <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">結案審核層級</span>
-          <select name="approvalLevel" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">
+          <select name="approvalLevel" ${levelDisabledAttr} class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 disabled:opacity-60">
             <option value="pe" ${task.approvalLevel === 'pe' ? 'selected' : ''}>承辦 → 計畫工程師（結案）</option>
             <option value="pm" ${task.approvalLevel === 'pm' ? 'selected' : ''}>承辦 → 計畫工程師 → 計畫經理（結案）</option>
             <option value="manager" ${task.approvalLevel === 'manager' ? 'selected' : ''}>承辦 → 計畫工程師 → 計畫經理 → 副理（結案）</option>
@@ -655,27 +740,27 @@ async function renderWorkDetailPanel(task) {
         </label>
         <label class="flex flex-col gap-1 sm:col-span-2">
           <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">工作事項</span>
-          <input type="text" name="title" value="${escapeHtml(task.title)}" required class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950" />
+          <input type="text" name="title" value="${escapeHtml(task.title)}" ${editDisabledAttr} required class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 disabled:opacity-60" />
         </label>
         <div class="flex flex-col gap-1">
           <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">承辦工程師</span>
-          <select id="edit-task-assignee" name="assigneeSelect" ${!canAssignOthers ? 'disabled' : ''} class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 disabled:opacity-60">${memberOpts}</select>
+          <select id="edit-task-assignee" name="assigneeSelect" ${assigneeDisabledAttr} class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 disabled:opacity-60">${memberOpts}</select>
         </div>
         <div class="flex flex-col gap-1">
           <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">代理人（可代更新與送審）</span>
-          <select id="edit-task-deputy" name="deputySelect" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">${deputyOpts}</select>
+          <select id="edit-task-deputy" name="deputySelect" ${editDisabledAttr} class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 disabled:opacity-60">${deputyOpts}</select>
         </div>
         <label class="flex flex-col gap-1">
           <span id="edit-task-due-label" class="text-[0.8125rem] text-stone-600 dark:text-stone-300">${task.dueDate ? '預計完成時間（修改須主管同意）' : '預計完成時間（待分派時可選填，指派承辦人時必填）'}</span>
-          <input type="date" id="edit-task-due-date" name="dueDate" value="${escapeHtml(task.dueDate)}" ${task.dueDate || task.assigneeEmail ? 'required' : ''} class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+          <input type="date" id="edit-task-due-date" name="dueDate" value="${escapeHtml(task.dueDate)}" ${editDisabledAttr} ${task.dueDate || task.assigneeEmail ? 'required' : ''} class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono disabled:opacity-60" />
         </label>
         <label class="flex flex-col gap-1 col-span-2 sm:col-span-3">
           <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">辦理情形（每次更新皆會留存歷次更新紀錄）</span>
-          <textarea name="progressNote" rows="4" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 resize-y leading-relaxed">${escapeHtml(task.progressNote)}</textarea>
+          <textarea name="progressNote" rows="4" ${editDisabledAttr} class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 resize-y leading-relaxed disabled:opacity-60">${escapeHtml(task.progressNote)}</textarea>
         </label>
         <div class="col-span-2 sm:col-span-4 flex items-center justify-between pt-1">
           ${cachedWorkUser.isAdmin ? `<button type="button" id="btn-delete-work-task" class="px-2.5 py-1.5 rounded-md text-sm text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50">刪除此工作</button>` : '<span></span>'}
-          <button type="submit" class="px-4 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold">儲存修改</button>
+          ${canEdit ? `<button type="submit" class="px-4 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold">儲存修改</button>` : ''}
         </div>
       </form>
 
@@ -786,6 +871,7 @@ async function renderWorkDetailPanel(task) {
 
   document.getElementById('work-edit-form')?.addEventListener('submit', async e => {
     e.preventDefault();
+    if (!canEdit) return;
     const fd = new FormData(e.target);
     const newDue = String(fd.get('dueDate') || '');
     const selAssignee = String(fd.get('assigneeSelect') || '');
@@ -811,7 +897,9 @@ async function renderWorkDetailPanel(task) {
       projectGroup: String(fd.get('projectGroup') || ''),
       specialty: String(fd.get('specialty') || ''),
       subsystem: String(fd.get('subsystem') || ''),
-      approvalLevel: String(fd.get('approvalLevel') || 'pe'),
+      approvalLevel: canAssignOthers
+        ? String(fd.get('approvalLevel') || task.approvalLevel || 'pe')
+        : task.approvalLevel,
       title: String(fd.get('title') || ''),
       progressNote: String(fd.get('progressNote') || ''),
       dueDate: newDue,
@@ -1278,7 +1366,7 @@ function syncNewTaskDueDateRequirement() {
   }
 }
 
-function populateNewTaskModalSelects() {
+function populateNewTaskModalSelects({ fromIntranetDoc = false } = {}) {
   const saved = loadUserTaskDefaults();
   const defProject = saved.projectGroup && cachedProjectOptions.includes(saved.projectGroup)
     ? saved.projectGroup
@@ -1308,16 +1396,32 @@ function populateNewTaskModalSelects() {
 
   const canAssignOthers = cachedWorkUser.isAdmin || cachedWorkUser.orgLevel !== 'engineer';
   const assigneeSel = document.getElementById('new-task-assignee');
-  if (assigneeSel) assigneeSel.disabled = false;
   const memberItems = cachedUnitMembers.map(m => ({
     value: `${m.displayName}||${m.email}`,
     label: `${m.displayName}${m.empNo ? ` (${m.empNo})` : ''}`
   }));
   const myItem = memberItems.find(x => x.value.toLowerCase().endsWith(`||${(cachedWorkUser.email || '').toLowerCase()}`));
-  const assigneePool = canAssignOthers
-    ? [{ value: '', label: '-- 尚未指派（通知計畫工程師分派） --' }, ...memberItems]
-    : [{ value: '', label: '-- 尚未指派（通知計畫工程師分派） --' }, ...(myItem ? [myItem] : [])];
-  setSearchableSelectOptions('new-task-assignee', assigneePool, myItem ? myItem.value : memberItems[0]?.value || '');
+  let assigneePool;
+  let defaultAssignee;
+  if (canAssignOthers) {
+    if (assigneeSel) assigneeSel.disabled = false;
+    assigneePool = [{ value: '', label: '-- 尚未指派（通知計畫工程師分派） --' }, ...memberItems];
+    defaultAssignee = fromIntranetDoc ? '' : (myItem ? myItem.value : '');
+  } else {
+    if (assigneeSel) assigneeSel.disabled = true;
+    if (fromIntranetDoc) {
+      assigneePool = [{ value: '', label: '-- 尚未指派（通知計畫工程師分派） --' }];
+      defaultAssignee = '';
+    } else {
+      const selfItem = myItem || {
+        value: `${cachedWorkUser.displayName || cachedWorkUser.email || '本人'}||${cachedWorkUser.email || ''}`,
+        label: cachedWorkUser.displayName || cachedWorkUser.email || '本人'
+      };
+      assigneePool = [selfItem];
+      defaultAssignee = selfItem.value;
+    }
+  }
+  setSearchableSelectOptions('new-task-assignee', assigneePool, defaultAssignee);
   const deputyPool = [{ value: '', label: '-- 無代理人 --' }, ...memberItems];
   const defDeputy = saved.deputySelect && deputyPool.some(x => x.value === saved.deputySelect) ? saved.deputySelect : '';
   setSearchableSelectOptions('new-task-deputy', deputyPool, defDeputy);
@@ -1408,7 +1512,7 @@ export async function handleIncomingDocSyncHash(b64Payload) {
   }
 
   await loadWorkDashboard();
-  populateNewTaskModalSelects();
+  populateNewTaskModalSelects({ fromIntranetDoc: true });
 
   const form = document.getElementById('form-new-work-task');
   const modal = document.getElementById('modal-work-task');
@@ -1682,7 +1786,7 @@ export function bindWorkEvents() {
   document.getElementById('form-new-work-task')?.addEventListener('submit', async e => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const selAssignee = String(fd.get('assigneeSelect') || '');
+    const selAssignee = String(document.getElementById('new-task-assignee')?.value || fd.get('assigneeSelect') || '');
     const [aName = '', aEmail = ''] = selAssignee ? selAssignee.split('||') : ['', ''];
     const dueDate = String(fd.get('dueDate') || '');
     if (aEmail && !dueDate) {

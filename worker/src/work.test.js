@@ -97,6 +97,58 @@ function createMockWorkDB({ tasks = [], members = [], settings = {} } = {}) {
           if (row) row.unassigned_escalated_at = args[0];
           return { meta: { changes: row ? 1 : 0 } };
         }
+        if (sql.includes("UPDATE work_tasks SET status = 'in_progress'")) {
+          const row = tasks.find(t => t.id === args[2]);
+          if (row) {
+            row.status = 'in_progress';
+            row.last_review_note = args[0];
+            row.updated_at = args[1];
+          }
+          return { meta: { changes: row ? 1 : 0 } };
+        }
+        if (sql.includes('UPDATE work_tasks SET status = ?, submitted_at = ?')) {
+          const row = tasks.find(t => t.id === args[4]);
+          if (row) {
+            row.status = args[0];
+            row.submitted_at = args[1];
+            row.last_review_note = args[2];
+            row.updated_at = args[3];
+          }
+          return { meta: { changes: row ? 1 : 0 } };
+        }
+        if (sql.includes('UPDATE work_tasks SET status = ?, closed_at = ?')) {
+          const row = tasks.find(t => t.id === args[4]);
+          if (row) {
+            row.status = args[0];
+            row.closed_at = args[1];
+            row.last_review_note = args[2];
+            row.updated_at = args[3];
+          }
+          return { meta: { changes: row ? 1 : 0 } };
+        }
+        if (sql.includes('UPDATE work_tasks SET due_date = ?') && sql.includes('extension_count = ?')) {
+          const row = tasks.find(t => t.id === args[3]);
+          if (row) {
+            row.due_date = args[0];
+            row.pending_due_date = '';
+            row.due_change_reason = '';
+            row.due_change_status = '';
+            row.extension_count = args[1];
+            row.updated_at = args[2];
+          }
+          return { meta: { changes: row ? 1 : 0 } };
+        }
+        if (sql.includes("UPDATE work_tasks SET pending_due_date = ''")) {
+          const row = tasks.find(t => t.id === args[2]);
+          if (row) {
+            row.pending_due_date = '';
+            row.due_change_reason = '';
+            row.due_change_status = '';
+            row.last_review_note = args[0];
+            row.updated_at = args[1];
+          }
+          return { meta: { changes: row ? 1 : 0 } };
+        }
         if (sql.includes('UPDATE work_tasks SET') && sql.includes('pending_due_date = ?')) {
           const row = tasks.find(t => t.id === args[15]);
           if (row) {
@@ -447,5 +499,240 @@ describe('Work Teams 1-on-1 DM, 3-Stage Alerts & Intranet Source Tracking', () =
     const peMsg = sent.find(m => m.recipientEmail === 'pe@ceci.com.tw')?.text || '';
     expect(peMsg).toContain('預計完成時間待分派設定');
     expect(peMsg).not.toContain('999 天');
+  });
+
+  it('enforces Work tab permissions on manual creation, editing, approval level, submission, scope, and self-approval', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('ok', { status: 200 })));
+
+    const extendedMembers = [
+      ...sampleMembers,
+      { email: 'other@ceci.com.tw', display_name: '工程師己', is_in_unit: 1, org_level: 'engineer', work_project_scope: '["14124"]', work_specialty: '["機電"]' },
+      { email: 'pe_other@ceci.com.tw', display_name: '南迴計畫工程師', is_in_unit: 1, org_level: 'pe', work_project_scope: '["13120"]', work_specialty: '["交控"]' }
+    ];
+    const db = createMockWorkDB({
+      members: extendedMembers,
+      tasks: [
+        {
+          id: 1,
+          project_group: '14124 蘇花',
+          specialty: '機電',
+          subsystem: '',
+          title: '甲的工作',
+          progress_note: '',
+          assignee_email: 'eng@ceci.com.tw',
+          assignee_name: '工程師甲',
+          deputy_email: 'dep@ceci.com.tw',
+          deputy_name: '代理人乙',
+          created_by_email: 'eng@ceci.com.tw',
+          created_by_name: '工程師甲',
+          approval_level: 'manager',
+          status: 'in_progress',
+          due_date: '2026-12-30',
+          pending_due_date: '',
+          due_change_reason: '',
+          due_change_status: '',
+          extension_count: 0,
+          created_at: '2026-12-20T00:00:00.000Z',
+          updated_at: '2026-12-20T00:00:00.000Z'
+        },
+        {
+          id: 2,
+          project_group: '14124 蘇花',
+          specialty: '機電',
+          subsystem: '',
+          title: '待指派無期限',
+          progress_note: '',
+          assignee_email: '',
+          assignee_name: '',
+          deputy_email: '',
+          deputy_name: '',
+          created_by_email: 'eng@ceci.com.tw',
+          created_by_name: '工程師甲',
+          approval_level: 'pe',
+          status: 'in_progress',
+          due_date: '',
+          pending_due_date: '',
+          due_change_reason: '',
+          due_change_status: '',
+          extension_count: 0,
+          created_at: '2026-12-20T00:00:00.000Z',
+          updated_at: '2026-12-20T00:00:00.000Z'
+        },
+        {
+          id: 3,
+          project_group: '14124 蘇花',
+          specialty: '機電',
+          subsystem: '',
+          title: 'PE 自己的工作',
+          progress_note: '',
+          assignee_email: 'pe@ceci.com.tw',
+          assignee_name: '計畫工程師丙',
+          deputy_email: '',
+          deputy_name: '',
+          created_by_email: 'pe@ceci.com.tw',
+          created_by_name: '計畫工程師丙',
+          approval_level: 'pe',
+          status: 'review_pe',
+          due_date: '2026-12-30',
+          pending_due_date: '2027-01-10',
+          due_change_reason: '測試展延',
+          due_change_status: 'pending',
+          extension_count: 0,
+          created_at: '2026-12-20T00:00:00.000Z',
+          updated_at: '2026-12-20T00:00:00.000Z'
+        }
+      ]
+    });
+    const env = { DB: db };
+    const req = (path, method, body) =>
+      new Request(`https://api.example${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined
+      });
+
+    // 1. Non-supervisor manual POST cannot create unassigned task or assign someone else
+    const rManualUnassigned = await handleWorkRequest(
+      req('/api/work', 'POST', {
+        projectGroup: '14124 蘇花',
+        specialty: '機電',
+        title: '手動嘗試待指派',
+        dueDate: '2026-12-30',
+        allowUnassigned: true
+      }),
+      env,
+      {},
+      { email: 'eng@ceci.com.tw' }
+    );
+    expect(rManualUnassigned.status).toBe(201);
+    expect((await rManualUnassigned.json()).task.assigneeEmail).toBe('eng@ceci.com.tw');
+
+    const rAssignOther = await handleWorkRequest(
+      req('/api/work', 'POST', {
+        projectGroup: '14124 蘇花',
+        specialty: '機電',
+        title: '嘗試指派別人',
+        dueDate: '2026-12-30',
+        assigneeEmail: 'other@ceci.com.tw',
+        assigneeName: '工程師己'
+      }),
+      env,
+      {},
+      { email: 'eng@ceci.com.tw' }
+    );
+    expect(rAssignOther.status).toBe(201);
+    expect((await rAssignOther.json()).task.assigneeEmail).toBe('eng@ceci.com.tw');
+
+    // 2. Unrelated engineer cannot PUT or submit another colleague's task
+    const rOtherPut = await handleWorkRequest(
+      req('/api/work/1', 'PUT', { title: '偷改標題' }),
+      env,
+      {},
+      { email: 'other@ceci.com.tw' }
+    );
+    expect(rOtherPut.status).toBe(403);
+
+    const rOtherSubmit = await handleWorkRequest(
+      req('/api/work/1/action', 'POST', { action: 'submit' }),
+      env,
+      {},
+      { email: 'other@ceci.com.tw' }
+    );
+    expect(rOtherSubmit.status).toBe(403);
+
+    // 3. Assignee cannot lower approvalLevel, but can update progressNote
+    const rLowerLevel = await handleWorkRequest(
+      req('/api/work/1', 'PUT', { approvalLevel: 'pe' }),
+      env,
+      {},
+      { email: 'eng@ceci.com.tw' }
+    );
+    expect(rLowerLevel.status).toBe(403);
+
+    const rSelfNote = await handleWorkRequest(
+      req('/api/work/1', 'PUT', { progressNote: '已完成初稿' }),
+      env,
+      {},
+      { email: 'eng@ceci.com.tw' }
+    );
+    expect(rSelfNote.status).toBe(200);
+
+    // 4. Cannot submit unassigned/undated task
+    const rSubmitUnassigned = await handleWorkRequest(
+      req('/api/work/2/action', 'POST', { action: 'submit' }),
+      env,
+      {},
+      { email: 'eng@ceci.com.tw' }
+    );
+    expect(rSubmitUnassigned.status).toBe(400);
+
+    // 5. Out-of-scope PE cannot edit or approve task in another project
+    const rOutScopePut = await handleWorkRequest(
+      req('/api/work/1', 'PUT', { progressNote: '跨案修改' }),
+      env,
+      {},
+      { email: 'pe_other@ceci.com.tw' }
+    );
+    expect(rOutScopePut.status).toBe(403);
+
+    // Submit task 1 legitimately via assignee, then test out-of-scope PE approve
+    const rValidSubmit = await handleWorkRequest(
+      req('/api/work/1/action', 'POST', { action: 'submit' }),
+      env,
+      {},
+      { email: 'eng@ceci.com.tw' }
+    );
+    expect(rValidSubmit.status).toBe(200);
+
+    const rOutScopeApprove = await handleWorkRequest(
+      req('/api/work/1/action', 'POST', { action: 'approve' }),
+      env,
+      {},
+      { email: 'pe_other@ceci.com.tw' }
+    );
+    expect(rOutScopeApprove.status).toBe(403);
+
+    // 6. Supervisor cannot self-approve own task or own extension; PM in scope can approve PE extension
+    const rSelfApprove = await handleWorkRequest(
+      req('/api/work/3/action', 'POST', { action: 'approve' }),
+      env,
+      {},
+      { email: 'pe@ceci.com.tw' }
+    );
+    expect(rSelfApprove.status).toBe(403);
+
+    const rSelfDue = await handleWorkRequest(
+      req('/api/work/3/action', 'POST', { action: 'approve_due' }),
+      env,
+      {},
+      { email: 'pe@ceci.com.tw' }
+    );
+    expect(rSelfDue.status).toBe(403);
+
+    // Out-of-scope/same-tier PE cannot approve PE's extension; add in-scope peer PE to test tier check
+    extendedMembers.push({
+      email: 'pe_peer@ceci.com.tw',
+      display_name: '同階計畫工程師',
+      is_in_unit: 1,
+      org_level: 'pe',
+      work_project_scope: '["14124"]',
+      work_specialty: '["機電"]'
+    });
+    const rPeerPeDue = await handleWorkRequest(
+      req('/api/work/3/action', 'POST', { action: 'approve_due' }),
+      env,
+      {},
+      { email: 'pe_peer@ceci.com.tw' }
+    );
+    expect(rPeerPeDue.status).toBe(403);
+
+    const rPmDue = await handleWorkRequest(
+      req('/api/work/3/action', 'POST', { action: 'approve_due' }),
+      env,
+      {},
+      { email: 'pm@ceci.com.tw' }
+    );
+    expect(rPmDue.status).toBe(200);
+    expect((await rPmDue.json()).task.dueDate).toBe('2027-01-10');
   });
 });

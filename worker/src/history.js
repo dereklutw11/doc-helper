@@ -148,7 +148,7 @@ export async function handleHistoryRequest(request, env, corsHeaders, user) {
 
     const id = crypto.randomUUID();
     const createdAt = new Date().toISOString();
-    const authorEmail = user?.email || 'anonymous';
+    const authorEmail = String(user?.email || 'anonymous').trim().toLowerCase();
 
     await env.DB.prepare(
       `INSERT INTO audit_history
