@@ -49,7 +49,7 @@ jobs:
 
   deploy-worker:
     name: Deploy Cloudflare Worker (doc-ai-proxy)
-    needs: security-gate
+    needs: [security-gate, deploy-pages]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository

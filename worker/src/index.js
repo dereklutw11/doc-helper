@@ -55,7 +55,7 @@ function buildCorsHeaders(origin, allowedOrigins) {
     headers: {
       'Access-Control-Allow-Origin': isAllowed ? origin : allowedOrigins[0],
       'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With, X-Upload-Url, X-Upload-Offset, X-Upload-Command, X-User-Email',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With, X-Upload-Url, X-Upload-Offset, X-Upload-Command, X-User-Email, Cf-Access-Jwt-Assertion',
       'Access-Control-Expose-Headers': 'X-Model-Used, X-Key-Tier, X-Key-Tier-Final',
       'Access-Control-Max-Age': '86400',
       'Vary': 'Origin'
@@ -279,6 +279,7 @@ export default {
         return new Response(
           JSON.stringify({
             authRequired: String(env.AUTH_REQUIRED || 'false').toLowerCase() === 'true',
+            jwtRequired: String(env.CF_ACCESS_JWT_REQUIRED || 'false').toLowerCase() === 'true',
             user: auth.user,
             d1Enabled: Boolean(env.DB)
           }),

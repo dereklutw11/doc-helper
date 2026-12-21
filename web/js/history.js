@@ -6,6 +6,7 @@
 
 import { PROXY_BASE_URL, STORAGE_KEYS } from './config.js';
 import { appState } from './state.js';
+import { buildAuthHeaders } from './auth-client.js';
 
 const MAX_LOCAL_RECORDS = 50;
 
@@ -29,14 +30,6 @@ export async function resolveCurrentUserIdentity() {
     // 非 Zero Trust 環境（如本機預覽）時忽略
   }
   return '';
-}
-
-function buildHistoryHeaders(extra = {}) {
-  const headers = { ...extra };
-  if (appState.currentUserEmail) {
-    headers['X-User-Email'] = appState.currentUserEmail;
-  }
-  return headers;
 }
 
 export function extractCategoriesFromResult(result) {
@@ -135,7 +128,7 @@ export async function loadHistoryList(filter = appState.historyFilter) {
   try {
     const res = await fetch(`${PROXY_BASE_URL}/api/history?${params.toString()}`, {
       method: 'GET',
-      headers: buildHistoryHeaders({ Accept: 'application/json' })
+      headers: buildAuthHeaders({ Accept: 'application/json' })
     });
 
     if (res.ok) {
@@ -171,7 +164,7 @@ export async function saveHistoryRecord({ mode, title, inputSummary, modelUsed, 
   try {
     const res = await fetch(`${PROXY_BASE_URL}/api/history`, {
       method: 'POST',
-      headers: buildHistoryHeaders({ 'Content-Type': 'application/json' }),
+      headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload)
     });
     if (res.ok) {
@@ -200,7 +193,7 @@ export async function fetchHistoryDetail(id) {
   if (appState.historyStorage === 'd1' && !String(id).startsWith('local-')) {
     const res = await fetch(`${PROXY_BASE_URL}/api/history/${encodeURIComponent(id)}`, {
       method: 'GET',
-      headers: buildHistoryHeaders({ Accept: 'application/json' })
+      headers: buildAuthHeaders({ Accept: 'application/json' })
     });
     if (res.ok) {
       return await res.json();
@@ -216,7 +209,7 @@ export async function removeHistoryRecord(id) {
   if (appState.historyStorage === 'd1' && !String(id).startsWith('local-')) {
     const res = await fetch(`${PROXY_BASE_URL}/api/history/${encodeURIComponent(id)}`, {
       method: 'DELETE',
-      headers: buildHistoryHeaders()
+      headers: buildAuthHeaders()
     });
     if (res.ok) return true;
   }

@@ -12,6 +12,7 @@
 import { PROXY_BASE_URL } from './config.js';
 import { appState } from './state.js';
 import { resolveCurrentUserIdentity } from './history.js';
+import { buildAuthHeaders } from './auth-client.js';
 import {
   extractEmbeddedImagesFromOfficeFile,
   extractTextFromFileObj,
@@ -32,14 +33,6 @@ let selectedSpecFileName = '';
 let pendingEmbeddedImages = [];
 let pendingConflictPayload = null;
 const cachedSpecContents = new Map();
-
-function buildAuthHeaders(extra = {}) {
-  const headers = { ...extra };
-  if (appState.currentUserEmail) {
-    headers['X-User-Email'] = appState.currentUserEmail;
-  }
-  return headers;
-}
 
 function loadLastSpecProject() {
   try {

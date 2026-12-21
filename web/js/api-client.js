@@ -4,6 +4,7 @@
  */
 
 import { DEFAULT_MODEL, PROXY_BASE_URL } from './config.js';
+import { buildAuthHeaders } from './auth-client.js';
 
 export function checkAttachmentMentions(text) {
   if (!text) return false;
@@ -342,7 +343,7 @@ export async function requestCloudAiProxy(modelId, payload, userApiKey) {
     const proxyPayload = { model: targetModel, ...payload };
     const res = await fetch(`${PROXY_BASE_URL}/`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(proxyPayload)
     });
 

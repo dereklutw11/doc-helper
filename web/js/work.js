@@ -9,6 +9,7 @@
 import { PROXY_BASE_URL } from './config.js';
 import { appState } from './state.js';
 import { resolveCurrentUserIdentity } from './history.js';
+import { buildAuthHeaders } from './auth-client.js';
 import { escapeHtml, showToast } from './ui-renderer.js';
 
 const SPECIALTY_OPTIONS = ['機電', '交控', '防災', '交管', '行政', '綜合'];
@@ -65,12 +66,6 @@ let analyticsPeriod = 'all'; // 'month' | 'quarter' | 'year' | 'all'
 let workSortCol = 'dueDate';
 let workSortDir = 'asc';
 let selectedTaskId = null;
-
-function buildAuthHeaders(extra = {}) {
-  const headers = { ...extra };
-  if (appState.currentUserEmail) headers['X-User-Email'] = appState.currentUserEmail;
-  return headers;
-}
 
 function daysUntil(dueDateStr) {
   if (!dueDateStr) return 999;

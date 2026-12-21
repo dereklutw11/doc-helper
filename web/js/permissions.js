@@ -6,8 +6,8 @@
  */
 
 import { PROXY_BASE_URL } from './config.js';
-import { appState } from './state.js';
 import { resolveCurrentUserIdentity } from './history.js';
+import { buildAuthHeaders } from './auth-client.js';
 import { escapeHtml, showToast } from './ui-renderer.js';
 
 let cachedUsers = [];
@@ -23,14 +23,6 @@ let permSearchKw = '';
 let sortCol = 'empNo';
 let sortDir = 'asc';
 let selectedEditEmail = '';
-
-function buildAuthHeaders(extra = {}) {
-  const headers = { ...extra };
-  if (appState.currentUserEmail) {
-    headers['X-User-Email'] = appState.currentUserEmail;
-  }
-  return headers;
-}
 
 export async function loadPermissionsDashboard() {
   await resolveCurrentUserIdentity();
@@ -269,9 +261,8 @@ function renderPermissionsTable() {
  * - 若公司內網 CSP 阻擋外部 fetch，自動透過 #sync_dir 橋接導回公文小老師完成寫入，100% 免疫內網 CSP！
  */
 export function buildDirectorySyncBookmarkletCode() {
-  const email = appState.currentUserEmail || 'derek.lu@ceci.com.tw';
   const appOrigin = window.location.origin;
-  const script = `(async()=>{if(!location.hostname.includes('ceci.com.tw')){alert('請先開啟公司內網 ona.ceci.com.tw（通訊錄頁或任意頁面）再點擊此書籤！');return;}const box=document.createElement('div');box.style.cssText='position:fixed;top:16px;right:16px;z-index:999999;background:#141413;color:#f4f3ee;padding:14px 18px;border-radius:10px;font:13px/1.6 sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35);max-width:360px;border:1px solid #34d399;';box.textContent='正在讀取智慧系統部通訊錄...';document.body.appendChild(box);try{let d=document;if(!location.pathname.includes('QueryTelDept')){const r=await fetch('/Application/HRM/AddressBook/AddressBook/QueryTel/QueryTelDept?code=IS&dn=%E6%99%BA%E6%85%A7%E7%B3%BB%E7%B5%B1%E9%83%A8',{credentials:'include'});d=new DOMParser().parseFromString(await r.text(),'text/html');}const members=[];let inUnit=false;let spanLeft=0;d.querySelectorAll('tr').forEach(tr=>{const cells=[...tr.querySelectorAll('td')];if(cells.length<4)return;const firstText=cells[0].textContent.trim();const rs=parseInt(cells[0].getAttribute('rowspan')||'0',10);if(rs>0){inUnit=firstText.includes('營運管理組');spanLeft=rs;}else if(spanLeft>0){spanLeft--;}if(!inUnit)return;const offset=rs>0?1:0;const empNo=(cells[offset]?.textContent||'').trim();const name=(cells[offset+1]?.textContent||'').trim();const link=tr.querySelector('a[href^="mailto:"]');let em=link?link.textContent.trim():'';if(!em){for(const c of cells){const m=c.textContent.match(/[A-Za-z0-9._%+-]+@ceci\\.com\\.tw/i);if(m){em=m[0];break;}}}if(em){members.push({empNo,displayName:name,email:em.toLowerCase()});}});if(!members.length){box.textContent='未解析到營運管理組名單，請確認已開啟智慧系統部通訊錄（以組織排序）。';setTimeout(()=>box.remove(),6000);return;}box.textContent='已讀取營運管理組 '+members.length+' 人，正在同步至雲端...';try{const res=await fetch('${PROXY_BASE_URL}/api/permissions/sync-directory',{method:'POST',headers:{'Content-Type':'application/json','X-User-Email':'${email}'},body:JSON.stringify({members})});const j=await res.json();if(res.ok){const zt=j.zeroTrust&&j.zeroTrust.synced?'（已同步 Zero Trust 大門）':'';box.textContent='通訊錄同步完成！營運管理組共 '+j.unitCount+' 人，自動移出 '+j.removed+' 人'+zt;setTimeout(()=>box.remove(),6000);return;}}catch(netErr){}const b64=btoa(unescape(encodeURIComponent(JSON.stringify({members}))));box.textContent='已擷取營運管理組 '+members.length+' 人，正在自動開啟公文小老師完成寫入...';window.open('${appOrigin}/#sync_dir='+encodeURIComponent(b64),'_blank');setTimeout(()=>box.remove(),4000);}catch(err){box.textContent='解析失敗：'+err.message;setTimeout(()=>box.remove(),6000);}})();`;
+  const script = `(async()=>{if(!location.hostname.includes('ceci.com.tw')){alert('請先開啟公司內網 ona.ceci.com.tw（通訊錄頁或任意頁面）再點擊此書籤！');return;}const box=document.createElement('div');box.style.cssText='position:fixed;top:16px;right:16px;z-index:999999;background:#141413;color:#f4f3ee;padding:14px 18px;border-radius:10px;font:13px/1.6 sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35);max-width:360px;border:1px solid #34d399;';box.textContent='正在讀取智慧系統部通訊錄...';document.body.appendChild(box);try{let d=document;if(!location.pathname.includes('QueryTelDept')){const r=await fetch('/Application/HRM/AddressBook/AddressBook/QueryTel/QueryTelDept?code=IS&dn=%E6%99%BA%E6%85%A7%E7%B3%BB%E7%B5%B1%E9%83%A8',{credentials:'include'});d=new DOMParser().parseFromString(await r.text(),'text/html');}const members=[];let inUnit=false;let spanLeft=0;d.querySelectorAll('tr').forEach(tr=>{const cells=[...tr.querySelectorAll('td')];if(cells.length<4)return;const firstText=cells[0].textContent.trim();const rs=parseInt(cells[0].getAttribute('rowspan')||'0',10);if(rs>0){inUnit=firstText.includes('營運管理組');spanLeft=rs;}else if(spanLeft>0){spanLeft--;}if(!inUnit)return;const offset=rs>0?1:0;const empNo=(cells[offset]?.textContent||'').trim();const name=(cells[offset+1]?.textContent||'').trim();const link=tr.querySelector('a[href^="mailto:"]');let em=link?link.textContent.trim():'';if(!em){for(const c of cells){const m=c.textContent.match(/[A-Za-z0-9._%+-]+@ceci\\.com\\.tw/i);if(m){em=m[0];break;}}}if(em){members.push({empNo,displayName:name,email:em.toLowerCase()});}});if(!members.length){box.textContent='未解析到營運管理組名單，請確認已開啟智慧系統部通訊錄（以組織排序）。';setTimeout(()=>box.remove(),6000);return;}const b64=btoa(unescape(encodeURIComponent(JSON.stringify({members}))));box.textContent='已擷取營運管理組 '+members.length+' 人，正在自動開啟公文小老師安全寫入...';window.open('${appOrigin}/#sync_dir='+encodeURIComponent(b64),'_blank');setTimeout(()=>box.remove(),4000);}catch(err){box.textContent='解析失敗：'+err.message;setTimeout(()=>box.remove(),6000);}})();`;
 
   return `javascript:${encodeURIComponent(script)}`;
 }

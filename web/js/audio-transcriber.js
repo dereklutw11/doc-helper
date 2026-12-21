@@ -8,6 +8,7 @@
 
 import { DEFAULT_MODEL, PROXY_BASE_URL, STORAGE_KEYS } from './config.js';
 import { requestCloudAiProxy } from './api-client.js';
+import { buildAuthHeaders } from './auth-client.js';
 
 export const MAX_AUDIO_BYTES = 200 * 1024 * 1024; // 200MB
 const DEFAULT_CHUNK_SIZE = 8 * 1024 * 1024;       // 8MB（符合 Google Files API 8,388,608 bytes 最小分塊粒度）
@@ -135,11 +136,11 @@ async function uploadChunkWithRetry({ uploadUrl, offset, command, chunkBlob, sig
     try {
       const res = await fetch(`${PROXY_BASE_URL}/api/audio/chunk`, {
         method: 'POST',
-        headers: {
+        headers: buildAuthHeaders({
           'X-Upload-Url': uploadUrl,
           'X-Upload-Offset': String(offset),
           'X-Upload-Command': command
-        },
+        }),
         body: chunkBlob,
         signal
       });
@@ -164,7 +165,7 @@ export async function uploadAudioResumable(file, onProgress = () => {}, { signal
   onProgress({ percent: 2, stage: '正在初始化雲端上傳通道...' });
   const initRes = await fetch(`${PROXY_BASE_URL}/api/audio/init`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({
       fileName: file.name,
       mimeType,
@@ -219,7 +220,7 @@ export async function uploadAudioResumable(file, onProgress = () => {}, { signal
     await new Promise(resolve => setTimeout(resolve, 2000));
     const statusRes = await fetch(`${PROXY_BASE_URL}/api/audio/status`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ fileName: uploadedFile.name, keyIndex }),
       signal
     });
@@ -365,7 +366,7 @@ async function transcribeWithDedicatedEngine({
 }) {
   const res = await fetch(`${PROXY_BASE_URL}/api/audio/transcribe`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({
       fileUri,
       mimeType,
