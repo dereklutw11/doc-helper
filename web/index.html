@@ -1011,14 +1011,14 @@
         <button type="button" id="btn-close-mis-sync" aria-label="關閉" class="w-7 h-7 rounded-md bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 font-bold flex items-center justify-center transition">✕</button>
       </div>
       <p class="text-stone-600 dark:text-stone-300 leading-relaxed">
-        此書籤只在您的公司本機瀏覽器內執行（直接沿用您已登入的 <code>ona.ceci.com.tw</code> 狀態，<strong>不儲存任何公司密碼</strong>）。每次點擊都會先動態取得最新控管計畫清單（新增計畫免重裝書籤！），同步完成切回本頁即自動刷新。
+        此書籤只在您的公司本機瀏覽器內執行（直接沿用您已登入的 <code>ona.ceci.com.tw</code> 狀態，<strong>不儲存任何公司密碼</strong>）。擷取後會開啟「公文小老師」分頁，透過您的 Cloudflare Zero Trust 登入憑證安全寫入雲端資料庫（<strong>新增控管計畫後請重新拖曳一次書籤</strong>）。
       </p>
       <div class="p-3 rounded-lg bg-brand-50/60 dark:bg-brand-900/25 border border-brand-200/80 dark:border-brand-700/60 space-y-2">
-        <div class="font-semibold text-brand-900 dark:text-brand-200">安裝方式（只需做一次）：</div>
+        <div class="font-semibold text-brand-900 dark:text-brand-200">安裝方式（新增計畫後再重拖一次）：</div>
         <ol class="list-decimal list-inside space-y-1 text-stone-700 dark:text-stone-200">
           <li>直接把下方綠色按鈕<strong>拖曳到 Chrome 書籤列</strong>（或點「複製程式碼」手動貼到新書籤的網址欄）。</li>
           <li>開啟任一公司內網 <code>ona.ceci.com.tw</code> 頁面（例如計畫名單）。</li>
-          <li>點一下書籤列的「<strong>⚡ 一鍵同步 MIS 計畫</strong>」，等待約 10 秒顯示同步完成即可切回本頁！</li>
+          <li>點一下書籤列的「<strong>⚡ 一鍵同步 MIS 計畫</strong>」，等待幾秒擷取完畢後會自動開啟「公文小老師」完成寫入；若瀏覽器阻擋自動彈出分頁，直接點擊右上角提示框中的綠色按鈕即可完成寫入！</li>
         </ol>
         <div class="flex items-center gap-2 pt-1">
           <a id="mis-bookmarklet-link" href="#" class="px-3.5 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold inline-flex items-center gap-1.5 cursor-grab shadow-xs">
@@ -1047,14 +1047,14 @@
         <button type="button" id="btn-close-dir-sync" aria-label="關閉" class="w-7 h-7 rounded-md bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 font-bold flex items-center justify-center transition">✕</button>
       </div>
       <p class="text-stone-600 dark:text-stone-300 leading-relaxed">
-        點擊書籤後會自動讀取公司智慧系統部通訊錄的「<strong>營運管理組</strong>」全員（員工編號、姓名、Email），自動更新本組總人數上限、自動移出已離組同仁（保留其他組手動新增人員），並自動同步至 Cloudflare Zero Trust 大門名單！
+        點擊書籤後會自動讀取公司智慧系統部通訊錄的「<strong>營運管理組</strong>」全員（員工編號、姓名、Email），再開啟「公文小老師」分頁透過您的 Cloudflare Zero Trust 登入憑證安全寫入，自動更新本組總人數上限、移出已離組同仁（保留其他組手動新增人員），並同步至 Cloudflare Zero Trust 大門名單！
       </p>
       <div class="p-3 rounded-lg bg-brand-50/60 dark:bg-brand-900/25 border border-brand-200/80 dark:border-brand-700/60 space-y-2">
         <div class="font-semibold text-brand-900 dark:text-brand-200">安裝方式（只需做一次）：</div>
         <ol class="list-decimal list-inside space-y-1 text-stone-700 dark:text-stone-200">
           <li>把下方綠色按鈕<strong>拖曳到 Chrome 書籤列</strong>（或點「複製程式碼」貼到新書籤網址欄）。</li>
           <li>開啟任一公司內網 <code>ona.ceci.com.tw</code> 頁面。</li>
-          <li>點一下「<strong>⚡ 一鍵同步營管組通訊錄</strong>」，約 2 秒即完成全員名單同步！</li>
+          <li>點一下「<strong>⚡ 一鍵同步營管組通訊錄</strong>」，系統會開啟「公文小老師」完成全員名單同步；若瀏覽器阻擋自動彈出分頁，直接點擊右上角提示框中的綠色按鈕即可完成同步！</li>
         </ol>
         <div class="flex items-center gap-2 pt-1">
           <a id="dir-bookmarklet-link" href="#" class="px-3.5 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold inline-flex items-center gap-1.5 cursor-grab shadow-xs">

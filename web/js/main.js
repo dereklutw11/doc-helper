@@ -1364,7 +1364,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('mobile-mode-btn-permissions')?.classList.remove('hidden');
   }
 
-  // 若是由公司內網書籤透過 CSP 免疫橋接（#sync_dir / #sync_proj）導回，自動完成雲端寫入並切換至對應分頁
+  // 若是由公司內網書籤透過 CSP 免疫橋接（#sync_dir / #sync_proj / #sync_doc）導回，自動完成雲端寫入並切換至對應分頁
   const rawHash = window.location.hash || '';
   if (rawHash.startsWith('#sync_dir=')) {
     const b64 = rawHash.slice('#sync_dir='.length);
@@ -1372,6 +1372,8 @@ window.addEventListener('DOMContentLoaded', async () => {
     if (access?.canManagePermissions) {
       await handleIncomingDirectorySyncHash(b64);
       openStandaloneSection('permissions');
+    } else {
+      showToast('身分驗證尚未就緒或無權限執行通訊錄同步，請確認已登入並重新整理頁面後再試');
     }
   } else if (rawHash.startsWith('#sync_proj=')) {
     const b64 = rawHash.slice('#sync_proj='.length);
@@ -1379,6 +1381,8 @@ window.addEventListener('DOMContentLoaded', async () => {
     if (access?.canViewProjects) {
       await handleIncomingProjectSyncHash(b64);
       openStandaloneSection('projects');
+    } else {
+      showToast('身分驗證尚未就緒或無權限執行計畫同步，請確認已登入並重新整理頁面後再試');
     }
   } else if (rawHash.startsWith('#sync_doc=')) {
     const b64 = rawHash.slice('#sync_doc='.length);
@@ -1386,6 +1390,8 @@ window.addEventListener('DOMContentLoaded', async () => {
     if (access?.canViewWork) {
       openStandaloneSection('work');
       await handleIncomingDocSyncHash(b64);
+    } else {
+      showToast('身分驗證尚未就緒或無權限匯入內網表單，請確認已登入並重新整理頁面後再試');
     }
   } else if (access?.canViewWork) {
     // 具備「工作」分頁權限者，登入後預設第一個看到的就是最左邊的「工作」分頁
