@@ -194,7 +194,15 @@
                     <span id="tender-specs-current-title" class="truncate font-medium px-1.5"></span>
                     <div class="flex items-center gap-2 shrink-0 px-1.5">
                       <button type="button" id="btn-toggle-spec-list-expand" class="text-stone-700 dark:text-stone-200 hover:text-brand-700 dark:hover:text-brand-400 hover:underline font-medium">展開調整</button>
-                      <button type="button" id="btn-toggle-all-project-specs" class="text-brand-700 dark:text-brand-400 hover:underline font-semibold">取消套用</button>
+                      <button type="button" id="btn-toggle-all-project-specs" class="text-brand-700 dark:text-brand-400 hover:underline font-semibold">全部取消</button>
+                    </div>
+                  </div>
+                  <div id="tender-specs-expanded-toolbar" class="hidden flex items-center justify-between gap-2 text-xs px-1 pt-0.5">
+                    <span class="text-stone-600 dark:text-stone-300">勾選欲套用的規範檔案：</span>
+                    <div class="flex items-center gap-2 shrink-0">
+                      <button type="button" id="btn-select-all-project-specs" class="text-brand-700 dark:text-brand-400 hover:underline font-semibold">全部套用</button>
+                      <span class="text-stone-300 dark:text-stone-600">｜</span>
+                      <button type="button" id="btn-clear-all-project-specs" class="text-stone-600 dark:text-stone-300 hover:text-rose-600 dark:hover:text-rose-400 hover:underline font-medium">全部取消</button>
                     </div>
                   </div>
                   <div id="tender-specs-list" class="hidden space-y-1.5 max-h-40 overflow-y-auto custom-scrollbar"></div>

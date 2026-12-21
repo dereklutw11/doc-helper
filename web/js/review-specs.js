@@ -36,6 +36,8 @@ let cachedRecentProjects = [];
 let cachedAllProjects = [];
 let activeSpecProjectTag = '';
 let isSpecListExpanded = false;
+let hasInitializedSpecSelection = false;
+let autoSelectedProjectTag = '';
 let selectedSpecFileName = '';
 let pendingSkippedSpecImages = [];
 let pendingSpecTinyCount = 0;
@@ -130,6 +132,15 @@ export async function loadTenderSpecsList() {
       activeSpecProjectTag = saved && availableTags.has(saved) ? saved : ordered[0]?.projectTag || '';
     }
 
+    if (!hasInitializedSpecSelection && activeSpecProjectTag) {
+      const defaultIds = cachedSpecs.filter(sp => sp.projectTag === activeSpecProjectTag).map(sp => sp.id);
+      if (defaultIds.length > 0 && appState.selectedSpecIds.length === 0) {
+        appState.selectedSpecIds = [...defaultIds];
+        autoSelectedProjectTag = activeSpecProjectTag;
+      }
+      hasInitializedSpecSelection = true;
+    }
+
     renderTenderSpecsSelector();
     populateSpecProjectDropdown();
   } catch {
@@ -147,7 +158,10 @@ function renderSelectedSpecPills() {
     return;
   }
   const specById = new Map(cachedSpecs.map(s => [s.id, s]));
-  const items = selectedIds.map(id => specById.get(id)).filter(Boolean);
+  // 僅顯示跨標案額外加選的標籤，避免目前標案預設全選時重複洗版
+  const items = selectedIds
+    .map(id => specById.get(id))
+    .filter(sp => sp && sp.projectTag !== activeSpecProjectTag);
   if (items.length === 0) {
     pillsEl.classList.add('hidden');
     pillsEl.innerHTML = '';
@@ -247,6 +261,7 @@ export function renderTenderSpecsSelector() {
 
   if (headerEl && headerTitle && toggleAllBtn) {
     const expandBtn = document.getElementById('btn-toggle-spec-list-expand');
+    const expandedToolbar = document.getElementById('tender-specs-expanded-toolbar');
     if (activeSpecProjectTag && projectSpecs.length > 0) {
       headerEl.classList.remove('hidden');
       const selectedInProj = projectSpecs.filter(sp => appState.selectedSpecIds.includes(sp.id)).length;
@@ -254,10 +269,12 @@ export function renderTenderSpecsSelector() {
       if (expandBtn) {
         expandBtn.textContent = isSpecListExpanded ? '收合明細' : `展開調整 (${projectSpecs.length})`;
       }
-      toggleAllBtn.textContent = selectedInProj > 0 ? '取消套用' : '全部套用';
+      toggleAllBtn.textContent = selectedInProj > 0 ? '全部取消' : '全部套用';
+      expandedToolbar?.classList.toggle('hidden', !isSpecListExpanded);
       listEl.classList.toggle('hidden', !isSpecListExpanded);
     } else {
       headerEl.classList.add('hidden');
+      expandedToolbar?.classList.add('hidden');
       listEl.classList.remove('hidden');
     }
   }
@@ -836,13 +853,21 @@ export function bindTenderSpecsEvents() {
     const row = e.target.closest('[data-pick-spec-project]');
     if (!row) return;
     e.preventDefault();
-    activeSpecProjectTag = row.dataset.pickSpecProject || '';
+    const nextTag = row.dataset.pickSpecProject || '';
+    if (autoSelectedProjectTag && autoSelectedProjectTag !== nextTag) {
+      const staleIds = new Set(
+        cachedSpecs.filter(sp => sp.projectTag === autoSelectedProjectTag).map(sp => sp.id)
+      );
+      appState.selectedSpecIds = appState.selectedSpecIds.filter(id => !staleIds.has(id));
+    }
+    activeSpecProjectTag = nextTag;
     saveLastSpecProject(activeSpecProjectTag);
     // 選取標案後自動套用該標案全部規範，並保持檔案清單預設收合
     const projIds = cachedSpecs.filter(sp => sp.projectTag === activeSpecProjectTag).map(sp => sp.id);
     for (const id of projIds) {
       if (!appState.selectedSpecIds.includes(id)) appState.selectedSpecIds.push(id);
     }
+    autoSelectedProjectTag = nextTag;
     isSpecListExpanded = false;
     closeFilterMenu();
     renderTenderSpecsSelector();
@@ -865,22 +890,35 @@ export function bindTenderSpecsEvents() {
     renderTenderSpecsSelector();
   });
 
-  // Toggle all specs in active project (取消套用 / 全部套用)
+  // Toggle all specs in active project (全部取消 / 全部套用)
+  const selectAllActiveProjectSpecs = () => {
+    if (!activeSpecProjectTag) return;
+    const ids = cachedSpecs.filter(sp => sp.projectTag === activeSpecProjectTag).map(sp => sp.id);
+    if (ids.length === 0) return;
+    for (const id of ids) {
+      if (!appState.selectedSpecIds.includes(id)) appState.selectedSpecIds.push(id);
+    }
+    autoSelectedProjectTag = '';
+    renderTenderSpecsSelector();
+  };
+  const clearAllActiveProjectSpecs = () => {
+    if (!activeSpecProjectTag) return;
+    const idSet = new Set(cachedSpecs.filter(sp => sp.projectTag === activeSpecProjectTag).map(sp => sp.id));
+    if (idSet.size === 0) return;
+    appState.selectedSpecIds = appState.selectedSpecIds.filter(x => !idSet.has(x));
+    autoSelectedProjectTag = '';
+    renderTenderSpecsSelector();
+  };
   document.getElementById('btn-toggle-all-project-specs')?.addEventListener('click', () => {
     if (!activeSpecProjectTag) return;
     const ids = cachedSpecs.filter(sp => sp.projectTag === activeSpecProjectTag).map(sp => sp.id);
     if (ids.length === 0) return;
     const hasAnySelected = ids.some(id => appState.selectedSpecIds.includes(id));
-    if (hasAnySelected) {
-      const idSet = new Set(ids);
-      appState.selectedSpecIds = appState.selectedSpecIds.filter(x => !idSet.has(x));
-    } else {
-      for (const id of ids) {
-        if (!appState.selectedSpecIds.includes(id)) appState.selectedSpecIds.push(id);
-      }
-    }
-    renderTenderSpecsSelector();
+    if (hasAnySelected) clearAllActiveProjectSpecs();
+    else selectAllActiveProjectSpecs();
   });
+  document.getElementById('btn-select-all-project-specs')?.addEventListener('click', selectAllActiveProjectSpecs);
+  document.getElementById('btn-clear-all-project-specs')?.addEventListener('click', clearAllActiveProjectSpecs);
 
   document.getElementById('tender-specs-list')?.addEventListener('change', e => {
     const cb = e.target.closest('[data-spec-toggle]');
@@ -891,6 +929,7 @@ export function bindTenderSpecsEvents() {
     } else {
       appState.selectedSpecIds = appState.selectedSpecIds.filter(x => x !== id);
     }
+    autoSelectedProjectTag = '';
     renderTenderSpecsSelector();
   });
 
