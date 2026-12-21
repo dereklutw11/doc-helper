@@ -54,10 +54,12 @@ function createMockWorkDB({ tasks = [], members = [], settings = {} } = {}) {
           return members.find(m => m.email === args[0]) || null;
         }
         if (sql.includes('FROM work_tasks WHERE source_sheet_no = ?')) {
-          return tasks.find(t => t.source_sheet_no === args[0]) || null;
+          const found = tasks.find(t => t.source_sheet_no === args[0]);
+          return found ? { ...found } : null;
         }
         if (sql.includes('FROM work_tasks WHERE id = ?')) {
-          return tasks.find(t => t.id === args[0]) || null;
+          const found = tasks.find(t => t.id === args[0]);
+          return found ? { ...found } : null;
         }
         return null;
       },
@@ -93,6 +95,27 @@ function createMockWorkDB({ tasks = [], members = [], settings = {} } = {}) {
         if (sql.includes('UPDATE work_tasks SET unassigned_escalated_at')) {
           const row = tasks.find(t => t.id === args[1]);
           if (row) row.unassigned_escalated_at = args[0];
+          return { meta: { changes: row ? 1 : 0 } };
+        }
+        if (sql.includes('UPDATE work_tasks SET') && sql.includes('pending_due_date = ?')) {
+          const row = tasks.find(t => t.id === args[15]);
+          if (row) {
+            row.project_group = args[0];
+            row.specialty = args[1];
+            row.subsystem = args[2];
+            row.title = args[3];
+            row.progress_note = args[4];
+            row.assignee_email = args[5];
+            row.assignee_name = args[6];
+            row.deputy_email = args[7];
+            row.deputy_name = args[8];
+            row.approval_level = args[9];
+            row.due_date = args[10];
+            row.pending_due_date = args[11];
+            row.due_change_reason = args[12];
+            row.due_change_status = args[13];
+            row.updated_at = args[14];
+          }
           return { meta: { changes: row ? 1 : 0 } };
         }
         if (sql.includes('INSERT INTO unit_settings')) {
@@ -274,5 +297,155 @@ describe('Work Teams 1-on-1 DM, 3-Stage Alerts & Intranet Source Tracking', () =
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.settings.teamsWebhookConfigured).toBe(true);
+  });
+
+  it('allows optional dueDate when unassigned, requires it on assignment, and sets initial dueDate without extension approval', async () => {
+    const sent = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url, init) => {
+        sent.push(JSON.parse(init.body));
+        return new Response('ok', { status: 200 });
+      })
+    );
+
+    const db = createMockWorkDB({ members: sampleMembers });
+    const env = { DB: db };
+    const secretary = { email: 'eng@ceci.com.tw' };
+    const pe = { email: 'pe@ceci.com.tw' };
+
+    // 1. Unassigned POST without dueDate succeeds
+    const rUnassigned = await handleWorkRequest(
+      new Request('https://api.example/api/work', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectGroup: '14124 蘇花',
+          specialty: '機電',
+          title: '秘書匯入待分派來文',
+          dueDate: '',
+          allowUnassigned: true,
+          sourceFormType: '來文單',
+          sourceSheetNo: 'B500339999'
+        })
+      }),
+      env,
+      {},
+      secretary
+    );
+    expect(rUnassigned.status).toBe(201);
+    const created = await rUnassigned.json();
+    expect(created.task.dueDate).toBe('');
+    expect(sent[0].recipientEmail).toBe('pe@ceci.com.tw');
+    expect(sent[0].text).toContain('尚未設定');
+
+    // 2. Assigned POST without dueDate fails with 400
+    const rAssignedNoDue = await handleWorkRequest(
+      new Request('https://api.example/api/work', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectGroup: '14124 蘇花',
+          specialty: '機電',
+          title: '直接指派缺期限',
+          assigneeEmail: 'eng@ceci.com.tw',
+          assigneeName: '工程師甲',
+          dueDate: ''
+        })
+      }),
+      env,
+      {},
+      pe
+    );
+    expect(rAssignedNoDue.status).toBe(400);
+
+    // 3. PE assigns engineer without dueDate -> 400
+    const rAssignNoDue = await handleWorkRequest(
+      new Request(`https://api.example/api/work/${created.task.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          assigneeEmail: 'eng@ceci.com.tw',
+          assigneeName: '工程師甲',
+          dueDate: ''
+        })
+      }),
+      env,
+      {},
+      pe
+    );
+    expect(rAssignNoDue.status).toBe(400);
+
+    // 4. PE assigns engineer WITH dueDate -> 200, direct set (no extension approval)
+    sent.length = 0;
+    const rAssignWithDue = await handleWorkRequest(
+      new Request(`https://api.example/api/work/${created.task.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          assigneeEmail: 'eng@ceci.com.tw',
+          assigneeName: '工程師甲',
+          dueDate: '2026-12-30'
+        })
+      }),
+      env,
+      {},
+      pe
+    );
+    expect(rAssignWithDue.status).toBe(200);
+    const assigned = await rAssignWithDue.json();
+    expect(assigned.dueApprovalRequested).toBe(false);
+    expect(assigned.task.dueDate).toBe('2026-12-30');
+    expect(assigned.task.dueChangeStatus).toBe('');
+    expect(sent.some(m => m.recipientEmail === 'eng@ceci.com.tw' && m.text.includes('2026-12-30'))).toBe(true);
+
+    // 5. Subsequent dueDate change triggers extension approval
+    const rExtend = await handleWorkRequest(
+      new Request(`https://api.example/api/work/${created.task.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          assigneeEmail: 'eng@ceci.com.tw',
+          assigneeName: '工程師甲',
+          dueDate: '2027-01-05',
+          dueChangeReason: '配合機關期程'
+        })
+      }),
+      env,
+      {},
+      pe
+    );
+    expect(rExtend.status).toBe(200);
+    const extended = await rExtend.json();
+    expect(extended.dueApprovalRequested).toBe(true);
+    expect(extended.task.pendingDueDate).toBe('2027-01-05');
+
+    // 6. Daily Teams digest formats undated unassigned task cleanly
+    const digestDb = createMockWorkDB({
+      members: sampleMembers,
+      tasks: [
+        {
+          id: 99,
+          project_group: '14124 蘇花',
+          specialty: '機電',
+          subsystem: '',
+          title: '未填期限來文',
+          assignee_email: '',
+          assignee_name: '',
+          deputy_email: '',
+          deputy_name: '',
+          status: 'in_progress',
+          due_date: '',
+          unassigned_escalated_at: '',
+          created_at: '2026-12-20T01:00:00.000Z'
+        }
+      ]
+    });
+    sent.length = 0;
+    const digestRes = await sendTeamsDueReminder({ DB: digestDb }, { now: new Date('2026-12-21T00:30:00.000Z') });
+    expect(digestRes.ok).toBe(true);
+    const peMsg = sent.find(m => m.recipientEmail === 'pe@ceci.com.tw')?.text || '';
+    expect(peMsg).toContain('預計完成時間待分派設定');
+    expect(peMsg).not.toContain('999 天');
   });
 });

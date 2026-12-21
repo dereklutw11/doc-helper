@@ -388,8 +388,11 @@ function renderWorkTable() {
           <td class="py-2.5 px-2 font-mono text-[11px] text-stone-500 whitespace-nowrap">${escapeHtml(createdDate)}</td>
           <td class="py-2.5 px-3 font-mono text-xs whitespace-nowrap">
             <div class="flex items-center gap-1.5">
-              <span class="${isOverdue ? 'text-rose-700 dark:text-rose-300 font-bold' : 'text-stone-700 dark:text-stone-200'}">${escapeHtml(t.dueDate)}</span>
-              ${dueBadge}
+              ${
+                t.dueDate
+                  ? `<span class="${isOverdue ? 'text-rose-700 dark:text-rose-300 font-bold' : 'text-stone-700 dark:text-stone-200'}">${escapeHtml(t.dueDate)}</span>${dueBadge}`
+                  : '<span class="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400 text-[10px] font-medium">待分派設定</span>'
+              }
             </div>
             ${extBadge}
           </td>
@@ -592,8 +595,8 @@ async function renderWorkDetailPanel(task) {
           <select id="edit-task-deputy" name="deputySelect" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">${deputyOpts}</select>
         </div>
         <label class="flex flex-col gap-1">
-          <span class="text-[11px] text-stone-500">預計完成時間（修改須主管同意）</span>
-          <input type="date" name="dueDate" value="${escapeHtml(task.dueDate)}" required class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+          <span id="edit-task-due-label" class="text-[11px] text-stone-500">${task.dueDate ? '預計完成時間（修改須主管同意）' : '預計完成時間（待分派時可選填，指派承辦人時必填）'}</span>
+          <input type="date" id="edit-task-due-date" name="dueDate" value="${escapeHtml(task.dueDate)}" ${task.dueDate || task.assigneeEmail ? 'required' : ''} class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
         </label>
         <label class="flex flex-col gap-1 col-span-2 sm:col-span-3">
           <span class="text-[11px] text-stone-500">辦理情形（每次更新皆會留存歷次更新紀錄）</span>
@@ -666,6 +669,9 @@ async function renderWorkDetailPanel(task) {
     value: `${m.displayName}||${m.email}`,
     label: `${m.displayName}${m.empNo ? ` (${m.empNo})` : ''}`
   }));
+  const editAssigneeItems = !task.assigneeEmail
+    ? [{ value: '', label: '-- 尚未指派（待主管分派） --' }, ...editMemberItems]
+    : editMemberItems;
   const curAssItem = editMemberItems.find(x => x.value.toLowerCase().endsWith(`||${(task.assigneeEmail || '').toLowerCase()}`));
   const curDepItem = editMemberItems.find(x => x.value.toLowerCase().endsWith(`||${(task.deputyEmail || '').toLowerCase()}`));
   const editProjPoolForCombo = task.projectGroup && !cachedProjectOptions.includes(task.projectGroup)
@@ -674,7 +680,7 @@ async function renderWorkDetailPanel(task) {
   setSearchableSelectOptions('edit-task-project', buildProjectComboItems(editProjPoolForCombo), task.projectGroup);
   setSearchableSelectOptions('edit-task-specialty', SPECIALTY_OPTIONS.map(s => ({ value: s, label: s })), task.specialty);
   syncEditSubPool(task.specialty, task.subsystem);
-  setSearchableSelectOptions('edit-task-assignee', editMemberItems, curAssItem ? curAssItem.value : '');
+  setSearchableSelectOptions('edit-task-assignee', editAssigneeItems, curAssItem ? curAssItem.value : '');
   setSearchableSelectOptions('edit-task-deputy', [{ value: '', label: '-- 無代理人 --' }, ...editMemberItems], curDepItem ? curDepItem.value : '');
 
   [
@@ -685,6 +691,24 @@ async function renderWorkDetailPanel(task) {
     ['edit-task-deputy', '選擇或輸入代理人...']
   ].forEach(([sId, ph]) => enhanceSearchableCombobox(sId, ph));
 
+  const syncEditDueDateRequirement = () => {
+    const dueInput = document.getElementById('edit-task-due-date');
+    const dueLabel = document.getElementById('edit-task-due-label');
+    const hasAssignee = Boolean(document.getElementById('edit-task-assignee')?.value || (!canAssignOthers && task.assigneeEmail));
+    if (dueInput) dueInput.required = hasAssignee || Boolean(task.dueDate);
+    if (dueLabel) {
+      if (task.dueDate) {
+        dueLabel.textContent = '預計完成時間（修改須主管同意）';
+      } else if (hasAssignee) {
+        dueLabel.textContent = '預計完成時間 *（指派承辦人時必填）';
+      } else {
+        dueLabel.textContent = '預計完成時間（待分派時可選填，指派承辦人時必填）';
+      }
+    }
+  };
+  syncEditDueDateRequirement();
+  document.getElementById('edit-task-assignee')?.addEventListener('change', syncEditDueDateRequirement);
+
   document.getElementById('edit-task-specialty')?.addEventListener('change', e => {
     syncEditSubPool(e.target.value, '');
   });
@@ -693,14 +717,23 @@ async function renderWorkDetailPanel(task) {
     e.preventDefault();
     const fd = new FormData(e.target);
     const newDue = String(fd.get('dueDate') || '');
+    const selAssignee = String(fd.get('assigneeSelect') || '');
+    const [aName = '', aEmail = ''] = selAssignee
+      ? selAssignee.split('||')
+      : canAssignOthers
+        ? ['', '']
+        : [task.assigneeName, task.assigneeEmail];
+    if (aEmail && !newDue) {
+      showToast('指派承辦人時，請一併填寫預計完成時間');
+      document.getElementById('edit-task-due-date')?.focus();
+      return;
+    }
     let dueChangeReason = '';
-    if (newDue && newDue !== task.dueDate) {
+    if (task.dueDate && newDue && newDue !== task.dueDate) {
       const r = window.prompt(`修改預計完成時間（${task.dueDate} → ${newDue}）須經上一層主管同意，請填寫展延／調整原因：`, '');
       if (r === null) return;
       dueChangeReason = r;
     }
-    const selAssignee = String(fd.get('assigneeSelect') || '');
-    const [aName = task.assigneeName, aEmail = task.assigneeEmail] = selAssignee ? selAssignee.split('||') : [];
     const selDeputy = String(fd.get('deputySelect') || '');
     const [dName = '', dEmail = ''] = selDeputy ? selDeputy.split('||') : ['', ''];
     const payload = {
@@ -1162,6 +1195,18 @@ function saveUserTaskDefaults(defaults) {
   }
 }
 
+function syncNewTaskDueDateRequirement() {
+  const dueInput = document.getElementById('new-task-due-date');
+  const dueLabel = document.getElementById('new-task-due-label');
+  const hasAssignee = Boolean(document.getElementById('new-task-assignee')?.value);
+  if (dueInput) dueInput.required = hasAssignee;
+  if (dueLabel) {
+    dueLabel.textContent = hasAssignee
+      ? '預計完成時間 *'
+      : '預計完成時間（待指派時可選填，由主管分派時填寫）';
+  }
+}
+
 function populateNewTaskModalSelects() {
   const saved = loadUserTaskDefaults();
   const defProject = saved.projectGroup && cachedProjectOptions.includes(saved.projectGroup)
@@ -1218,6 +1263,7 @@ function populateNewTaskModalSelects() {
     ['new-task-assignee', '選擇或輸入姓名／員編...'],
     ['new-task-deputy', '選擇或輸入代理人...']
   ].forEach(([selId, ph]) => enhanceSearchableCombobox(selId, ph));
+  syncNewTaskDueDateRequirement();
 }
 
 function renderManageSubsystemsList() {
@@ -1351,6 +1397,7 @@ export async function handleIncomingDocSyncHash(b64Payload) {
     assigneeSel.value = '';
     syncComboboxDisplay('new-task-assignee');
   }
+  syncNewTaskDueDateRequirement();
 
   // 檢查是否已匯入過（防重複）
   let dupTask = sheetNo ? cachedTasks.find(t => t.sourceSheetNo === sheetNo) : null;
@@ -1549,12 +1596,19 @@ export function bindWorkEvents() {
   });
 
   document.getElementById('new-task-specialty')?.addEventListener('change', refreshNewTaskSubsystemOptions);
+  document.getElementById('new-task-assignee')?.addEventListener('change', syncNewTaskDueDateRequirement);
 
   document.getElementById('form-new-work-task')?.addEventListener('submit', async e => {
     e.preventDefault();
     const fd = new FormData(e.target);
     const selAssignee = String(fd.get('assigneeSelect') || '');
     const [aName = '', aEmail = ''] = selAssignee ? selAssignee.split('||') : ['', ''];
+    const dueDate = String(fd.get('dueDate') || '');
+    if (aEmail && !dueDate) {
+      showToast('已指派承辦人時，請填寫預計完成時間');
+      document.getElementById('new-task-due-date')?.focus();
+      return;
+    }
     const selDeputy = String(fd.get('deputySelect') || '');
     const [dName = '', dEmail = ''] = selDeputy ? selDeputy.split('||') : ['', ''];
     const payload = {
@@ -1563,7 +1617,7 @@ export function bindWorkEvents() {
       subsystem: String(fd.get('subsystem') || '').trim(),
       title: String(fd.get('title') || '').trim(),
       progressNote: String(fd.get('progressNote') || '').trim(),
-      dueDate: String(fd.get('dueDate') || ''),
+      dueDate,
       approvalLevel: String(fd.get('approvalLevel') || 'pe'),
       assigneeName: aName,
       assigneeEmail: aEmail,

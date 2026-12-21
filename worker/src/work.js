@@ -492,6 +492,9 @@ export async function sendTeamsDueReminder(env, { isTest = false, testRecipientE
     let failedCount = 0;
     const fmtRow = x => {
       const who = x.assigneeName ? `承辦：${x.assigneeName}${x.deputyName ? `／代理：${x.deputyName}` : ''}` : '尚未指派';
+      if (!x.dueDate) {
+        return `• [#${x.id}] ${x.projectGroup}｜${x.specialty}｜${x.title}（${who}，預計完成時間待分派設定）`;
+      }
       const dueTxt = x.diffDays < 0 ? `逾期 ${Math.abs(x.diffDays)} 天` : x.diffDays === 0 ? '今日到期' : `剩 ${x.diffDays} 天`;
       return `• [#${x.id}] ${x.projectGroup}｜${x.specialty}｜${x.title}（${who}，${dueTxt}，期限 ${x.dueDate}）`;
     };
@@ -815,8 +818,8 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
     const allowUnassigned = Boolean(body.allowUnassigned) || Boolean(sourceSheetNo);
     const forceDuplicateSource = Boolean(body.forceDuplicateSource);
 
-    if (!projectGroup || !specialty || !title || !dueDate) {
-      return jsonResponse({ error: '請完整填寫計畫、專業、工作事項與預計完成時間' }, 400, corsHeaders);
+    if (!projectGroup || !specialty || !title) {
+      return jsonResponse({ error: '請完整填寫計畫、專業與工作事項' }, 400, corsHeaders);
     }
 
     if (sourceSheetNo && !forceDuplicateSource) {
@@ -851,6 +854,11 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
     }
     const deputyEmail = String(body.deputyEmail || '').trim().toLowerCase().slice(0, 100);
     const deputyName = String(body.deputyName || '').trim().slice(0, 50);
+    const isUnassigned = !assigneeEmail;
+
+    if (!isUnassigned && !dueDate) {
+      return jsonResponse({ error: '已指派承辦人時，請填寫預計完成時間' }, 400, corsHeaders);
+    }
 
     const now = new Date().toISOString();
     const res = await env.DB.prepare(
@@ -887,7 +895,6 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
       .run();
 
     const taskId = res?.meta?.last_row_id || 0;
-    const isUnassigned = !assigneeEmail;
     const logAction = isUnassigned
       ? '匯入待指派工作'
       : assigneeEmail !== workUser.email
@@ -899,7 +906,7 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
       taskId,
       logAction,
       workUser,
-      `${isUnassigned ? '尚未指派承辦人，已通知計畫工程師分派' : `承辦：${assigneeName}${deputyName ? `（代理：${deputyName}）` : ''}`}，預計完成：${dueDate}，結案層級：${approvalLevel}${srcNote}`,
+      `${isUnassigned ? '尚未指派承辦人，已通知計畫工程師分派' : `承辦：${assigneeName}${deputyName ? `（代理：${deputyName}）` : ''}`}，預計完成：${dueDate || '待分派設定'}，結案層級：${approvalLevel}${srcNote}`,
       now
     );
 
@@ -915,8 +922,8 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
         `來源：${sourceFormType || '系統登錄'}${sourceSheetNo ? `（單號：${sourceSheetNo}）` : ''}`,
         `專業／子系統：${specialty}${subsystem ? ` / ${subsystem}` : ''}`,
         `工作事項：${title}`,
-        `預計完成日：${dueDate}`,
-        `建立人：${workUser.displayName}（請進系統指派承辦人，逾 ${settings.unassignedEscalateDays} 個工作天將自動通知上一層主管）`
+        `預計完成日：${dueDate || '尚未設定（請於分派承辦人時一併填寫）'}`,
+        `建立人：${workUser.displayName}（請進系統指派承辦人並設定預計完成時間，逾 ${settings.unassignedEscalateDays} 個工作天將自動通知上一層主管）`
       ]);
     } else if (assigneeEmail !== workUser.email) {
       const targets = [assigneeEmail, deputyEmail].filter(Boolean);
@@ -1154,7 +1161,10 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
     let dueApprovalRequested = false;
 
     const requestedDue = body.dueDate !== undefined ? String(body.dueDate).trim().slice(0, 20) : existing.due_date;
-    if (requestedDue && requestedDue !== existing.due_date) {
+    if (!existing.due_date && requestedDue) {
+      // 尚未設定預計完成時間（如秘書先匯入待指派來文）：首次填寫直接生效，不須走展延簽核
+      nextDueDate = requestedDue;
+    } else if (existing.due_date && requestedDue && requestedDue !== existing.due_date) {
       if (workUser.isAdmin && body.forceDirectDueUpdate === true) {
         nextDueDate = requestedDue;
       } else {
@@ -1163,6 +1173,10 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
         nextDueStatus = 'pending';
         dueApprovalRequested = true;
       }
+    }
+
+    if (nextAssigneeEmail && !nextDueDate) {
+      return jsonResponse({ error: '指派承辦人時，請一併填寫預計完成時間' }, 400, corsHeaders);
     }
 
     await env.DB.prepare(
@@ -1226,7 +1240,7 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
       changes.push(`結案層級：${lvName[existing.approval_level] || existing.approval_level} → ${lvName[nextApprovalLevel] || nextApprovalLevel}`);
     }
     if (nextDueDate !== existing.due_date) {
-      changes.push(`預計完成時間：${existing.due_date} → ${nextDueDate}`);
+      changes.push(existing.due_date ? `預計完成時間：${existing.due_date} → ${nextDueDate}` : `設定預計完成時間：${nextDueDate}`);
     }
 
     if (dueApprovalRequested) {
