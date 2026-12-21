@@ -28,11 +28,25 @@ export function buildInspectionPayload({
   combinedBasisText,
   combinedAttachmentText,
   isMissingAttachment,
-  hasImage,
-  uploadedImageMime,
-  uploadedImageBase64,
-  pdfFileData = null
+  hasImage = false,
+  uploadedImageMime = '',
+  uploadedImageBase64 = '',
+  pdfFileData = null,
+  pdfFileDatas = [],
+  uploadedImages = []
 }) {
+  const normalizedPdfs = Array.isArray(pdfFileDatas) && pdfFileDatas.length > 0
+    ? pdfFileDatas
+    : pdfFileData?.fileUri
+      ? [pdfFileData]
+      : [];
+  const normalizedImages = Array.isArray(uploadedImages) && uploadedImages.length > 0
+    ? uploadedImages
+    : hasImage && uploadedImageBase64
+      ? [{ mimeType: uploadedImageMime || 'image/jpeg', base64: uploadedImageBase64, name: '上傳圖片', role: 'source' }]
+      : [];
+  const hasAnyImage = normalizedImages.length > 0;
+  const hasAnyPdf = normalizedPdfs.length > 0;
   let modeSpecificPrompt = '';
   if (currentMode === 'review') {
     const docTypeLabelMap = {
@@ -47,7 +61,7 @@ export function buildInspectionPayload({
     modeSpecificPrompt = `【功能：技術文件審查（目標類型：${docTypeHint}）】
 請嚴格遵循以下要求：
 1. 【嚴禁】將廠商送審技術文件或報告改寫為「主旨、說明、擬辦」公文格式！
-2. 逐頁、逐章節、逐表審查送審文件（若有附帶 PDF 檔案，請完整閱讀各頁內容、圖表與表格；若有套用【標案招標規範／契約依據】，請優先逐條比對是否符合契約規範與規格）。
+2. 逐頁、逐章節、逐表審查送審文件（若有附帶 PDF 檔案或圖片，請完整閱讀各頁內容、圖表與表格；若同時夾帶主計畫書與多份另冊／附件，請跨冊比對一致性與缺漏，並在 \`pageRef\` 標註所屬檔名與頁碼；若有套用【標案招標規範／契約依據】，請優先逐條比對是否符合契約規範與規格）。
 3. 必須完整產出 \`reviewSheet\`（對應貴組制式《計畫審查意見表》）：
    - 自動從文件封面／首頁擷取：\`projectName\`（工程名稱）、\`agencyName\`（主辦機關）、\`supervisorUnit\`（監造單位，未註明則填「台灣世曦工程顧問股份有限公司」）、\`contractorName\`（承攬廠商）、\`reviewItem\`（審查項目，如「施工品質計畫書」）、\`submitDate\`（送審日期）、\`submitVersion\`（送審版次）。
    - \`items\` 陣列列出所有具體審查意見，每筆包含：
@@ -59,14 +73,14 @@ export function buildInspectionPayload({
 5. 於 \`improvedText\` 輸出整理後的純文字版審查意見總表摘要（方便複製貼上）。`;
   } else if (currentMode === 'official') {
     const priorDocRule =
-      hasImage && combinedMainText
+      hasAnyImage && combinedMainText
         ? `\n4. 【前案截圖參照＋變更說明生稿規則】：使用者同時提供了「先前已核定公文／簽辦／計畫組織表單截圖」與「本次變更說明文字」。請務必先高精度讀取圖片中的原核定文號、原核定日期、原計畫名稱、原受文者／組織名單與體例，再將文字欄位的本次變更／新增事項自然整合，直接撰擬一份可直接發出的新版正式公文（主動帶入前次核定文號作為依據）！`
         : '';
 
     if (officialSubType === 'letter') {
       modeSpecificPrompt = `【功能：公文 — 對外函稿】
 請依照行政院《文書處理手冊》正式對外函稿格式進行檢核或生成：
-1. 抓出所有錯別字、語境同音字（含圖片 OCR 二次複核：結語必為「請查照」「請鑒核」「陳請核示」，絕不可誤植為「陳請核心」）、上下行稱謂與期望語錯誤，逐一列入 typos 與 issues 陣列。
+1. 抓出所有錯別字、語境同音字（含圖片 OCR 二次複核：結語必為「請查照」「請鑒核」「陳請核示」，常見誤讀必校對：陳請核示≠陳請核心、擬辦≠擬版、鈞長≠均長、私事待辦≠私事代辦、計畫≠計晝）、上下行稱謂與期望語錯誤，逐一列入 typos 與 issues 陣列。
 2. 於 improvedText 產出完整正式函稿，【務必使用 \\n 明確分段換行】：
 受文者：...
 主旨：...
@@ -129,29 +143,44 @@ export function buildInspectionPayload({
 4. 省道路線維持「台」字（台9線）；圖片國安審查（國旗放行、攔截中共殲-10/20鴨翼與基地標示）。`;
   }
 
+  const mediaManifestLines = [];
+  normalizedPdfs.forEach((p, idx) => {
+    const roleLabel = p.role === 'basis' ? '參考依據' : '待檢核本文／另冊';
+    mediaManifestLines.push(`- PDF 附件 ${idx + 1}：${p.name || 'document.pdf'}（角色：${roleLabel}）`);
+  });
+  normalizedImages.forEach((img, idx) => {
+    const roleLabel = img.role === 'basis' ? '參考依據' : '待檢核本文／另冊';
+    mediaManifestLines.push(`- 圖片附件 ${idx + 1}：${img.name || 'image.png'}（角色：${roleLabel}）`);
+  });
+  const mediaManifestBlock =
+    mediaManifestLines.length > 0 ? `\n【隨附多檔 PDF／圖片清單（依序附加於後方）】：\n${mediaManifestLines.join('\n')}\n` : '';
+
   const userPrompt = `${modeSpecificPrompt}
 ${combinedBasisText ? `\n${combinedBasisText}\n` : ''}
 ${combinedAttachmentText ? `\n【隨文附件內容】：\n${combinedAttachmentText}\n` : ''}
+${mediaManifestBlock}
 ${isMissingAttachment ? `\n【系統提醒】：內文提及如附件但未上傳，請於 issues 提醒確認是否漏傳附件。\n` : ''}
 
 待處理之主體內容如下：
-${combinedMainText || (pdfFileData ? '（已夾帶 PDF 技術文件，請完整閱讀各頁內容、圖表與表格進行審查並產出計畫審查意見表！）' : '（使用者上傳了圖片/表單截圖，請務必對圖片內所有文字執行 OCR 逐字校對，特別注意欄位語境同音錯字如「私事代辦➔私事待辦」，並同時檢查視覺國安特徵！）')}
+${combinedMainText || (hasAnyPdf ? '（已夾帶 PDF 技術文件，請完整閱讀各頁內容、圖表與表格進行審查並產出計畫審查意見表！）' : '（使用者上傳了圖片/表單截圖，請務必對圖片內所有文字執行 OCR 逐字校對，特別注意公文常見誤讀如「陳請核示≠陳請核心」「擬辦≠擬版」「鈞長≠均長」「私事待辦≠私事代辦」「計畫≠計晝」，並同時檢查視覺國安特徵！）')}
 `;
 
   const parts = [{ text: userPrompt }];
-  if (pdfFileData?.fileUri) {
+  for (const pdfItem of normalizedPdfs) {
+    if (!pdfItem?.fileUri) continue;
     parts.push({
       fileData: {
-        mimeType: pdfFileData.mimeType || 'application/pdf',
-        fileUri: pdfFileData.fileUri
+        mimeType: pdfItem.mimeType || 'application/pdf',
+        fileUri: pdfItem.fileUri
       }
     });
   }
-  if (hasImage) {
+  for (const imgItem of normalizedImages) {
+    if (!imgItem?.base64) continue;
     parts.push({
       inlineData: {
-        mimeType: uploadedImageMime || 'image/jpeg',
-        data: uploadedImageBase64
+        mimeType: imgItem.mimeType || 'image/jpeg',
+        data: imgItem.base64
       }
     });
   }

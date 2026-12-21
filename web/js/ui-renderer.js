@@ -441,6 +441,117 @@ export function renderAuditDashboard(result, customTimestamp = null) {
   switchResultTab('improved');
 }
 
+export function openImageLightbox(src, title = '預覽原圖') {
+  if (!src) return;
+  const modal = document.getElementById('modal-image-lightbox');
+  const lightboxImg = document.getElementById('lightbox-image-el');
+  const titleEl = document.getElementById('lightbox-image-title');
+  if (lightboxImg) lightboxImg.src = src;
+  if (titleEl) titleEl.textContent = title || '預覽原圖';
+  modal?.classList.remove('hidden');
+}
+
+function renderSkippedImagesDetailsHtml(skippedImages = [], skippedTinyCount = 0, { btnAttr, ownerId } = {}) {
+  const pending = (skippedImages || []).filter(img => img && !img.ocrDone);
+  if (pending.length === 0 && !skippedTinyCount) return '';
+  const summaryParts = [];
+  if (pending.length > 0) summaryParts.push(`未自動 OCR 圖片 ${pending.length} 張（可檢視縮圖／補做）`);
+  if (skippedTinyCount > 0) summaryParts.push(`略過小圖示 ${skippedTinyCount} 張`);
+
+  if (pending.length === 0) {
+    return `<div class="text-xs text-stone-600 dark:text-stone-300 pt-1">已${summaryParts.join('、')}</div>`;
+  }
+
+  const rows = pending
+    .map(
+      img => `
+      <div class="flex items-center justify-between gap-2 px-2 py-1 rounded bg-white/90 dark:bg-stone-900 border border-stone-200/70 dark:border-stone-700 text-xs">
+        <div class="flex items-center gap-2 min-w-0">
+          ${
+            img.dataUrl
+              ? `<button type="button" data-lightbox-src="${escapeHtml(img.dataUrl)}" data-lightbox-title="${escapeHtml(img.name)}" class="w-9 h-9 rounded overflow-hidden border border-stone-200 dark:border-stone-700 shrink-0 cursor-zoom-in" title="點擊放大檢視">
+                  <img src="${escapeHtml(img.dataUrl)}" alt="${escapeHtml(img.name)}" class="w-full h-full object-cover" />
+                </button>`
+              : ''
+          }
+          <div class="min-w-0">
+            <div class="font-medium text-stone-700 dark:text-stone-200 truncate">${escapeHtml(img.name)}</div>
+            <div class="text-stone-600 dark:text-stone-300 truncate">${escapeHtml(img.reason || '未執行自動 OCR')}</div>
+          </div>
+        </div>
+        <button type="button" ${btnAttr}="${escapeHtml(ownerId)}" data-manual-ocr-img="${escapeHtml(img.id)}" class="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-700 text-white font-semibold shrink-0 transition">補做 OCR</button>
+      </div>`
+    )
+    .join('');
+
+  return `
+    <details class="pt-1.5 border-t border-stone-200/60 dark:border-stone-700/70">
+      <summary class="cursor-pointer text-xs text-amber-800 dark:text-amber-300 font-medium select-none">${escapeHtml(summaryParts.join(' ｜ '))}</summary>
+      <div class="mt-1.5 space-y-1 max-h-36 overflow-y-auto custom-scrollbar">${rows}</div>
+    </details>
+  `;
+}
+
+export function renderUploadedFilesList() {
+  const container = document.getElementById('uploaded-files-list-container');
+  if (!container) return;
+  const items = appState.uploadedItems || [];
+  if (items.length === 0) {
+    container.classList.add('hidden');
+    container.innerHTML = '';
+    return;
+  }
+
+  container.classList.remove('hidden');
+  const cardsHtml = items
+    .map(item => {
+      const isBasis = item.role === 'basis';
+      const roleCls = isBasis
+        ? 'bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-700'
+        : 'bg-brand-50 dark:bg-brand-900/40 text-brand-800 dark:text-brand-200 border-brand-200 dark:border-brand-700';
+      const roleLabel = isBasis ? '參考依據' : '待檢核本文';
+      const iconCls = item.kind === 'pdf_api' ? 'ph-file-pdf text-rose-600 dark:text-rose-400' : 'ph-file-text text-stone-600 dark:text-stone-300';
+      const thumbHtml = item.dataUrl
+        ? `<button type="button" data-lightbox-src="${escapeHtml(item.dataUrl)}" data-lightbox-title="${escapeHtml(item.name)}" class="w-11 h-11 rounded-md overflow-hidden border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 shrink-0 relative group cursor-zoom-in" title="點擊放大檢視原圖">
+            <img src="${escapeHtml(item.dataUrl)}" alt="${escapeHtml(item.name)}" class="w-full h-full object-cover" />
+            <span class="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition"><i class="ph ph-magnifying-glass-plus text-sm"></i></span>
+          </button>`
+        : `<div class="w-9 h-9 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 flex items-center justify-center shrink-0"><i class="ph ${iconCls} text-lg"></i></div>`;
+      const skippedHtml = renderSkippedImagesDetailsHtml(item.skippedImages, item.skippedTinyCount, {
+        btnAttr: 'data-manual-ocr-upload',
+        ownerId: item.id
+      });
+
+      return `
+        <div class="p-2.5 rounded-lg bg-stone-50 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700 space-y-1.5">
+          <div class="flex items-start justify-between gap-2 text-sm">
+            <div class="flex items-start gap-2.5 min-w-0 flex-1">
+              ${thumbHtml}
+              <div class="min-w-0 flex-1">
+                <p class="font-medium text-stone-800 dark:text-stone-100 truncate" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</p>
+                <p class="text-[0.8125rem] text-stone-600 dark:text-stone-300 leading-snug">${escapeHtml(item.meta || '')}</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" data-toggle-upload-role="${escapeHtml(item.id)}" class="px-2 py-0.5 rounded border text-xs font-semibold transition ${roleCls}" title="點擊切換角色（待檢核本文／參考依據）">${roleLabel}</button>
+              <button type="button" data-remove-upload="${escapeHtml(item.id)}" class="text-stone-600 dark:text-stone-300 hover:text-rose-600 dark:hover:text-rose-400 px-1 font-medium" title="移除此檔案">移除</button>
+            </div>
+          </div>
+          ${skippedHtml}
+        </div>
+      `;
+    })
+    .join('');
+
+  container.innerHTML = `
+    <div class="flex items-center justify-between text-xs text-stone-600 dark:text-stone-300 px-0.5">
+      <span class="font-medium">已加入 ${items.length} / 10 份檔案（點擊角色標籤可切換為「參考依據」）</span>
+      <button type="button" id="btn-clear-all-uploaded" class="text-rose-600 dark:text-rose-400 hover:underline font-medium">全部移除</button>
+    </div>
+    <div class="space-y-2">${cardsHtml}</div>
+  `;
+}
+
 export function renderBasisFilesList() {
   const container = document.getElementById('basis-files-list-container');
   if (!container) return;
@@ -451,9 +562,21 @@ export function renderBasisFilesList() {
   container.innerHTML = appState.basisDocuments
     .map(
       (doc, idx) => `
-    <div class="px-2.5 py-1 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 flex items-center justify-between text-sm text-stone-700 dark:text-stone-200">
-      <span class="truncate">${escapeHtml(doc.name)} <span class="text-xs text-stone-600 dark:text-stone-300">(${doc.text.length}字)</span></span>
-      <button type="button" data-remove-basis="${idx}" class="text-[0.8125rem] text-rose-600 dark:text-rose-400 hover:underline ml-2 shrink-0">移除</button>
+    <div class="px-2.5 py-1.5 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 space-y-1 text-sm text-stone-700 dark:text-stone-200">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          ${
+            doc.dataUrl
+              ? `<button type="button" data-lightbox-src="${escapeHtml(doc.dataUrl)}" data-lightbox-title="${escapeHtml(doc.name)}" class="w-8 h-8 rounded overflow-hidden border border-stone-200 dark:border-stone-700 shrink-0 cursor-zoom-in" title="點擊放大檢視">
+                  <img src="${escapeHtml(doc.dataUrl)}" alt="${escapeHtml(doc.name)}" class="w-full h-full object-cover" />
+                </button>`
+              : ''
+          }
+          <span class="truncate">${escapeHtml(doc.name)} <span class="text-xs text-stone-600 dark:text-stone-300">(${(doc.text || '').length.toLocaleString('zh-TW')}字)</span></span>
+        </div>
+        <button type="button" data-remove-basis="${idx}" class="text-[0.8125rem] text-rose-600 dark:text-rose-400 hover:underline ml-2 shrink-0">移除</button>
+      </div>
+      ${renderSkippedImagesDetailsHtml(doc.skippedImages, doc.skippedTinyCount, { btnAttr: 'data-manual-ocr-basis', ownerId: String(idx) })}
     </div>
   `
     )
@@ -470,9 +593,21 @@ export function renderAttachmentList() {
   container.innerHTML = appState.uploadedAttachments
     .map(
       (att, idx) => `
-    <div class="px-2.5 py-1 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 flex items-center justify-between text-sm text-stone-700 dark:text-stone-200">
-      <span class="truncate">${escapeHtml(att.name)} <span class="text-xs text-stone-600 dark:text-stone-300">(${att.isImage ? '圖檔' : `${att.text.length}字`})</span></span>
-      <button type="button" data-remove-attachment="${idx}" class="text-[0.8125rem] text-rose-600 dark:text-rose-400 hover:underline ml-2 shrink-0">移除</button>
+    <div class="px-2.5 py-1.5 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 space-y-1 text-sm text-stone-700 dark:text-stone-200">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          ${
+            att.dataUrl
+              ? `<button type="button" data-lightbox-src="${escapeHtml(att.dataUrl)}" data-lightbox-title="${escapeHtml(att.name)}" class="w-8 h-8 rounded overflow-hidden border border-stone-200 dark:border-stone-700 shrink-0 cursor-zoom-in" title="點擊放大檢視">
+                  <img src="${escapeHtml(att.dataUrl)}" alt="${escapeHtml(att.name)}" class="w-full h-full object-cover" />
+                </button>`
+              : ''
+          }
+          <span class="truncate">${escapeHtml(att.name)} <span class="text-xs text-stone-600 dark:text-stone-300">(${att.isImage ? `圖檔 OCR ${(att.text || '').length.toLocaleString('zh-TW')}字` : `${(att.text || '').length.toLocaleString('zh-TW')}字`})</span></span>
+        </div>
+        <button type="button" data-remove-attachment="${idx}" class="text-[0.8125rem] text-rose-600 dark:text-rose-400 hover:underline ml-2 shrink-0">移除</button>
+      </div>
+      ${renderSkippedImagesDetailsHtml(att.skippedImages, att.skippedTinyCount, { btnAttr: 'data-manual-ocr-att', ownerId: String(idx) })}
     </div>
   `
     )

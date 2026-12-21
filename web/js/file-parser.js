@@ -8,6 +8,8 @@ import { DEFAULT_MODEL, STORAGE_KEYS } from './config.js';
 import { requestCloudAiProxy } from './api-client.js';
 
 export const MAX_DOC_FILE_BYTES = 50 * 1024 * 1024; // 單檔上限 50MB
+export const OFFICE_IMAGE_OCR_EXTS = new Set(['odt', 'ods', 'odp', 'docx', 'pptx']);
+const SKIPPED_NOTE_HEADER = '【未執行 OCR 圖片備註】';
 
 export function validateDocFileSize(file) {
   if (!file) return { ok: false, message: '未選擇檔案' };
@@ -195,8 +197,106 @@ function guessMimeFromExt(name) {
   return 'image/jpeg';
 }
 
+function buildThumbnailDataUrl(imgObj, maxDim = 360) {
+  let w = imgObj.width || 1;
+  let h = imgObj.height || 1;
+  if (w > maxDim || h > maxDim) {
+    if (w > h) {
+      h = Math.max(1, Math.round((h * maxDim) / w));
+      w = maxDim;
+    } else {
+      w = Math.max(1, Math.round((w * maxDim) / h));
+      h = maxDim;
+    }
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(imgObj, 0, 0, w, h);
+  return canvas.toDataURL('image/jpeg', 0.78);
+}
+
 /**
- * 偵測並擷取 ODF / Office 編輯檔內嵌的圖片或截圖（自動略過過小裝飾圖示）
+ * 瀏覽器端快速 3 層圖片分類（每張約 2ms、零 AI 成本）：
+ * 1. tiny_icon：< 6KB 或寬/高 < 80px 的裝飾圖示／分隔線
+ * 2. photo：JPEG 且背景非白底、色彩豐富度高之疑似現場照片
+ * 3. document：螢幕截圖、表格、文字方塊、流程圖或白紙翻拍文件
+ */
+export async function classifyEmbeddedImage(file, { minBytes = 6000 } = {}) {
+  if (!file || file.size < minBytes) {
+    return { width: 0, height: 0, category: 'tiny_icon', reason: '裝飾小圖示', dataUrl: '' };
+  }
+  const isJpeg = file.type === 'image/jpeg' || /\.jpe?g$/i.test(file.name || '');
+  const objUrl = URL.createObjectURL(file);
+  try {
+    const imgObj = await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('圖片解碼失敗'));
+      img.src = objUrl;
+    });
+    const width = imgObj.naturalWidth || imgObj.width || 0;
+    const height = imgObj.naturalHeight || imgObj.height || 0;
+    if (width < 80 || height < 80) {
+      return { width, height, category: 'tiny_icon', reason: '裝飾小圖示', dataUrl: '' };
+    }
+
+    const sampleSize = 96;
+    const canvas = document.createElement('canvas');
+    canvas.width = sampleSize;
+    canvas.height = sampleSize;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    let brightNeutralRatio = 0;
+    let saturatedRatio = 0;
+    let uniqueBuckets = 0;
+    if (ctx) {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, sampleSize, sampleSize);
+      ctx.drawImage(imgObj, 0, 0, sampleSize, sampleSize);
+      const { data } = ctx.getImageData(0, 0, sampleSize, sampleSize);
+      const total = sampleSize * sampleSize;
+      let brightNeutral = 0;
+      let saturated = 0;
+      const buckets = new Set();
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+        const maxC = Math.max(r, g, b);
+        const minC = Math.min(r, g, b);
+        const spread = maxC - minC;
+        if (r >= 210 && g >= 210 && b >= 210 && spread <= 28) brightNeutral += 1;
+        if (spread >= 48) saturated += 1;
+        buckets.add(((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4));
+      }
+      brightNeutralRatio = brightNeutral / total;
+      saturatedRatio = saturated / total;
+      uniqueBuckets = buckets.size;
+    }
+
+    const isLikelyPhoto = isJpeg && brightNeutralRatio < 0.18 && (saturatedRatio > 0.25 || uniqueBuckets > 320);
+    const dataUrl = buildThumbnailDataUrl(imgObj);
+    if (isLikelyPhoto) {
+      return { width, height, category: 'photo', reason: '疑似現場照片', dataUrl };
+    }
+    return { width, height, category: 'document', reason: '文件／表格／截圖', dataUrl };
+  } catch {
+    return { width: 0, height: 0, category: 'document', reason: '文件／表格／截圖', dataUrl: '' };
+  } finally {
+    URL.revokeObjectURL(objUrl);
+  }
+}
+
+/**
+ * 偵測並擷取 ODF / Office 編輯檔內嵌的圖片或截圖，並執行 3 層自動分類：
+ * - ocrTargets：通過篩選且在單檔上限（預設 12 張）內之文字／表格／截圖
+ * - skippedPhotos：疑似現場照片（預設不跑自動 OCR，保留縮圖與備註供補辨識）
+ * - skippedOverCap：超過單檔上限的文字圖片（保留縮圖與備註供補辨識）
+ * - skippedTinyCount：略過之小圖示／分隔線數量
  */
 export async function extractEmbeddedImagesFromOfficeFile(file, { maxImages = 12, minBytes = 6000 } = {}) {
   const ext = (file?.name || '').split('.').pop().toLowerCase();
@@ -208,7 +308,15 @@ export async function extractEmbeddedImagesFromOfficeFile(file, { maxImages = 12
   } else if (ext === 'pptx') {
     prefixRegex = /^ppt\/media\/.+\.(png|jpe?g|webp|bmp)$/i;
   } else {
-    return { totalFound: 0, images: [] };
+    return {
+      totalFound: 0,
+      images: [],
+      ocrTargets: [],
+      skippedPhotos: [],
+      skippedOverCap: [],
+      skippedImages: [],
+      skippedTinyCount: 0
+    };
   }
 
   const arrayBuffer = await file.arrayBuffer();
@@ -217,23 +325,83 @@ export async function extractEmbeddedImagesFromOfficeFile(file, { maxImages = 12
     .filter(k => !zip.files[k].dir && prefixRegex.test(k))
     .sort();
 
-  const valid = [];
+  const ocrTargets = [];
+  const skippedPhotos = [];
+  const skippedOverCap = [];
+  let skippedTinyCount = 0;
+
   for (const entryPath of candidates) {
     const blob = await zip.files[entryPath].async('blob');
-    if (blob.size < minBytes) continue;
-    const baseName = entryPath.split('/').pop() || `image_${valid.length + 1}.png`;
+    if (blob.size < minBytes) {
+      skippedTinyCount += 1;
+      continue;
+    }
+    const baseName = entryPath.split('/').pop() || `image_${ocrTargets.length + skippedPhotos.length + skippedOverCap.length + 1}.png`;
     const imgFile = new File([blob], baseName, { type: guessMimeFromExt(baseName) });
-    valid.push({ name: baseName, file: imgFile });
+    const info = await classifyEmbeddedImage(imgFile, { minBytes });
+    if (info.category === 'tiny_icon') {
+      skippedTinyCount += 1;
+      continue;
+    }
+    const id = `emb_${ocrTargets.length + skippedPhotos.length + skippedOverCap.length + 1}_${baseName}`;
+    if (info.category === 'photo') {
+      skippedPhotos.push({
+        id,
+        name: baseName,
+        file: imgFile,
+        dataUrl: info.dataUrl,
+        reason: '疑似現場照片',
+        ocrDone: false
+      });
+    } else if (ocrTargets.length < maxImages) {
+      ocrTargets.push({ id, name: baseName, file: imgFile, dataUrl: info.dataUrl });
+    } else {
+      skippedOverCap.push({
+        id,
+        name: baseName,
+        file: imgFile,
+        dataUrl: info.dataUrl,
+        reason: `超過單檔自動 OCR 上限（${maxImages} 張）`,
+        ocrDone: false
+      });
+    }
   }
 
+  const skippedImages = [...skippedPhotos, ...skippedOverCap];
   return {
-    totalFound: valid.length,
-    images: valid.slice(0, maxImages)
+    totalFound: ocrTargets.length + skippedImages.length,
+    images: ocrTargets,
+    ocrTargets,
+    skippedPhotos,
+    skippedOverCap,
+    skippedImages,
+    skippedTinyCount
   };
 }
 
+export function formatSkippedImagesNote(skippedImages = [], skippedTinyCount = 0) {
+  const pending = (skippedImages || []).filter(item => item && !item.ocrDone);
+  if (pending.length === 0 && !skippedTinyCount) return '';
+  const lines = [SKIPPED_NOTE_HEADER];
+  for (const item of pending) {
+    lines.push(`- ${item.name}（${item.reason || '未執行自動 OCR'}，未執行自動 OCR）`);
+  }
+  if (skippedTinyCount > 0) {
+    lines.push(`（另略過 ${skippedTinyCount} 張裝飾小圖示）`);
+  }
+  return `\n\n${lines.join('\n')}`;
+}
+
+export function updateTextWithSkippedImagesNote(baseText, skippedImages = [], skippedTinyCount = 0) {
+  const raw = String(baseText || '');
+  const markerIdx = raw.indexOf(SKIPPED_NOTE_HEADER);
+  const stripped = (markerIdx >= 0 ? raw.slice(0, markerIdx) : raw).trimEnd();
+  const nextNote = formatSkippedImagesNote(skippedImages, skippedTinyCount);
+  return `${stripped}${nextNote}`.trim();
+}
+
 /**
- * 批次將內嵌圖片送交 Gemini 執行繁體中文 OCR 辨識
+ * 批次將內嵌圖片送交 Gemini 執行繁體中文 OCR 辨識（強化公文常見錯字校對）
  */
 export async function ocrEmbeddedImages(images, { onProgress } = {}) {
   if (!Array.isArray(images) || images.length === 0) return '';
@@ -252,8 +420,9 @@ export async function ocrEmbeddedImages(images, { onProgress } = {}) {
       {
         text: `請對以下 ${optimized.length} 張文件內嵌圖片執行高精度繁體中文 OCR 文字辨識：
 1. 若圖片為純裝飾圖示、Logo、印章或無意義背景，請回傳空字串 ""。
-2. 若包含條文、表格、數據、流程圖文字或掃描頁面，請忠實轉錄完整繁體中文文字與數字（保留表格欄位邏輯與換行）。
-3. 僅輸出 JSON 格式，items 陣列每筆包含 index（從 1 起算）與 text。`
+2. 若包含條文、表格、數據、流程圖文字、黑板標示或掃描頁面，請忠實轉錄完整繁體中文文字與數字（保留表格欄位邏輯與換行）。
+3. 針對台灣公務公文常見形近／同音 OCR 誤讀進行二次語境校對（如：陳請核示≠陳請核心、擬辦≠擬版、鈞長≠均長、私事待辦≠私事代辦、計畫≠計晝、請查照、請鑒核、惠復、檢附）。
+4. 僅輸出 JSON 格式，items 陣列每筆包含 index（從 1 起算）與 text。`
       }
     ];
     for (const img of optimized) {
@@ -295,7 +464,7 @@ export async function ocrEmbeddedImages(images, { onProgress } = {}) {
       const matched = items.find(x => Number(x.index) === bIdx + 1) || items[bIdx];
       const txt = String(matched?.text || '').trim();
       if (txt) {
-        results.push(`【內嵌圖片 ${i + bIdx + 1}：${orig.name}】\n${txt}`);
+        results.push(`【圖片 OCR：${orig.name}】\n${txt}`);
       }
     });
 
@@ -307,6 +476,62 @@ export async function ocrEmbeddedImages(images, { onProgress } = {}) {
 
   if (results.length === 0) return '';
   return `\n\n【內嵌圖片 OCR 辨識內容】\n${results.join('\n\n')}`;
+}
+
+export async function ocrSingleImageFile(file, name = '') {
+  if (!file) return '';
+  const targetName = name || file.name || 'image.png';
+  const block = await ocrEmbeddedImages([{ name: targetName, file }]);
+  return block.trim();
+}
+
+export async function ocrScannedPdfViaGemini(file, uploadPdfFn, { onProgress } = {}) {
+  if (typeof uploadPdfFn !== 'function') {
+    throw new Error('尚未提供 PDF 雲端上傳元件');
+  }
+  const report = (pct, msg) => {
+    if (typeof onProgress === 'function') onProgress(pct, msg);
+  };
+  const pdfMeta = await uploadPdfFn(file, (pct, stage) => {
+    report(Math.min(85, Math.round(pct * 0.85)), stage);
+  });
+  report(90, '正在透過 AI 執行掃描 PDF 繁體中文 OCR...');
+  const userApiKey = localStorage.getItem(STORAGE_KEYS.CUSTOM_API_KEY) || '';
+  const payload = {
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          {
+            text: `請對這份掃描型 PDF 文件的每一頁執行高精度繁體中文 OCR 轉錄：
+1. 依頁次加上「【第 1 頁】」「【第 2 頁】」標記。
+2. 完整保留條款編號、表格欄位結構與數字。
+3. 針對台灣公務公文常見 OCR 誤讀進行二次語境校對（如：陳請核示≠陳請核心、擬辦≠擬版、鈞長≠均長、私事待辦≠私事代辦、計畫≠計晝、請查照、請鑒核、惠復、檢附）。
+4. 僅輸出 JSON，包含 text 欄位。`
+          },
+          {
+            fileData: {
+              mimeType: pdfMeta.mimeType || 'application/pdf',
+              fileUri: pdfMeta.fileUri
+            }
+          }
+        ]
+      }
+    ],
+    generationConfig: {
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: 'OBJECT',
+        properties: {
+          text: { type: 'STRING' }
+        },
+        required: ['text']
+      }
+    }
+  };
+  const { parsed } = await requestCloudAiProxy(DEFAULT_MODEL, payload, userApiKey);
+  report(100, '掃描 PDF OCR 辨識完成');
+  return String(parsed?.text || '').trim();
 }
 
 export function isImageFile(file) {

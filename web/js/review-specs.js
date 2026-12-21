@@ -14,23 +14,31 @@ import { appState } from './state.js';
 import { resolveCurrentUserIdentity } from './history.js';
 import { buildAuthHeaders } from './auth-client.js';
 import {
+  OFFICE_IMAGE_OCR_EXTS,
   extractEmbeddedImagesFromOfficeFile,
   extractTextFromFileObj,
+  formatSkippedImagesNote,
+  isImageFile,
+  isPdfFile,
   ocrEmbeddedImages,
+  ocrScannedPdfViaGemini,
+  ocrSingleImageFile,
+  updateTextWithSkippedImagesNote,
   validateDocFileSize
 } from './file-parser.js';
 import { escapeHtml, showToast } from './ui-renderer.js';
 
 const LAST_SPEC_PROJECT_KEY = 'DOC_CHECKER_LAST_SPEC_PROJECT';
-const SPEC_FILE_ACCEPT_REGEX = /\.(pdf|docx|odt|ods|odp|txt)$/i;
-const OFFICE_IMAGE_OCR_EXTS = new Set(['odt', 'ods', 'odp', 'docx']);
+const SPEC_FILE_ACCEPT_REGEX = /\.(pdf|docx|pptx|odt|ods|odp|txt|png|jpe?g|webp|bmp)$/i;
 
 let cachedSpecs = [];
 let cachedRecentProjects = [];
 let cachedAllProjects = [];
 let activeSpecProjectTag = '';
+let isSpecListExpanded = false;
 let selectedSpecFileName = '';
-let pendingEmbeddedImages = [];
+let pendingSkippedSpecImages = [];
+let pendingSpecTinyCount = 0;
 let pendingConflictPayload = null;
 const cachedSpecContents = new Map();
 
@@ -238,13 +246,19 @@ export function renderTenderSpecsSelector() {
     : [];
 
   if (headerEl && headerTitle && toggleAllBtn) {
+    const expandBtn = document.getElementById('btn-toggle-spec-list-expand');
     if (activeSpecProjectTag && projectSpecs.length > 0) {
       headerEl.classList.remove('hidden');
-      headerTitle.textContent = `${activeSpecProjectTag}（共 ${projectSpecs.length} 份）`;
-      const allSelected = projectSpecs.every(sp => appState.selectedSpecIds.includes(sp.id));
-      toggleAllBtn.textContent = allSelected ? '取消全選此標案' : '全選此標案';
+      const selectedInProj = projectSpecs.filter(sp => appState.selectedSpecIds.includes(sp.id)).length;
+      headerTitle.textContent = `${activeSpecProjectTag}（已套用 ${selectedInProj} / ${projectSpecs.length} 份）`;
+      if (expandBtn) {
+        expandBtn.textContent = isSpecListExpanded ? '收合明細' : `展開調整 (${projectSpecs.length})`;
+      }
+      toggleAllBtn.textContent = selectedInProj > 0 ? '取消套用' : '全部套用';
+      listEl.classList.toggle('hidden', !isSpecListExpanded);
     } else {
       headerEl.classList.add('hidden');
+      listEl.classList.remove('hidden');
     }
   }
 
@@ -824,7 +838,21 @@ export function bindTenderSpecsEvents() {
     e.preventDefault();
     activeSpecProjectTag = row.dataset.pickSpecProject || '';
     saveLastSpecProject(activeSpecProjectTag);
+    // 選取標案後自動套用該標案全部規範，並保持檔案清單預設收合
+    const projIds = cachedSpecs.filter(sp => sp.projectTag === activeSpecProjectTag).map(sp => sp.id);
+    for (const id of projIds) {
+      if (!appState.selectedSpecIds.includes(id)) appState.selectedSpecIds.push(id);
+    }
+    isSpecListExpanded = false;
     closeFilterMenu();
+    renderTenderSpecsSelector();
+    if (projIds.length > 0) {
+      showToast(`已自動套用「${activeSpecProjectTag}」全部 ${projIds.length} 份規範（可點「展開調整」微調）`);
+    }
+  });
+
+  document.getElementById('btn-toggle-spec-list-expand')?.addEventListener('click', () => {
+    isSpecListExpanded = !isSpecListExpanded;
     renderTenderSpecsSelector();
   });
 
@@ -837,13 +865,13 @@ export function bindTenderSpecsEvents() {
     renderTenderSpecsSelector();
   });
 
-  // Toggle all specs in active project
+  // Toggle all specs in active project (取消套用 / 全部套用)
   document.getElementById('btn-toggle-all-project-specs')?.addEventListener('click', () => {
     if (!activeSpecProjectTag) return;
     const ids = cachedSpecs.filter(sp => sp.projectTag === activeSpecProjectTag).map(sp => sp.id);
     if (ids.length === 0) return;
-    const allSelected = ids.every(id => appState.selectedSpecIds.includes(id));
-    if (allSelected) {
+    const hasAnySelected = ids.some(id => appState.selectedSpecIds.includes(id));
+    if (hasAnySelected) {
       const idSet = new Set(ids);
       appState.selectedSpecIds = appState.selectedSpecIds.filter(x => !idSet.has(x));
     } else {
@@ -912,12 +940,52 @@ export function bindTenderSpecsEvents() {
   const specFileDropzoneLabel = document.getElementById('spec-file-dropzone-label');
   const specOcrBanner = document.getElementById('spec-ocr-banner');
   const specOcrBannerText = document.getElementById('spec-ocr-banner-text');
-  const DEFAULT_DROPZONE_TEXT = '點擊或拖曳 PDF / Word (.docx) / ODF (.odt/.ods/.odp) / 文字檔自動擷取條文（單檔上限 50MB）';
+  const specSkippedList = document.getElementById('spec-skipped-images-list');
+  const DEFAULT_DROPZONE_TEXT = '點擊或拖曳 PDF（含掃描 OCR）/ Word / ODF / 簡報 / 圖片 / 文字檔（單檔上限 50MB）';
   const DRAG_HIGHLIGHT_CLASSES = ['border-brand-600', 'bg-brand-100/60', 'dark:bg-brand-900/40', 'ring-2', 'ring-brand-500/40'];
 
+  const renderSpecSkippedBanner = (ocrCount = 0) => {
+    if (!specOcrBanner || !specOcrBannerText || !specSkippedList) return;
+    const pending = pendingSkippedSpecImages.filter(x => !x.ocrDone);
+    if (ocrCount === 0 && pending.length === 0 && pendingSpecTinyCount === 0) {
+      specOcrBanner.classList.add('hidden');
+      specSkippedList.innerHTML = '';
+      return;
+    }
+    const parts = [];
+    if (ocrCount > 0) parts.push(`已自動 OCR ${ocrCount} 張文字圖片`);
+    if (pending.length > 0) parts.push(`略過 ${pending.length} 張圖片（已附註，可補做 OCR）`);
+    if (pendingSpecTinyCount > 0) parts.push(`略過 ${pendingSpecTinyCount} 張裝飾小圖示`);
+    specOcrBannerText.textContent = parts.join(' ｜ ');
+    specSkippedList.innerHTML = pending
+      .map(
+        img => `
+        <div class="flex items-center justify-between gap-2 px-2 py-1 rounded bg-white/90 dark:bg-stone-900 border border-sky-200 dark:border-sky-800/70 text-xs">
+          <div class="flex items-center gap-2 min-w-0">
+            ${
+              img.dataUrl
+                ? `<button type="button" data-lightbox-src="${escapeHtml(img.dataUrl)}" data-lightbox-title="${escapeHtml(img.name)}" class="w-9 h-9 rounded overflow-hidden border border-stone-200 dark:border-stone-700 shrink-0 cursor-zoom-in" title="點擊放大檢視">
+                    <img src="${escapeHtml(img.dataUrl)}" alt="${escapeHtml(img.name)}" class="w-full h-full object-cover" />
+                  </button>`
+                : ''
+            }
+            <div class="min-w-0">
+              <div class="font-medium text-stone-800 dark:text-stone-100 truncate">${escapeHtml(img.name)}</div>
+              <div class="text-stone-600 dark:text-stone-300 truncate">${escapeHtml(img.reason || '未執行自動 OCR')}</div>
+            </div>
+          </div>
+          <button type="button" data-spec-manual-ocr="${escapeHtml(img.id)}" class="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-700 text-white font-semibold shrink-0 transition">補做 OCR</button>
+        </div>`
+      )
+      .join('');
+    specOcrBanner.classList.remove('hidden');
+  };
+
   const hideOcrBanner = () => {
-    pendingEmbeddedImages = [];
+    pendingSkippedSpecImages = [];
+    pendingSpecTinyCount = 0;
     specOcrBanner?.classList.add('hidden');
+    if (specSkippedList) specSkippedList.innerHTML = '';
   };
 
   const resetSpecFileState = () => {
@@ -994,10 +1062,12 @@ export function bindTenderSpecsEvents() {
   });
 
   const specFileInput = document.getElementById('spec-file-input');
+  let lastSpecOcrCount = 0;
+
   async function handleSpecFileSelection(file) {
     if (!file) return false;
     if (!SPEC_FILE_ACCEPT_REGEX.test(file.name)) {
-      showToast('僅支援 .pdf、.docx、.odt、.ods、.odp、.txt 檔案');
+      showToast('僅支援 .pdf、.docx、.pptx、.odt、.ods、.odp、.txt 與圖片檔');
       return false;
     }
     const check = validateDocFileSize(file);
@@ -1007,40 +1077,75 @@ export function bindTenderSpecsEvents() {
     }
     hideOcrBanner();
     hideSpecConflictBox();
+    lastSpecOcrCount = 0;
     selectedSpecFileName = file.name;
     if (specFileDropzoneLabel) {
       specFileDropzoneLabel.textContent = `已選取：${file.name}（解析中...）`;
     }
-    showToast(`正在解析規範檔案「${file.name}」文字內容...`);
+    showToast(`正在解析規範檔案「${file.name}」...`);
     try {
-      const text = await extractTextFromFileObj(file);
       const titleInput = document.getElementById('spec-title-input');
       const textInput = document.getElementById('spec-content-input');
       if (titleInput && !titleInput.value.trim()) {
         titleInput.value = file.name.replace(/\.[^.]+$/, '');
       }
-      if (textInput) textInput.value = text;
-      if (specFileDropzoneLabel) {
-        specFileDropzoneLabel.textContent = `已擷取：${file.name}（${text.length.toLocaleString('zh-TW')} 字）`;
-      }
-      showToast(`已擷取 ${text.length.toLocaleString('zh-TW')} 字，可按下儲存加入標案規範庫！`);
 
+      let finalText = '';
       const ext = file.name.split('.').pop().toLowerCase();
-      if (OFFICE_IMAGE_OCR_EXTS.has(ext)) {
-        try {
-          const found = await extractEmbeddedImagesFromOfficeFile(file);
-          if (found.totalFound > 0) {
-            pendingEmbeddedImages = found.images;
-            if (specOcrBannerText) {
-              const capNote = found.totalFound > found.images.length ? `（單次上限辨識前 ${found.images.length} 張）` : '';
-              specOcrBannerText.textContent = `偵測到檔案內含 ${found.totalFound} 張圖片／截圖${capNote}，是否一併執行 AI OCR 辨識並併入內文？`;
+
+      if (isImageFile(file)) {
+        if (specFileDropzoneLabel) specFileDropzoneLabel.textContent = `正在自動執行圖片 OCR：${file.name}...`;
+        finalText = await ocrSingleImageFile(file, file.name);
+        lastSpecOcrCount = finalText ? 1 : 0;
+      } else if (isPdfFile(file)) {
+        finalText = await extractTextFromFileObj(file);
+        if (finalText.length < 200) {
+          if (specFileDropzoneLabel) specFileDropzoneLabel.textContent = `偵測到掃描型 PDF，正在自動執行 OCR：${file.name}...`;
+          finalText = await ocrScannedPdfViaGemini(file, uploadPdfToGeminiFilesApi, {
+            onProgress: (pct, msg) => {
+              if (specFileDropzoneLabel) specFileDropzoneLabel.textContent = `${msg} (${pct}%)`;
             }
-            specOcrBanner?.classList.remove('hidden');
+          });
+        }
+      } else {
+        finalText = await extractTextFromFileObj(file);
+        if (OFFICE_IMAGE_OCR_EXTS.has(ext)) {
+          try {
+            const found = await extractEmbeddedImagesFromOfficeFile(file);
+            pendingSkippedSpecImages = found.skippedImages;
+            pendingSpecTinyCount = found.skippedTinyCount;
+            if (found.ocrTargets.length > 0) {
+              if (specFileDropzoneLabel) {
+                specFileDropzoneLabel.textContent = `正在自動辨識內嵌文字圖片 (0/${found.ocrTargets.length})...`;
+              }
+              const ocrBlock = await ocrEmbeddedImages(found.ocrTargets, {
+                onProgress: (done, total) => {
+                  if (specFileDropzoneLabel) {
+                    specFileDropzoneLabel.textContent = `正在自動辨識內嵌文字圖片 (${done}/${total})...`;
+                  }
+                }
+              });
+              if (ocrBlock) {
+                finalText = `${finalText}${ocrBlock}`.trim();
+                lastSpecOcrCount = found.ocrTargets.length;
+              }
+            }
+            const skipNote = formatSkippedImagesNote(pendingSkippedSpecImages, pendingSpecTinyCount);
+            if (skipNote) {
+              finalText = `${finalText}${skipNote}`.trim();
+            }
+            renderSpecSkippedBanner(lastSpecOcrCount);
+          } catch {
+            // ignore embedded image scan failure
           }
-        } catch {
-          // ignore embedded image scan failure
         }
       }
+
+      if (textInput) textInput.value = finalText;
+      if (specFileDropzoneLabel) {
+        specFileDropzoneLabel.textContent = `已擷取：${file.name}（${finalText.length.toLocaleString('zh-TW')} 字）`;
+      }
+      showToast(`已擷取 ${finalText.length.toLocaleString('zh-TW')} 字，可按下儲存加入標案規範庫！`);
       return true;
     } catch (err) {
       selectedSpecFileName = '';
@@ -1050,35 +1155,31 @@ export function bindTenderSpecsEvents() {
     }
   }
 
-  document.getElementById('btn-run-spec-ocr')?.addEventListener('click', async e => {
-    const btn = e.currentTarget;
-    if (pendingEmbeddedImages.length === 0) return;
+  specSkippedList?.addEventListener('click', async e => {
+    const btn = e.target.closest('[data-spec-manual-ocr]');
+    if (!btn) return;
+    const imgId = btn.dataset.specManualOcr;
+    const target = pendingSkippedSpecImages.find(x => x.id === imgId);
+    if (!target || target.ocrDone) return;
     btn.disabled = true;
-    btn.textContent = `辨識中 (0/${pendingEmbeddedImages.length})...`;
+    btn.textContent = '辨識中...';
     try {
-      const ocrBlock = await ocrEmbeddedImages(pendingEmbeddedImages, {
-        onProgress: (done, total) => {
-          btn.textContent = `辨識中 (${done}/${total})...`;
-        }
-      });
-      if (ocrBlock) {
-        const textInput = document.getElementById('spec-content-input');
-        if (textInput) {
-          textInput.value = `${textInput.value.trim()}${ocrBlock}`.trim();
-        }
-        showToast('已完成內嵌圖片 AI OCR 並併入招標規範內文！');
-      } else {
-        showToast('內嵌圖片未辨識出有效文字');
+      const ocrText = await ocrSingleImageFile(target.file, target.name);
+      target.ocrDone = true;
+      const textInput = document.getElementById('spec-content-input');
+      if (textInput) {
+        const merged = ocrText ? `${textInput.value}\n\n${ocrText}` : textInput.value;
+        textInput.value = updateTextWithSkippedImagesNote(merged, pendingSkippedSpecImages, pendingSpecTinyCount);
       }
-      hideOcrBanner();
+      renderSpecSkippedBanner(lastSpecOcrCount + (ocrText ? 1 : 0));
+      if (ocrText) lastSpecOcrCount += 1;
+      showToast(ocrText ? `已完成「${target.name}」補做 OCR 並併入內容！` : `「${target.name}」未辨識出有效文字`);
     } catch (err) {
-      showToast(`OCR 辨識失敗：${err?.message || '請稍後再試'}`);
-    } finally {
       btn.disabled = false;
-      btn.textContent = '執行 AI OCR';
+      btn.textContent = '補做 OCR';
+      showToast(`補做 OCR 失敗：${err?.message || '請稍後再試'}`);
     }
   });
-  document.getElementById('btn-skip-spec-ocr')?.addEventListener('click', hideOcrBanner);
 
   specFileInput?.addEventListener('change', async e => {
     const file = e.target.files?.[0];

@@ -29,8 +29,9 @@ export const appState = {
   loadedDocumentText: '',
   loadedDocumentName: '',
   uploadedFileRole: 'source',  // 'source' | 'basis'
-  basisDocuments: [],          // Array<{ name: string, text: string }>
-  uploadedAttachments: [],     // Array<{ name: string, text: string, isImage: boolean }>
+  uploadedItems: [],           // 多檔累加清單 Array<{ id, kind:'text'|'pdf_api'|'image', name, role:'source'|'basis', meta, text?, file?, base64?, mimeType?, dataUrl?, skippedImages?, skippedTinyCount? }>
+  basisDocuments: [],          // Array<{ name, text, dataUrl?, skippedImages?, skippedTinyCount? }>
+  uploadedAttachments: [],     // Array<{ name, text, isImage, dataUrl?, skippedImages?, skippedTinyCount? }>
   lastAuditResult: null,
   revisionHistory: [],         // Array<string> for undo across AI & manual edits
   refinementMessages: [],      // Array<{ role: 'user'|'assistant', text: string }>

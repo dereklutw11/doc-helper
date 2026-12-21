@@ -190,11 +190,14 @@
                     </button>
                     <div id="spec-filter-project-menu" class="hidden absolute left-0 right-0 top-full mt-1 z-40 max-h-52 overflow-y-auto rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 shadow-lg py-1 text-[0.8125rem] custom-scrollbar"></div>
                   </div>
-                  <div id="tender-specs-current-header" class="hidden flex items-center justify-between text-xs text-stone-600 dark:text-stone-300 px-0.5">
-                    <span id="tender-specs-current-title" class="truncate font-medium"></span>
-                    <button type="button" id="btn-toggle-all-project-specs" class="shrink-0 text-brand-700 dark:text-brand-400 hover:underline font-semibold">全選此標案</button>
+                  <div id="tender-specs-current-header" class="hidden flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600 dark:text-stone-300 px-0.5 py-1 rounded bg-white/70 dark:bg-stone-900/60 border border-stone-200/70 dark:border-stone-700/70">
+                    <span id="tender-specs-current-title" class="truncate font-medium px-1.5"></span>
+                    <div class="flex items-center gap-2 shrink-0 px-1.5">
+                      <button type="button" id="btn-toggle-spec-list-expand" class="text-stone-700 dark:text-stone-200 hover:text-brand-700 dark:hover:text-brand-400 hover:underline font-medium">展開調整</button>
+                      <button type="button" id="btn-toggle-all-project-specs" class="text-brand-700 dark:text-brand-400 hover:underline font-semibold">取消套用</button>
+                    </div>
                   </div>
-                  <div id="tender-specs-list" class="space-y-1.5 max-h-36 overflow-y-auto custom-scrollbar"></div>
+                  <div id="tender-specs-list" class="hidden space-y-1.5 max-h-40 overflow-y-auto custom-scrollbar"></div>
                 </div>
               </details>
             </div>
@@ -240,49 +243,14 @@
             class="w-full p-3.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50/50 dark:bg-stone-950/60 focus:bg-white dark:focus:bg-stone-950 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600 dark:focus:border-brand-400 text-[0.9375rem] text-stone-800 dark:text-stone-100 placeholder:text-stone-500 dark:placeholder:text-stone-500 dark:placeholder:text-stone-500 dark:placeholder:text-stone-400 leading-7 resize-y custom-scrollbar"
           ></textarea>
 
-          <!-- Image Preview (only when present) -->
-          <div id="image-preview-container" class="hidden p-2.5 rounded-lg bg-stone-50 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700 flex flex-col gap-2">
-            <div class="flex items-center justify-between text-sm">
-              <span id="uploaded-image-name" class="font-medium text-stone-700 dark:text-stone-200 truncate max-w-[240px]">image.png</span>
-              <button type="button" id="btn-remove-image" class="text-rose-600 dark:text-rose-400 hover:text-rose-700 font-medium">移除</button>
-            </div>
-            <div class="rounded-md overflow-hidden border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 max-h-40 flex items-center justify-center relative group cursor-zoom-in" id="image-preview-zoom-trigger" title="點擊放大檢視原圖">
-              <img id="image-preview-element" src="" alt="預覽圖檔" class="max-h-36 w-auto object-contain" />
-              <span class="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-stone-900/75 text-white text-xs opacity-80 group-hover:opacity-100 flex items-center gap-1 transition">
-                <i class="ph ph-magnifying-glass-plus"></i> 放大檢視
-              </span>
-            </div>
-          </div>
+          <!-- Uploaded Files Multi-Item List (Up to 10 files: PDF / Word / ODF / PPTX / Image / TXT) -->
+          <div id="uploaded-files-list-container" class="hidden space-y-2"></div>
 
-          <!-- Uploaded Document Badge (only when present) -->
-          <div id="doc-badge-container" class="hidden p-2.5 rounded-lg bg-stone-50 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700 flex flex-col gap-2">
-            <div class="flex items-center justify-between text-sm">
-              <div class="flex items-center gap-2 truncate">
-                <i class="ph ph-file-text text-stone-600 dark:text-stone-300 text-base shrink-0"></i>
-                <div class="truncate">
-                  <p id="uploaded-doc-name" class="font-medium text-stone-800 dark:text-stone-100 truncate">document.docx</p>
-                  <p id="uploaded-doc-meta" class="text-[0.8125rem] text-stone-600 dark:text-stone-300">已作為待檢核本文</p>
-                </div>
-              </div>
-              <button type="button" id="btn-clear-doc" class="text-stone-600 dark:text-stone-300 hover:text-rose-600 dark:hover:text-rose-400 font-medium shrink-0">移除</button>
-            </div>
-            <div id="doc-basis-option-row" class="hidden pt-1.5 border-t border-stone-200/70 dark:border-stone-700 flex items-center gap-4 text-[0.8125rem] text-stone-600 dark:text-stone-300">
-              <label class="inline-flex items-center gap-1 cursor-pointer">
-                <input type="radio" name="uploaded-file-role" value="source" checked class="text-brand-600 focus:ring-brand-500">
-                <span>待檢核本文</span>
-              </label>
-              <label class="inline-flex items-center gap-1 cursor-pointer">
-                <input type="radio" name="uploaded-file-role" value="basis" class="text-brand-600 focus:ring-brand-500">
-                <span>檢核依據（法規/要點）</span>
-              </label>
-            </div>
-          </div>
-
-          <!-- Compact Upload Bar (Supports Click & Drag-and-Drop, up to 50MB PDF/Word/PPTX/Image) -->
+          <!-- Compact Upload Bar (Supports Click & Drag-and-Drop Multi-File Upload, up to 10 files, 50MB each) -->
           <label id="file-dropzone" for="file-upload-input" class="cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border border-dashed border-stone-300 dark:border-stone-700 hover:border-stone-400 dark:hover:border-stone-500 hover:bg-stone-50 dark:hover:bg-stone-800/60 transition text-sm text-stone-600 dark:text-stone-300">
             <i class="ph ph-upload-simple text-sm text-stone-600 dark:text-stone-300"></i>
-            <span>點擊或拖拉上傳 PDF / Word / ODF / 簡報 / 圖片（單檔上限 50MB）</span>
-            <input id="file-upload-input" type="file" accept=".pdf,.docx,.pptx,.odt,.ods,.odp,.txt,image/*" class="hidden" />
+            <span>點擊或拖拉多檔上傳 PDF / Word / ODF / 簡報 / 圖片（最多 10 份、單檔上限 50MB）</span>
+            <input id="file-upload-input" type="file" multiple accept=".pdf,.docx,.pptx,.odt,.ods,.odp,.txt,image/*" class="hidden" />
           </label>
           <div id="pdf-upload-progress" class="hidden space-y-1 px-1">
             <div class="flex items-center justify-between text-[0.8125rem] text-brand-800 dark:text-brand-300">
@@ -355,7 +323,7 @@
                 />
                 <label for="basis-files-input" class="cursor-pointer px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-sm text-stone-700 dark:text-stone-200 shrink-0 transition">
                   上傳依據檔
-                  <input id="basis-files-input" type="file" accept=".docx,.pptx,.odt,.ods,.odp,.txt" multiple class="hidden" />
+                  <input id="basis-files-input" type="file" accept=".pdf,.docx,.pptx,.odt,.ods,.odp,.txt,image/*" multiple class="hidden" />
                 </label>
               </div>
               <div id="basis-files-list-container" class="space-y-1"></div>
@@ -373,7 +341,7 @@
             <div class="px-3 pb-3 pt-1 space-y-2">
               <label for="attachment-file-input" class="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-sm text-stone-700 dark:text-stone-200 transition">
                 <i class="ph ph-plus"></i> 新增附件
-                <input id="attachment-file-input" type="file" accept=".docx,.pptx,.odt,.ods,.odp,.txt,image/*" multiple class="hidden" />
+                <input id="attachment-file-input" type="file" accept=".pdf,.docx,.pptx,.odt,.ods,.odp,.txt,image/*" multiple class="hidden" />
               </label>
               <div id="attachment-list-container" class="space-y-1"></div>
             </div>
@@ -1225,15 +1193,12 @@
         <div id="spec-existing-files-box" class="hidden p-2.5 rounded-lg bg-stone-50 dark:bg-stone-800/50 border border-stone-200/80 dark:border-stone-700"></div>
         <label id="spec-file-dropzone" class="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-dashed border-brand-500/60 bg-brand-50/30 dark:bg-brand-900/15 hover:bg-brand-50/60 cursor-pointer text-sm text-brand-800 dark:text-brand-300 transition">
           <i class="ph ph-file-arrow-up text-sm"></i>
-          <span id="spec-file-dropzone-label">點擊或拖曳 PDF / Word (.docx) / ODF (.odt/.ods/.odp) / 文字檔自動擷取條文（單檔上限 50MB）</span>
-          <input type="file" id="spec-file-input" accept=".pdf,.docx,.odt,.ods,.odp,.txt" class="hidden" />
+          <span id="spec-file-dropzone-label">點擊或拖曳 PDF（含掃描 OCR）/ Word / ODF / 簡報 / 圖片 / 文字檔（單檔上限 50MB）</span>
+          <input type="file" id="spec-file-input" accept=".pdf,.docx,.pptx,.odt,.ods,.odp,.txt,image/*" class="hidden" />
         </label>
-        <div id="spec-ocr-banner" class="hidden p-2.5 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-300 dark:border-sky-800 flex flex-wrap items-center justify-between gap-2 text-[0.8125rem] text-sky-900 dark:text-sky-200">
-          <span id="spec-ocr-banner-text">偵測到檔案內嵌圖片，是否執行 AI OCR 辨識？</span>
-          <div class="flex items-center gap-1.5 shrink-0">
-            <button type="button" id="btn-run-spec-ocr" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-700 text-white font-semibold transition">執行 AI OCR</button>
-            <button type="button" id="btn-skip-spec-ocr" class="px-2 py-1 rounded border border-sky-300 dark:border-sky-700 hover:bg-sky-100/70 dark:hover:bg-sky-900/40 transition">略過</button>
-          </div>
+        <div id="spec-ocr-banner" class="hidden p-2.5 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-300 dark:border-sky-800 space-y-2 text-[0.8125rem] text-sky-900 dark:text-sky-200">
+          <div id="spec-ocr-banner-text" class="font-medium"></div>
+          <div id="spec-skipped-images-list" class="space-y-1.5 max-h-40 overflow-y-auto custom-scrollbar"></div>
         </div>
         <label class="flex flex-col gap-1">
           <span class="text-[0.8125rem] font-medium text-stone-600 dark:text-stone-300">招標規範條文內容（純文字輕量儲存，不佔空間） *</span>

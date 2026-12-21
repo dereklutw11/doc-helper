@@ -12,13 +12,18 @@ import {
 import { MODE_SPECS, normalizeModeKey } from './modes.js';
 import { appState } from './state.js';
 import {
+  OFFICE_IMAGE_OCR_EXTS,
   extractEmbeddedImagesFromOfficeFile,
   extractPdfTextWithPages,
   extractTextFromFileObj,
+  formatSkippedImagesNote,
   isImageFile,
   isPdfFile,
   ocrEmbeddedImages,
+  ocrScannedPdfViaGemini,
+  ocrSingleImageFile,
   optimizeImageFile,
+  updateTextWithSkippedImagesNote,
   validateDocFileSize
 } from './file-parser.js';
 import {
@@ -37,11 +42,13 @@ import {
 } from './history.js';
 import {
   formatImprovedText,
+  openImageLightbox,
   renderAttachmentList,
   renderAuditDashboard,
   renderBasisFilesList,
   renderHistoryDrawer,
   renderTranscriptView,
+  renderUploadedFilesList,
   resetAuditDashboardUI,
   setAuditLoading,
   setManualEditMode,
@@ -76,6 +83,21 @@ import {
 import { bindWorkEvents, handleIncomingDocSyncHash, loadWorkDashboard } from './work.js';
 
 let audioTranscribeAbortController = null;
+const MAX_UPLOADED_FILES = 10;
+let uploadItemSeq = 0;
+
+function nextUploadItemId() {
+  uploadItemSeq += 1;
+  return `upl_${Date.now()}_${uploadItemSeq}`;
+}
+
+function formatSkipMetaSuffix(skippedImages = [], skippedTinyCount = 0) {
+  const parts = [];
+  const pending = (skippedImages || []).filter(x => !x.ocrDone).length;
+  if (pending > 0) parts.push(`略過 ${pending} 張圖已附註`);
+  if (skippedTinyCount > 0) parts.push(`略過 ${skippedTinyCount} 小圖示`);
+  return parts.length > 0 ? ` ｜ ${parts.join('、')}` : '';
+}
 
 function updateHeaderModelIndicator() {
   const model = getActiveModelName();
@@ -105,42 +127,21 @@ function updateCharCounter() {
   }
 }
 
-function removeUploadedImage(notify = true) {
+function clearAllUploadedFiles(notify = false) {
+  appState.uploadedItems = [];
   appState.uploadedImageBase64 = null;
   appState.uploadedImageMime = null;
   appState.uploadedImageName = '';
-  const container = document.getElementById('image-preview-container');
-  const img = document.getElementById('image-preview-element');
-  if (container) container.classList.add('hidden');
-  if (img) img.src = '';
-  const fileInput = document.getElementById('file-upload-input');
-  if (fileInput) fileInput.value = '';
-  resetAuditDashboardUI();
-  if (notify) showToast('已移除圖片並重置檢核結果');
-}
-
-function clearDocBadge() {
   appState.loadedDocumentText = '';
   appState.loadedDocumentName = '';
   appState.uploadedPdfFile = null;
   appState.uploadedPdfName = '';
   appState.uploadedFileRole = 'source';
-  const badge = document.getElementById('doc-badge-container');
-  if (badge) badge.classList.add('hidden');
+  const fileInput = document.getElementById('file-upload-input');
+  if (fileInput) fileInput.value = '';
   document.getElementById('pdf-upload-progress')?.classList.add('hidden');
-  const radios = document.getElementsByName('uploaded-file-role');
-  if (radios && radios.length > 0) radios[0].checked = true;
-}
-
-function updateUploadedFileRole(role) {
-  appState.uploadedFileRole = role;
-  const meta = document.getElementById('uploaded-doc-meta');
-  if (meta) {
-    meta.textContent =
-      role === 'basis'
-        ? '已設定作為「檢核依據（法規/要點/契約規範）」，將與上方文字並存比對'
-        : '已設定作為「待檢核本文」，將與上方輸入框文字一併檢核';
-  }
+  renderUploadedFilesList();
+  if (notify) showToast('已移除全部上傳檔案');
 }
 
 function clearSourceInput(notify = true) {
@@ -148,12 +149,12 @@ function clearSourceInput(notify = true) {
   if (textEl) textEl.value = '';
   const refLinkEl = document.getElementById('reference-link-input');
   if (refLinkEl) refLinkEl.value = '';
-  removeUploadedImage(false);
-  clearDocBadge();
+  clearAllUploadedFiles(false);
   appState.basisDocuments = [];
   renderBasisFilesList();
   appState.uploadedAttachments = [];
   renderAttachmentList();
+  resetAuditDashboardUI();
   updateCharCounter();
   if (notify) showToast('已清空所有輸入來源、依據與附件');
 }
@@ -307,10 +308,7 @@ function switchMode(rawModeKey, { skipToast = false, preserveInput = false } = {
   }
 
   const showOfficialSections = modeKey === 'official' || modeKey === 'minutes' || modeKey === 'review';
-  ['official-extras-group', 'doc-basis-option-row'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.classList.toggle('hidden', !showOfficialSections);
-  });
+  document.getElementById('official-extras-group')?.classList.toggle('hidden', !showOfficialSections);
   updateMinutesSourceUI();
 
   const improvedTitleEl = document.getElementById('improved-text-title');
@@ -353,18 +351,122 @@ function switchMode(rawModeKey, { skipToast = false, preserveInput = false } = {
   }
 }
 
-async function loadAndDisplayImage(file, defaultName) {
-  try {
-    resetAuditDashboardUI();
-    const optimized = await optimizeImageFile(file, defaultName);
-    appState.uploadedImageBase64 = optimized.base64;
-    appState.uploadedImageMime = optimized.mimeType;
-    appState.uploadedImageName = optimized.name;
+function setPdfProgress(visible, pct = 0, stage = '') {
+  const progBox = document.getElementById('pdf-upload-progress');
+  const progStage = document.getElementById('pdf-upload-stage');
+  const progPct = document.getElementById('pdf-upload-pct');
+  const progBar = document.getElementById('pdf-upload-bar');
+  if (!progBox) return;
+  progBox.classList.toggle('hidden', !visible);
+  if (visible) {
+    if (progStage) progStage.textContent = stage;
+    if (progPct) progPct.textContent = `${pct}%`;
+    if (progBar) progBar.style.width = `${pct}%`;
+  }
+}
 
-    document.getElementById('uploaded-image-name').textContent = optimized.name;
-    document.getElementById('image-preview-element').src = optimized.dataUrl;
-    document.getElementById('image-preview-container').classList.remove('hidden');
-    showToast(`已載入圖片「${optimized.name}」（支援圖片內文 OCR 校對）！`);
+async function parseFileToTextWithAutoOcr(file, { labelPrefix = '' } = {}) {
+  const ext = (file.name || '').split('.').pop().toLowerCase();
+  if (isImageFile(file)) {
+    const opt = await optimizeImageFile(file, file.name);
+    showToast(`${labelPrefix}正在執行圖片 OCR：「${file.name}」...`);
+    const ocrText = await ocrSingleImageFile(file, file.name);
+    return {
+      text: ocrText,
+      isImage: true,
+      dataUrl: opt.dataUrl,
+      skippedImages: [],
+      skippedTinyCount: 0,
+      ocrCount: ocrText ? 1 : 0
+    };
+  }
+  if (isPdfFile(file)) {
+    let text = '';
+    try {
+      const parsed = await extractPdfTextWithPages(file);
+      text = parsed.text || '';
+    } catch {
+      text = '';
+    }
+    if (text.length < 200) {
+      showToast(`${labelPrefix}偵測到掃描型 PDF，正在自動執行 OCR：「${file.name}」...`);
+      setPdfProgress(true, 10, `掃描型 PDF OCR：${file.name}`);
+      try {
+        text = await ocrScannedPdfViaGemini(file, uploadPdfToGeminiFilesApi, {
+          onProgress: (pct, msg) => setPdfProgress(true, pct, `${file.name}：${msg}`)
+        });
+      } finally {
+        setPdfProgress(false);
+      }
+    }
+    return {
+      text,
+      isImage: false,
+      dataUrl: '',
+      skippedImages: [],
+      skippedTinyCount: 0,
+      ocrCount: 0
+    };
+  }
+
+  let text = await extractTextFromFileObj(file);
+  let skippedImages = [];
+  let skippedTinyCount = 0;
+  let ocrCount = 0;
+  if (OFFICE_IMAGE_OCR_EXTS.has(ext)) {
+    try {
+      const found = await extractEmbeddedImagesFromOfficeFile(file);
+      skippedImages = found.skippedImages;
+      skippedTinyCount = found.skippedTinyCount;
+      if (found.ocrTargets.length > 0) {
+        showToast(`${labelPrefix}正在自動 OCR「${file.name}」內嵌圖片（0/${found.ocrTargets.length}）...`);
+        const ocrBlock = await ocrEmbeddedImages(found.ocrTargets, {
+          onProgress: (done, total) => {
+            showToast(`${labelPrefix}正在自動 OCR「${file.name}」內嵌圖片（${done}/${total}）...`);
+          }
+        });
+        if (ocrBlock) {
+          text = `${text}${ocrBlock}`.trim();
+          ocrCount = found.ocrTargets.length;
+        }
+      }
+      const skipNote = formatSkippedImagesNote(skippedImages, skippedTinyCount);
+      if (skipNote) text = `${text}${skipNote}`.trim();
+    } catch (ocrErr) {
+      console.warn('內嵌圖片 OCR 略過：', ocrErr);
+    }
+  }
+  return {
+    text,
+    isImage: false,
+    dataUrl: '',
+    skippedImages,
+    skippedTinyCount,
+    ocrCount
+  };
+}
+
+async function loadAndDisplayImage(file, defaultName) {
+  if (appState.uploadedItems.length >= MAX_UPLOADED_FILES) {
+    showToast(`最多可同時上傳 ${MAX_UPLOADED_FILES} 份檔案，請先移除部分檔案再新增`);
+    return;
+  }
+  try {
+    const optimized = await optimizeImageFile(file, defaultName);
+    appState.uploadedItems.push({
+      id: nextUploadItemId(),
+      kind: 'image',
+      name: optimized.name,
+      role: 'source',
+      meta: '圖片截圖（支援 AI OCR 校對與國安審查，點擊縮圖可放大）',
+      base64: optimized.base64,
+      mimeType: optimized.mimeType,
+      dataUrl: optimized.dataUrl,
+      skippedImages: [],
+      skippedTinyCount: 0
+    });
+    renderUploadedFilesList();
+    showToast(`已載入圖片「${optimized.name}」（目前共 ${appState.uploadedItems.length} 份）！`);
   } catch (err) {
     console.error('圖片處理失敗:', err);
     showToast('圖片載入失敗，請確認圖檔格式是否正確');
@@ -372,79 +474,86 @@ async function loadAndDisplayImage(file, defaultName) {
 }
 
 async function handleFileUpload(event) {
-  const file = event.target.files?.[0];
-  if (!file) return;
-  const sizeCheck = validateDocFileSize(file);
-  if (!sizeCheck.ok) {
-    showToast(sizeCheck.message);
+  const incoming = Array.from(event.target.files || []);
+  if (incoming.length === 0) return;
+
+  const remaining = MAX_UPLOADED_FILES - appState.uploadedItems.length;
+  if (remaining <= 0) {
+    showToast(`最多可同時上傳 ${MAX_UPLOADED_FILES} 份檔案，請先移除部分檔案再新增`);
     event.target.value = '';
     return;
   }
-  try {
-    if (isImageFile(file)) {
-      await loadAndDisplayImage(file, file.name);
-    } else if (isPdfFile(file)) {
-      const mb = (file.size / (1024 * 1024)).toFixed(1);
-      let extracted = { numPages: 0, text: '' };
-      if (file.size <= 4 * 1024 * 1024) {
-        try {
-          extracted = await extractPdfTextWithPages(file);
-        } catch {
-          extracted = { numPages: 0, text: '' };
-        }
-      }
-      if (file.size <= 4 * 1024 * 1024 && extracted.text.length >= 200) {
-        appState.uploadedPdfFile = null;
-        appState.uploadedPdfName = '';
-        appState.loadedDocumentText = extracted.text;
-        appState.loadedDocumentName = file.name;
-        document.getElementById('uploaded-doc-name').textContent = file.name;
-        document.getElementById('doc-badge-container').classList.remove('hidden');
-        document.getElementById('uploaded-doc-meta').textContent = `已解析文字型 PDF（共 ${extracted.numPages} 頁、${extracted.text.length.toLocaleString('zh-TW')} 字）`;
-        showToast(`已載入 PDF「${file.name}」（共 ${extracted.numPages} 頁）`);
-      } else {
-        appState.loadedDocumentText = '';
-        appState.loadedDocumentName = file.name;
-        appState.uploadedPdfFile = file;
-        appState.uploadedPdfName = file.name;
-        document.getElementById('uploaded-doc-name').textContent = file.name;
-        document.getElementById('doc-badge-container').classList.remove('hidden');
-        document.getElementById('uploaded-doc-meta').textContent = `大檔／掃描型 PDF（${mb} MB）— 執行審查時將自動直傳 Google Files API 完整閱讀各頁（不佔雲端空間）`;
-        showToast(`已載入 PDF「${file.name}」（${mb} MB，支援完整圖表／掃描頁審查）`);
-      }
-    } else {
-      appState.uploadedPdfFile = null;
-      appState.uploadedPdfName = '';
-      appState.loadedDocumentText = await extractTextFromFileObj(file);
-      appState.loadedDocumentName = file.name;
-      document.getElementById('uploaded-doc-name').textContent = file.name;
-      document.getElementById('doc-badge-container').classList.remove('hidden');
-      updateUploadedFileRole(appState.uploadedFileRole);
+  const files = incoming.slice(0, remaining);
+  if (incoming.length > remaining) {
+    showToast(`已達上限 ${MAX_UPLOADED_FILES} 份，本次僅先載入前 ${remaining} 份檔案`);
+  }
 
-      const lowerExt = file.name.split('.').pop().toLowerCase();
-      if (['odt', 'ods', 'odp', 'docx', 'pptx'].includes(lowerExt)) {
-        try {
-          const found = await extractEmbeddedImagesFromOfficeFile(file);
-          if (found.totalFound > 0) {
-            const capNote = found.totalFound > found.images.length ? `（將辨識前 ${found.images.length} 張）` : '';
-            if (window.confirm(`偵測到「${file.name}」內含 ${found.totalFound} 張圖片／截圖${capNote}，是否一併執行 AI OCR 辨識並併入內文？`)) {
-              showToast(`正在執行內嵌圖片 OCR（0/${found.images.length}）...`);
-              const ocrBlock = await ocrEmbeddedImages(found.images, {
-                onProgress: (done, total) => showToast(`正在執行內嵌圖片 OCR（${done}/${total}）...`)
-              });
-              if (ocrBlock) {
-                appState.loadedDocumentText = `${appState.loadedDocumentText}${ocrBlock}`.trim();
-                showToast(`已完成內嵌圖片 OCR 並併入「${file.name}」內文！`);
-              } else {
-                showToast('內嵌圖片未辨識出有效文字');
-              }
-            }
-          }
-        } catch (ocrErr) {
-          console.warn('內嵌圖片 OCR 略過：', ocrErr);
-        }
+  let addedCount = 0;
+  try {
+    for (const file of files) {
+      const sizeCheck = validateDocFileSize(file);
+      if (!sizeCheck.ok) {
+        showToast(sizeCheck.message);
+        continue;
       }
-      showToast(`已載入「${file.name}」`);
+      if (isImageFile(file)) {
+        await loadAndDisplayImage(file, file.name);
+        addedCount += 1;
+      } else if (isPdfFile(file)) {
+        const mb = (file.size / (1024 * 1024)).toFixed(1);
+        let extracted = { numPages: 0, text: '' };
+        if (file.size <= 4 * 1024 * 1024) {
+          try {
+            extracted = await extractPdfTextWithPages(file);
+          } catch {
+            extracted = { numPages: 0, text: '' };
+          }
+        }
+        if (file.size <= 4 * 1024 * 1024 && extracted.text.length >= 200) {
+          appState.uploadedItems.push({
+            id: nextUploadItemId(),
+            kind: 'text',
+            name: file.name,
+            role: 'source',
+            meta: `文字型 PDF（${extracted.numPages} 頁、${extracted.text.length.toLocaleString('zh-TW')} 字）`,
+            text: extracted.text,
+            skippedImages: [],
+            skippedTinyCount: 0
+          });
+        } else {
+          appState.uploadedItems.push({
+            id: nextUploadItemId(),
+            kind: 'pdf_api',
+            name: file.name,
+            role: 'source',
+            meta: `大檔／掃描型 PDF（${mb} MB）— 執行檢核時直傳 AI 完整閱讀各頁`,
+            file,
+            skippedImages: [],
+            skippedTinyCount: 0
+          });
+        }
+        addedCount += 1;
+        renderUploadedFilesList();
+      } else {
+        const parsed = await parseFileToTextWithAutoOcr(file);
+        const ocrMeta = parsed.ocrCount > 0 ? ` ｜ 已自動 OCR ${parsed.ocrCount} 張圖` : '';
+        const skipMeta = formatSkipMetaSuffix(parsed.skippedImages, parsed.skippedTinyCount);
+        appState.uploadedItems.push({
+          id: nextUploadItemId(),
+          kind: 'text',
+          name: file.name,
+          role: 'source',
+          meta: `${parsed.text.length.toLocaleString('zh-TW')} 字${ocrMeta}${skipMeta}`,
+          text: parsed.text,
+          skippedImages: parsed.skippedImages,
+          skippedTinyCount: parsed.skippedTinyCount
+        });
+        addedCount += 1;
+        renderUploadedFilesList();
+      }
+    }
+    if (addedCount > 0) {
+      showToast(`已新增 ${addedCount} 份檔案（目前共 ${appState.uploadedItems.length} 份）`);
     }
   } catch (err) {
     console.error('檔案解析失敗:', err);
@@ -458,16 +567,30 @@ async function handleBasisFilesUpload(event) {
   const files = Array.from(event.target.files || []);
   if (files.length === 0) return;
 
+  let added = 0;
   for (const file of files) {
+    const sizeCheck = validateDocFileSize(file);
+    if (!sizeCheck.ok) {
+      showToast(sizeCheck.message);
+      continue;
+    }
     try {
-      const txt = await extractTextFromFileObj(file);
-      appState.basisDocuments.push({ name: file.name, text: txt });
+      const parsed = await parseFileToTextWithAutoOcr(file, { labelPrefix: '【依據】' });
+      appState.basisDocuments.push({
+        name: file.name,
+        text: parsed.text,
+        dataUrl: parsed.dataUrl,
+        skippedImages: parsed.skippedImages,
+        skippedTinyCount: parsed.skippedTinyCount
+      });
+      added += 1;
     } catch (e) {
       console.error('依據檔案讀取失敗', e);
+      showToast(`依據檔案「${file.name}」解析失敗`);
     }
   }
   renderBasisFilesList();
-  showToast(`已新增 ${files.length} 件檢核依據檔案`);
+  if (added > 0) showToast(`已新增 ${added} 件檢核依據檔案`);
   event.target.value = '';
 }
 
@@ -475,23 +598,62 @@ async function handleAttachmentUpload(event) {
   const files = Array.from(event.target.files || []);
   if (files.length === 0) return;
 
+  let added = 0;
   for (const file of files) {
-    const isImg = isImageFile(file);
-    let extracted = '';
-    if (!isImg) {
-      try {
-        extracted = await extractTextFromFileObj(file);
-      } catch {
-        extracted = `（附件檔案：${file.name}）`;
-      }
-    } else {
-      extracted = `（圖片附件：${file.name}）`;
+    const sizeCheck = validateDocFileSize(file);
+    if (!sizeCheck.ok) {
+      showToast(sizeCheck.message);
+      continue;
     }
-    appState.uploadedAttachments.push({ name: file.name, text: extracted, isImage: isImg });
+    try {
+      const parsed = await parseFileToTextWithAutoOcr(file, { labelPrefix: '【附件】' });
+      appState.uploadedAttachments.push({
+        name: file.name,
+        text: parsed.text || `（附件檔案：${file.name}）`,
+        isImage: parsed.isImage,
+        dataUrl: parsed.dataUrl,
+        skippedImages: parsed.skippedImages,
+        skippedTinyCount: parsed.skippedTinyCount
+      });
+      added += 1;
+    } catch {
+      appState.uploadedAttachments.push({
+        name: file.name,
+        text: `（附件檔案：${file.name}）`,
+        isImage: isImageFile(file),
+        dataUrl: '',
+        skippedImages: [],
+        skippedTinyCount: 0
+      });
+      added += 1;
+    }
   }
   renderAttachmentList();
-  showToast(`已新增 ${files.length} 件公文附件`);
+  if (added > 0) showToast(`已新增 ${added} 件隨文附件`);
   event.target.value = '';
+}
+
+async function runManualOcrOnSkippedEntry(entry, imgId, btnEl, onAfterUpdate) {
+  const target = (entry?.skippedImages || []).find(x => x.id === imgId);
+  if (!target || target.ocrDone) return;
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = '辨識中...';
+  }
+  try {
+    const ocrText = await ocrSingleImageFile(target.file, target.name);
+    target.ocrDone = true;
+    const merged = ocrText ? `${entry.text || ''}\n\n${ocrText}` : (entry.text || '');
+    entry.text = updateTextWithSkippedImagesNote(merged, entry.skippedImages, entry.skippedTinyCount);
+    if (typeof onAfterUpdate === 'function') onAfterUpdate(entry);
+    showToast(ocrText ? `已完成「${target.name}」補做 OCR 並併入內容！` : `「${target.name}」未辨識出有效文字`);
+  } catch (err) {
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.textContent = '補做 OCR';
+    }
+    showToast(`補做 OCR 失敗：${err?.message || '請稍後再試'}`);
+  }
 }
 
 async function refreshHistoryDrawer() {
@@ -539,13 +701,11 @@ async function runDocumentInspection({ overrideText = null } = {}) {
     overrideText !== null ? String(overrideText).trim() : document.getElementById('document-text').value.trim();
   const rawRefLinks = (document.getElementById('reference-link-input')?.value || '').trim();
   const refLinks = parseMultipleUrls(rawRefLinks);
-  const hasImage = Boolean(appState.uploadedImageBase64);
-  const hasLoadedDoc = Boolean(appState.loadedDocumentText);
+  const uploadedItems = appState.uploadedItems || [];
   const hasBasisFiles = appState.basisDocuments.length > 0;
   const hasAttachments = appState.uploadedAttachments.length > 0;
 
-  const hasPdfFile = Boolean(appState.uploadedPdfFile);
-  if (!hasImage && !textVal && !hasLoadedDoc && !hasAttachments && !hasPdfFile) {
+  if (!textVal && uploadedItems.length === 0 && !hasAttachments) {
     showToast('請先輸入文字、Ctrl+V 貼圖，或上傳檔案');
     return;
   }
@@ -558,9 +718,11 @@ async function runDocumentInspection({ overrideText = null } = {}) {
 
   const mainBodyParts = [];
   if (textVal) mainBodyParts.push(`【使用者輸入文字/內容】：\n${textVal}`);
-  if (hasLoadedDoc && appState.uploadedFileRole === 'source') {
-    mainBodyParts.push(`【上傳檔案（${appState.loadedDocumentName}）內容】：\n${appState.loadedDocumentText}`);
-  }
+  const sourceTextItems = uploadedItems.filter(it => it.kind === 'text' && it.role !== 'basis');
+  sourceTextItems.forEach((it, idx) => {
+    const label = sourceTextItems.length > 1 ? `送審／待檢核檔案 ${idx + 1}（${it.name}）` : `上傳檔案（${it.name}）內容`;
+    mainBodyParts.push(`【${label}】：\n${it.text}`);
+  });
   const combinedMainText = mainBodyParts.join('\n\n');
 
   const basisParts = [];
@@ -570,9 +732,11 @@ async function runDocumentInspection({ overrideText = null } = {}) {
         refLinks.map((l, idx) => `${idx + 1}. ${l}`).join('\n')
     );
   }
-  if (hasLoadedDoc && appState.uploadedFileRole === 'basis') {
-    basisParts.push(`【上傳檢核依據檔案（${appState.loadedDocumentName}）】：\n${appState.loadedDocumentText}`);
-  }
+  uploadedItems
+    .filter(it => it.kind === 'text' && it.role === 'basis')
+    .forEach(it => {
+      basisParts.push(`【上傳參考依據檔案（${it.name}）】：\n${it.text}`);
+    });
   if (hasBasisFiles) {
     appState.basisDocuments.forEach((doc, idx) => {
       basisParts.push(`【依據檔案 ${idx + 1}（${doc.name}）】：\n${doc.text}`);
@@ -592,19 +756,25 @@ async function runDocumentInspection({ overrideText = null } = {}) {
   const isMissingAttachment = appState.currentMode !== 'review' && mentionsAttachment && !hasAttachments;
 
   try {
-    let pdfFileData = null;
-    if (hasPdfFile) {
-      const progBox = document.getElementById('pdf-upload-progress');
-      const progStage = document.getElementById('pdf-upload-stage');
-      const progPct = document.getElementById('pdf-upload-pct');
-      const progBar = document.getElementById('pdf-upload-bar');
-      progBox?.classList.remove('hidden');
-      pdfFileData = await uploadPdfToGeminiFilesApi(appState.uploadedPdfFile, (pct, stage) => {
-        if (progStage) progStage.textContent = stage;
-        if (progPct) progPct.textContent = `${pct}%`;
-        if (progBar) progBar.style.width = `${pct}%`;
+    const pdfItems = uploadedItems.filter(it => it.kind === 'pdf_api' && it.file);
+    const pdfFileDatas = [];
+    for (let i = 0; i < pdfItems.length; i++) {
+      const it = pdfItems[i];
+      setPdfProgress(true, 0, `(${i + 1}/${pdfItems.length}) 準備上傳 ${it.name}...`);
+      const uploadedMeta = await uploadPdfToGeminiFilesApi(it.file, (pct, stage) => {
+        setPdfProgress(true, pct, `(${i + 1}/${pdfItems.length}) ${it.name}：${stage}`);
       });
+      pdfFileDatas.push({ ...uploadedMeta, role: it.role || 'source' });
     }
+
+    const uploadedImages = uploadedItems
+      .filter(it => it.kind === 'image' && it.base64)
+      .map(it => ({
+        mimeType: it.mimeType || 'image/jpeg',
+        base64: it.base64,
+        name: it.name,
+        role: it.role || 'source'
+      }));
 
     const apiKey = (localStorage.getItem(STORAGE_KEYS.CUSTOM_API_KEY) || '').trim();
     const selectedModel = getActiveModelName();
@@ -617,10 +787,8 @@ async function runDocumentInspection({ overrideText = null } = {}) {
       combinedBasisText,
       combinedAttachmentText,
       isMissingAttachment,
-      hasImage,
-      uploadedImageMime: appState.uploadedImageMime,
-      uploadedImageBase64: appState.uploadedImageBase64,
-      pdfFileData
+      pdfFileDatas,
+      uploadedImages
     });
 
     const { parsed: result, usedModel, fallbackUsed } = await requestCloudAiProxy(
@@ -640,10 +808,13 @@ async function runDocumentInspection({ overrideText = null } = {}) {
     // 自動歸檔至共享/本機歷史紀錄庫
     const autoSaveToggle = document.getElementById('auto-save-history-checkbox');
     if (!autoSaveToggle || autoSaveToggle.checked) {
+      const firstUploadName = uploadedItems[0]?.name || '';
+      const firstTextBody = sourceTextItems[0]?.text || '';
+      const summaryFallback = uploadedItems.map(it => it.name).join('、');
       await saveHistoryRecord({
         mode: appState.currentMode,
-        title: buildRecordTitle(textVal || appState.loadedDocumentText, appState.uploadedImageName || appState.loadedDocumentName),
-        inputSummary: textVal || appState.loadedDocumentText || `圖片 OCR：${appState.uploadedImageName}`,
+        title: buildRecordTitle(textVal || firstTextBody, firstUploadName),
+        inputSummary: textVal || firstTextBody || `上傳多檔（共 ${uploadedItems.length} 份）：${summaryFallback}`,
         modelUsed: usedModel,
         result
       });
@@ -666,7 +837,7 @@ async function runDocumentInspection({ overrideText = null } = {}) {
     showToast('雲端 AI 連線異常，請查看錯誤說明並點擊重試');
   } finally {
     setAuditLoading(false);
-    document.getElementById('pdf-upload-progress')?.classList.add('hidden');
+    setPdfProgress(false);
   }
 }
 
@@ -1086,16 +1257,13 @@ function bindEvents() {
     }
   });
 
-  document.getElementById('btn-remove-image')?.addEventListener('click', () => removeUploadedImage(true));
-  document.getElementById('image-preview-zoom-trigger')?.addEventListener('click', () => {
-    const imgSrc = document.getElementById('image-preview-element')?.src;
-    if (!imgSrc) return;
-    const modal = document.getElementById('modal-image-lightbox');
-    const lightboxImg = document.getElementById('lightbox-image-el');
-    const titleEl = document.getElementById('lightbox-image-title');
-    if (lightboxImg) lightboxImg.src = imgSrc;
-    if (titleEl) titleEl.textContent = appState.uploadedImageName || '預覽原圖';
-    modal?.classList.remove('hidden');
+  // 全站圖片縮圖點擊放大預覽（Lightbox）
+  document.addEventListener('click', e => {
+    const trigger = e.target.closest('[data-lightbox-src]');
+    if (!trigger) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openImageLightbox(trigger.dataset.lightboxSrc, trigger.dataset.lightboxTitle || '預覽原圖');
   });
   document.getElementById('btn-close-lightbox')?.addEventListener('click', () => {
     document.getElementById('modal-image-lightbox')?.classList.add('hidden');
@@ -1105,9 +1273,41 @@ function bindEvents() {
       e.currentTarget.classList.add('hidden');
     }
   });
-  document.getElementById('btn-clear-doc')?.addEventListener('click', clearDocBadge);
-  document.getElementsByName('uploaded-file-role').forEach(radio => {
-    radio.addEventListener('change', e => updateUploadedFileRole(e.target.value));
+
+  // 多檔上傳清單事件（單筆移除、全部移除、切換角色、補做 OCR）
+  document.getElementById('uploaded-files-list-container')?.addEventListener('click', async e => {
+    if (e.target.closest('#btn-clear-all-uploaded')) {
+      clearAllUploadedFiles(true);
+      return;
+    }
+    const rmBtn = e.target.closest('[data-remove-upload]');
+    if (rmBtn) {
+      const id = rmBtn.dataset.removeUpload;
+      appState.uploadedItems = appState.uploadedItems.filter(it => it.id !== id);
+      renderUploadedFilesList();
+      showToast('已移除該檔案');
+      return;
+    }
+    const roleBtn = e.target.closest('[data-toggle-upload-role]');
+    if (roleBtn) {
+      const id = roleBtn.dataset.toggleUploadRole;
+      const item = appState.uploadedItems.find(it => it.id === id);
+      if (item) {
+        item.role = item.role === 'basis' ? 'source' : 'basis';
+        renderUploadedFilesList();
+        showToast(item.role === 'basis' ? `已將「${item.name}」設為參考依據` : `已將「${item.name}」設為待檢核本文`);
+      }
+      return;
+    }
+    const ocrBtn = e.target.closest('[data-manual-ocr-upload]');
+    if (ocrBtn) {
+      const item = appState.uploadedItems.find(it => it.id === ocrBtn.dataset.manualOcrUpload);
+      await runManualOcrOnSkippedEntry(item, ocrBtn.dataset.manualOcrImg, ocrBtn, entry => {
+        const skipMeta = formatSkipMetaSuffix(entry.skippedImages, entry.skippedTinyCount);
+        entry.meta = `${(entry.text || '').length.toLocaleString('zh-TW')} 字${skipMeta}`;
+        renderUploadedFilesList();
+      });
+    }
   });
 
   document.getElementById('file-upload-input')?.addEventListener('change', handleFileUpload);
@@ -1193,19 +1393,37 @@ function bindEvents() {
     }
   });
 
-  // Dynamic list remove delegation
-  document.getElementById('basis-files-list-container')?.addEventListener('click', e => {
+  // Dynamic list remove & manual OCR delegation
+  document.getElementById('basis-files-list-container')?.addEventListener('click', async e => {
     const btn = e.target.closest('[data-remove-basis]');
-    if (!btn) return;
-    appState.basisDocuments.splice(Number(btn.dataset.removeBasis), 1);
-    renderBasisFilesList();
+    if (btn) {
+      appState.basisDocuments.splice(Number(btn.dataset.removeBasis), 1);
+      renderBasisFilesList();
+      return;
+    }
+    const ocrBtn = e.target.closest('[data-manual-ocr-basis]');
+    if (ocrBtn) {
+      const idx = Number(ocrBtn.dataset.manualOcrBasis);
+      await runManualOcrOnSkippedEntry(appState.basisDocuments[idx], ocrBtn.dataset.manualOcrImg, ocrBtn, () => {
+        renderBasisFilesList();
+      });
+    }
   });
 
-  document.getElementById('attachment-list-container')?.addEventListener('click', e => {
+  document.getElementById('attachment-list-container')?.addEventListener('click', async e => {
     const btn = e.target.closest('[data-remove-attachment]');
-    if (!btn) return;
-    appState.uploadedAttachments.splice(Number(btn.dataset.removeAttachment), 1);
-    renderAttachmentList();
+    if (btn) {
+      appState.uploadedAttachments.splice(Number(btn.dataset.removeAttachment), 1);
+      renderAttachmentList();
+      return;
+    }
+    const ocrBtn = e.target.closest('[data-manual-ocr-att]');
+    if (ocrBtn) {
+      const idx = Number(ocrBtn.dataset.manualOcrAtt);
+      await runManualOcrOnSkippedEntry(appState.uploadedAttachments[idx], ocrBtn.dataset.manualOcrImg, ocrBtn, () => {
+        renderAttachmentList();
+      });
+    }
   });
 
   // Inspection & Export buttons
@@ -1326,7 +1544,7 @@ function bindEvents() {
   }
 
   attachDropZone('file-dropzone', files => {
-    handleFileUpload({ target: { files: [files[0]], value: '' } });
+    handleFileUpload({ target: { files, value: '' } });
   });
   attachDropZone('basis-files-input', files => {
     handleBasisFilesUpload({ target: { files, value: '' } });
