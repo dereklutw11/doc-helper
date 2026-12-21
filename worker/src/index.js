@@ -3,7 +3,7 @@
  * 1. 免費金鑰池優先（前 N-1 把為免費池，最後 1 把為付費保底；僅 1 把時直接使用）
  * 2. 免費層遇 503 尖峰滿載時進行 1 次極短 250ms 重試；遇 429 額滿時標記 60 秒冷卻跳過，不浪費延遲
  * 3. 跨區節點備援：解決香港/受限節點呼叫 Google API 偶發之 400 User location is not supported
- * 4. 模型白名單與參數相容：3.5-flash-lite 自動移除不支援參數；4-hydrogen 預設 medium 思考深度
+ * 4. 模型白名單與參數相容：3.5-flash-lite 自動移除不支援參數；gemini-helium 預設 medium 思考深度
  * 5. 資安防護：動態 Origin 白名單 (403)、方法限制 (405)、封包實際大小 <= 5MB (413)
  * 6. 整合共享歷史紀錄 API (/api/history) 與 Google 權限控管介面 (auth.js)
  */
@@ -16,7 +16,7 @@ import { handleSpecsRequest } from './specs.js';
 import { handleWorkRequest, sendTeamsDueReminder } from './work.js';
 
 const MAX_PAYLOAD_BYTES = 20 * 1024 * 1024; // 20MB (對齊 Google generateContent inline 上限)
-const ALLOWED_MODELS = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
+const ALLOWED_MODELS = ['gemini-3.5-flash-lite', 'gemini-helium'];
 const FREE_KEY_COOLDOWN_MS = 60 * 1000; // 免費金鑰遇 429 後冷卻 60 秒
 const FREE_503_RETRY_DELAY_MS = 250;    // 免費金鑰遇 503 尖峰先極短等待 250ms 重試 1 次
 
@@ -190,7 +190,7 @@ async function handleGeminiProxy(request, env, corsHeaders) {
     delete clientPayload.generationConfig.topP;
     delete clientPayload.generationConfig.topK;
     delete clientPayload.generationConfig.thinkingConfig;
-  } else if (targetModel === 'gemini-4-hydrogen') {
+  } else if (targetModel === 'gemini-helium') {
     clientPayload.generationConfig = clientPayload.generationConfig || {};
     if (!clientPayload.generationConfig.thinkingConfig) {
       clientPayload.generationConfig.thinkingConfig = { thinkingLevel: 'medium' };

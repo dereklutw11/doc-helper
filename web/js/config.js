@@ -6,7 +6,7 @@
 export const PROXY_BASE_URL = 'https://doc-ai-proxy.derek-lutw11.workers.dev';
 
 export const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
-export const PRESET_MODELS = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
+export const PRESET_MODELS = ['gemini-3.5-flash-lite', 'gemini-helium'];
 
 export const STORAGE_KEYS = {
   SELECTED_MODEL: 'GEMINI_SELECTED_MODEL',
@@ -31,9 +31,10 @@ export function getActiveModelName() {
   const saved = localStorage.getItem(STORAGE_KEYS.SELECTED_MODEL);
   if (saved) {
     if (saved === 'custom') {
-      return localStorage.getItem(STORAGE_KEYS.CUSTOM_MODEL_NAME) || DEFAULT_MODEL;
+      const custom = localStorage.getItem(STORAGE_KEYS.CUSTOM_MODEL_NAME) || DEFAULT_MODEL;
+      return custom === 'gemini-4-hydrogen' ? 'gemini-helium' : custom;
     }
-    return saved;
+    return saved === 'gemini-4-hydrogen' ? 'gemini-helium' : saved;
   }
   return DEFAULT_MODEL;
 }
@@ -41,7 +42,7 @@ export function getActiveModelName() {
 export function getModelDisplayName(modelName) {
   if (modelName.includes('transcribe-1')) return 'Gemini Transcribe 1';
   if (modelName.includes('3.5-transcribe')) return 'Gemini 3.5 Transcribe';
-  if (modelName.includes('4-hydrogen')) return 'Gemini 4 Hydrogen';
+  if (modelName.includes('helium')) return 'Gemini Helium';
   if (modelName.includes('3.5-flash-lite')) return 'Gemini 3.5 Flash Lite';
   return modelName;
 }

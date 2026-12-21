@@ -15,10 +15,36 @@ const SPECIALTY_OPTIONS = ['機電', '交控', '防災', '交管', '行政', '�
 
 let cachedTasks = [];
 let cachedSubsystems = [];
-let cachedWorkSettings = { dueSoonDays: 3, teamsWebhookConfigured: false, publicToUnit: false };
+let cachedWorkSettings = { dueSoonDays: 3, teamsWebhookConfigured: false };
 let cachedWorkUser = { email: '', displayName: '', isAdmin: false, orgLevel: 'engineer', workProjectScope: [], workSpecialty: [] };
 let cachedUnitMembers = [];
 let cachedProjectOptions = ['14124 蘇花', '13120 南迴', '組務／其他'];
+let cachedProjectFullNames = {};
+
+function formatShortProjectName(raw) {
+  const s = String(raw || '').trim();
+  const m = s.match(/^(\d+)\s+(.+)$/);
+  if (!m) return s;
+  const rest = m[2].replace(/^[「『\s]+/, '');
+  const shortMatch = rest.match(/^([A-Za-z0-9]*[\u4e00-\u9fff]{1,2})/);
+  return shortMatch ? `${m[1]} ${shortMatch[1]}` : `${m[1]} ${rest.slice(0, 4)}`;
+}
+
+function getFullProjectName(raw) {
+  const s = String(raw || '').trim();
+  const m = s.match(/^(\d+)/);
+  if (m && cachedProjectFullNames[m[1]]) return cachedProjectFullNames[m[1]];
+  return s;
+}
+
+function buildProjectComboItems(projects) {
+  return projects.map(p => ({
+    value: p,
+    label: formatShortProjectName(p),
+    title: getFullProjectName(p),
+    searchText: getFullProjectName(p)
+  }));
+}
 
 let activeWorkView = 'mine'; // 'mine' | 'all' | 'closed' | 'analytics'
 let filterProjects = new Set();
@@ -107,6 +133,7 @@ export async function loadWorkDashboard() {
     cachedProjectOptions = Array.isArray(data.projectOptions) && data.projectOptions.length > 0
       ? data.projectOptions
       : ['14124 蘇花', '13120 南迴', '組務／其他'];
+    cachedProjectFullNames = data.projectFullNames && typeof data.projectFullNames === 'object' ? data.projectFullNames : {};
     cachedSubsystems = Array.isArray(data.subsystems) ? data.subsystems : [];
 
     renderWorkDashboard();
@@ -118,14 +145,6 @@ export async function loadWorkDashboard() {
 }
 
 function renderWorkDashboard() {
-  // 預覽模式提示標籤（僅管理員可見）
-  const previewPill = document.getElementById('work-preview-badge');
-  if (previewPill) {
-    previewPill.textContent = cachedWorkSettings.publicToUnit ? '已開放全營運管理組' : '管理員預覽測試中（尚未開放全組）';
-    previewPill.className = cachedWorkSettings.publicToUnit
-      ? 'px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 text-[10px] font-semibold'
-      : 'px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 text-[10px] font-semibold';
-  }
   document.getElementById('btn-open-work-settings')?.classList.toggle('hidden', !cachedWorkUser.isAdmin);
   document.getElementById('btn-open-work-subsystems')?.classList.toggle('hidden', !isSupervisor());
   document.getElementById('work-view-analytics')?.classList.toggle('hidden', !isSupervisor());
@@ -199,7 +218,10 @@ function renderHierarchicalFilters() {
   if (projBox) {
     const allProjects = Array.from(new Set([...cachedProjectOptions, ...cachedTasks.map(t => t.projectGroup).filter(Boolean)]));
     projBox.innerHTML = allProjects
-      .map(p => `<button type="button" data-filter-proj="${escapeHtml(p)}" class="${pillCls(filterProjects.has(p))}">${escapeHtml(p)}</button>`)
+      .map(
+        p =>
+          `<button type="button" data-filter-proj="${escapeHtml(p)}" title="${escapeHtml(getFullProjectName(p))}" class="${pillCls(filterProjects.has(p))}">${escapeHtml(formatShortProjectName(p))}</button>`
+      )
       .join('');
   }
 
@@ -269,7 +291,7 @@ function renderWorkTable() {
     if (filterAlertStatus === 'pending_due' && t.dueChangeStatus !== 'pending') return false;
 
     if (kw) {
-      const hay = `${t.id} ${t.projectGroup} ${t.specialty} ${t.subsystem} ${t.title} ${t.assigneeName} ${t.deputyName || ''} ${t.progressNote}`.toLowerCase();
+      const hay = `${t.id} ${t.projectGroup} ${getFullProjectName(t.projectGroup)} ${t.specialty} ${t.subsystem} ${t.title} ${t.assigneeName} ${t.deputyName || ''} ${t.progressNote}`.toLowerCase();
       if (!hay.includes(kw)) return false;
     }
     return true;
@@ -339,7 +361,7 @@ function renderWorkTable() {
       return `
         <tr data-open-task="${t.id}" class="${rowBg} cursor-pointer transition">
           <td class="py-2.5 px-3 font-mono text-xs font-semibold text-stone-600 dark:text-stone-300 whitespace-nowrap">#${t.id}</td>
-          <td class="py-2.5 px-2 text-xs font-medium text-stone-800 dark:text-stone-100 whitespace-nowrap">${escapeHtml(t.projectGroup)}</td>
+          <td class="py-2.5 px-2 text-xs font-medium text-stone-800 dark:text-stone-100 whitespace-nowrap" title="${escapeHtml(getFullProjectName(t.projectGroup))}">${escapeHtml(formatShortProjectName(t.projectGroup))}</td>
           <td class="py-2.5 px-2 text-xs text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(t.specialty)}</td>
           <td class="py-2.5 px-2 text-xs text-stone-600 dark:text-stone-300 whitespace-nowrap">${escapeHtml(t.subsystem || '-')}</td>
           <td class="py-2.5 px-2 text-xs text-stone-900 dark:text-stone-100 max-w-[260px]">
@@ -411,8 +433,11 @@ async function renderWorkDetailPanel(task) {
   const canExtAct = canApproveDue(task);
   const canAssignOthers = cachedWorkUser.isAdmin || cachedWorkUser.orgLevel !== 'engineer';
 
-  const projOpts = cachedProjectOptions
-    .map(p => `<option value="${escapeHtml(p)}" ${task.projectGroup === p ? 'selected' : ''}>${escapeHtml(p)}</option>`)
+  const editProjPool = task.projectGroup && !cachedProjectOptions.includes(task.projectGroup)
+    ? [...cachedProjectOptions, task.projectGroup]
+    : cachedProjectOptions;
+  const projOpts = editProjPool
+    .map(p => `<option value="${escapeHtml(p)}" ${task.projectGroup === p ? 'selected' : ''}>${escapeHtml(formatShortProjectName(p))}</option>`)
     .join('');
   const specOpts = SPECIALTY_OPTIONS.map(
     s => `<option value="${escapeHtml(s)}" ${task.specialty === s ? 'selected' : ''}>${escapeHtml(s)}</option>`
@@ -631,7 +656,10 @@ async function renderWorkDetailPanel(task) {
   }));
   const curAssItem = editMemberItems.find(x => x.value.toLowerCase().endsWith(`||${(task.assigneeEmail || '').toLowerCase()}`));
   const curDepItem = editMemberItems.find(x => x.value.toLowerCase().endsWith(`||${(task.deputyEmail || '').toLowerCase()}`));
-  setSearchableSelectOptions('edit-task-project', cachedProjectOptions.map(p => ({ value: p, label: p })), task.projectGroup);
+  const editProjPoolForCombo = task.projectGroup && !cachedProjectOptions.includes(task.projectGroup)
+    ? [...cachedProjectOptions, task.projectGroup]
+    : cachedProjectOptions;
+  setSearchableSelectOptions('edit-task-project', buildProjectComboItems(editProjPoolForCombo), task.projectGroup);
   setSearchableSelectOptions('edit-task-specialty', SPECIALTY_OPTIONS.map(s => ({ value: s, label: s })), task.specialty);
   syncEditSubPool(task.specialty, task.subsystem);
   setSearchableSelectOptions('edit-task-assignee', editMemberItems, curAssItem ? curAssItem.value : '');
@@ -906,6 +934,7 @@ function syncComboboxDisplay(selectId) {
   const matched = pool.find(it => it.value === sel.value);
   if (inp) {
     inp.value = matched ? matched.label : '';
+    inp.title = matched ? (matched.title || matched.label) : '';
     inp.disabled = Boolean(sel.disabled);
   }
   if (btn) {
@@ -961,7 +990,7 @@ function enhanceSearchableCombobox(selectId, placeholder = '點選或輸入搜�
       const pool = selectOptionPool.get(selectId) || [];
       const q = (kw || '').trim().toLowerCase();
       currentFiltered = q
-        ? pool.filter(it => `${it.label} ${it.value}`.toLowerCase().includes(q))
+        ? pool.filter(it => `${it.label} ${it.value} ${it.searchText || ''} ${it.title || ''}`.toLowerCase().includes(q))
         : pool;
       activeIdx = currentFiltered.findIndex(it => it.value === sel.value);
       if (currentFiltered.length === 0) {
@@ -974,7 +1003,7 @@ function enhanceSearchableCombobox(selectId, placeholder = '點選或輸入搜�
           const cls = isSel
             ? 'bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300 font-semibold'
             : 'text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800';
-          return `<div data-combo-idx="${idx}" class="px-2.5 py-1.5 cursor-pointer truncate ${cls}">${escapeHtml(it.label)}</div>`;
+          return `<div data-combo-idx="${idx}" title="${escapeHtml(it.title || it.label)}" class="px-2.5 py-1.5 cursor-pointer truncate ${cls}">${escapeHtml(it.label)}</div>`;
         })
         .join('');
     };
@@ -1007,6 +1036,7 @@ function enhanceSearchableCombobox(selectId, placeholder = '點選或輸入搜�
       const changed = sel.value !== opt.value;
       sel.value = opt.value;
       inp.value = opt.label;
+      inp.title = opt.title || opt.label || '';
       menu.classList.add('hidden');
       if (changed) {
         sel.dispatchEvent(new Event('change', { bubbles: true }));
@@ -1131,7 +1161,7 @@ function populateNewTaskModalSelects() {
 
   setSearchableSelectOptions(
     'new-task-project',
-    cachedProjectOptions.map(p => ({ value: p, label: p })),
+    buildProjectComboItems(cachedProjectOptions),
     defProject
   );
   setSearchableSelectOptions(
@@ -1400,14 +1430,13 @@ export function bindWorkEvents() {
     }
   });
 
-  // Admin Work Settings Modal (Due-soon days + Teams Webhook + Public Toggle)
+  // Admin Work Settings Modal (Due-soon days + Teams Webhook)
   const setModal = document.getElementById('modal-work-settings');
   const closeSetModal = () => setModal?.classList.add('hidden');
   document.getElementById('btn-open-work-settings')?.addEventListener('click', () => {
     const form = document.getElementById('form-work-settings');
     if (form) {
       form.elements.dueSoonDays.value = String(cachedWorkSettings.dueSoonDays || 3);
-      form.elements.publicToUnit.checked = Boolean(cachedWorkSettings.publicToUnit);
     }
     const statusEl = document.getElementById('work-teams-status-hint');
     if (statusEl) {
@@ -1428,8 +1457,7 @@ export function bindWorkEvents() {
     const fd = new FormData(e.target);
     const webhookVal = String(fd.get('teamsWebhookUrl') || '').trim();
     const payload = {
-      dueSoonDays: Number(fd.get('dueSoonDays') || 3),
-      publicToUnit: Boolean(e.target.elements.publicToUnit?.checked)
+      dueSoonDays: Number(fd.get('dueSoonDays') || 3)
     };
     if (webhookVal) payload.teamsWebhookUrl = webhookVal;
     const res = await fetch(`${PROXY_BASE_URL}/api/work/settings`, {

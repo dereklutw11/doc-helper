@@ -43,13 +43,12 @@ function isAdminEmail(env, email) {
 async function getWorkSettings(db) {
   const { results } = await db
     .prepare(
-      "SELECT key, value FROM unit_settings WHERE key IN ('work_due_soon_days', 'work_teams_webhook_url', 'work_public_to_unit')"
+      "SELECT key, value FROM unit_settings WHERE key IN ('work_due_soon_days', 'work_teams_webhook_url')"
     )
     .all();
   const map = {
     work_due_soon_days: '3',
-    work_teams_webhook_url: '',
-    work_public_to_unit: 'false'
+    work_teams_webhook_url: ''
   };
   for (const r of results || []) {
     map[r.key] = r.value;
@@ -57,8 +56,7 @@ async function getWorkSettings(db) {
   return {
     dueSoonDays: Math.max(1, Math.min(30, Number(map.work_due_soon_days) || 3)),
     teamsWebhookUrl: (map.work_teams_webhook_url || '').trim(),
-    teamsWebhookConfigured: Boolean((map.work_teams_webhook_url || '').trim()),
-    publicToUnit: String(map.work_public_to_unit || 'false').toLowerCase() === 'true'
+    teamsWebhookConfigured: Boolean((map.work_teams_webhook_url || '').trim())
   };
 }
 
@@ -247,9 +245,9 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
   const workUser = await resolveWorkUser(env, user);
   const settings = await getWorkSettings(env.DB);
 
-  // 開放後限營運管理組（is_in_unit = 1）或經管理員個別授權（can_access_work = 1）之其他組別同仁使用
-  if (!workUser.isAdmin && (!settings.publicToUnit || (!workUser.isInUnit && !workUser.canAccessWork))) {
-    return jsonResponse({ error: 'Forbidden: 「工作」分頁目前僅開放營運管理組及經授權同仁使用' }, 403, corsHeaders);
+  // 限營運管理組（is_in_unit = 1）或經管理員個別授權（can_access_work = 1）之其他組別同仁使用
+  if (!workUser.isAdmin && !workUser.isInUnit && !workUser.canAccessWork) {
+    return jsonResponse({ error: 'Forbidden: 「工作」分頁僅開放營運管理組及經授權同仁使用' }, 403, corsHeaders);
   }
 
   const url = new URL(request.url);
@@ -272,6 +270,7 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
 
     // 組合計畫編號選項（優先呈現 14124 蘇花、13120 南迴，並動態帶入其餘進行中控管計畫）
     const projectOptions = [];
+    const projectFullNames = {};
     const seenProj = new Set();
     const shortLabel = (no, name) => {
       if (no === '14124') return '14124 蘇花';
@@ -280,6 +279,10 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
       return cleanName ? `${no} ${cleanName}` : no;
     };
     for (const p of projRows || []) {
+      const cleanFullName = String(p.proj_name || '').trim();
+      if (p.proj_no) {
+        projectFullNames[p.proj_no] = cleanFullName ? `${p.proj_no} ${cleanFullName}` : p.proj_no;
+      }
       const lbl = shortLabel(p.proj_no, p.proj_name);
       if (!seenProj.has(lbl)) {
         seenProj.add(lbl);
@@ -295,8 +298,7 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
         tasks: (taskRows || []).map(mapTaskRow),
         settings: {
           dueSoonDays: settings.dueSoonDays,
-          teamsWebhookConfigured: settings.teamsWebhookConfigured,
-          publicToUnit: settings.publicToUnit
+          teamsWebhookConfigured: settings.teamsWebhookConfigured
         },
         currentUser: workUser,
         unitMembers: (memberRows || []).map(m => ({
@@ -308,6 +310,7 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
           workSpecialty: parseJsonArr(m.work_specialty)
         })),
         projectOptions,
+        projectFullNames,
         subsystems: (subRows || []).map(s => ({ id: s.id, specialty: s.specialty, name: s.name }))
       },
       200,
@@ -351,7 +354,7 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
     return jsonResponse({ subsystems: results || [] }, 200, corsHeaders);
   }
 
-  // PUT /api/work/settings — 僅管理員可設定即將逾期天數、Teams Webhook 與開放狀態
+  // PUT /api/work/settings — 僅管理員可設定即將逾期天數與 Teams Webhook
   if (request.method === 'PUT' && path === '/api/work/settings') {
     if (!workUser.isAdmin) {
       return jsonResponse({ error: 'Forbidden: 僅管理員可修改工作控管參數' }, 403, corsHeaders);
@@ -369,16 +372,12 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
       }
       await upsertSetting(env.DB, 'work_teams_webhook_url', webhook, now);
     }
-    if (body.publicToUnit !== undefined) {
-      await upsertSetting(env.DB, 'work_public_to_unit', body.publicToUnit ? 'true' : 'false', now);
-    }
     const updated = await getWorkSettings(env.DB);
     return jsonResponse(
       {
         settings: {
           dueSoonDays: updated.dueSoonDays,
-          teamsWebhookConfigured: updated.teamsWebhookConfigured,
-          publicToUnit: updated.publicToUnit
+          teamsWebhookConfigured: updated.teamsWebhookConfigured
         }
       },
       200,

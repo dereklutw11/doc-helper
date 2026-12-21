@@ -3,7 +3,7 @@
  * - 短錄音（≤ 10 分鐘）：直接分塊上傳並單次辨識
  * - 長錄音（> 10 分鐘，如 2 小時會議）：在瀏覽器以 16kHz 單聲道 WAV 每 10 分鐘自動切片，
  *   逐段上傳與辨識、自動校正全域時間軸偏移（sliceOffsetSec + localSec），並即時回傳進度渲染
- * - 語音轉錄預設走 gemini-3.5-flash-lite（快速省費），可由使用者手動切換為 gemini-4-hydrogen
+ * - 語音轉錄預設走 gemini-3.5-flash-lite（快速省費），可由使用者手動切換為 gemini-helium
  */
 
 import { DEFAULT_MODEL, PROXY_BASE_URL, STORAGE_KEYS } from './config.js';
@@ -736,7 +736,7 @@ export async function transcribeAudioSmart(
   }
 
   // 專用轉錄模型（Gemini Transcribe 1）原生支援 15 分鐘內精準字級時間軸與聲紋分離，改採 10~12 分鐘靜音切段；
-  // 一般 LLM（Flash Lite / Hydrogen）則維持 60 秒靜音切段以壓低時間漂移。
+  // 一般 LLM（Flash Lite / Helium）則維持 60 秒靜音切段以壓低時間漂移。
   const useDedicated = isDedicatedTranscribeModel(modelId);
   const sampleRate = audioBuffer.sampleRate;
   const slices = buildSilenceAlignedSlices(

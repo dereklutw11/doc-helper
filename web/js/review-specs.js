@@ -13,6 +13,7 @@ import { escapeHtml, showToast } from './ui-renderer.js';
 
 let cachedSpecs = [];
 let cachedRecentProjects = [];
+let selectedSpecFileName = '';
 const cachedSpecContents = new Map();
 
 function buildAuthHeaders(extra = {}) {
@@ -482,10 +483,23 @@ export function bindTenderSpecsEvents() {
   });
 
   const modal = document.getElementById('modal-add-spec');
-  const closeModal = () => modal?.classList.add('hidden');
+  const specFileDropzone = document.getElementById('spec-file-dropzone');
+  const specFileDropzoneLabel = document.getElementById('spec-file-dropzone-label');
+  const DEFAULT_DROPZONE_TEXT = '點擊或拖曳 PDF / Word (.docx) / 文字檔自動擷取條文（單檔上限 50MB）';
+  const DRAG_HIGHLIGHT_CLASSES = ['border-brand-600', 'bg-brand-100/60', 'dark:bg-brand-900/40', 'ring-2', 'ring-brand-500/40'];
+  const resetSpecFileState = () => {
+    selectedSpecFileName = '';
+    if (specFileDropzoneLabel) specFileDropzoneLabel.textContent = DEFAULT_DROPZONE_TEXT;
+    specFileDropzone?.classList.remove(...DRAG_HIGHLIGHT_CLASSES);
+  };
+  const closeModal = () => {
+    resetSpecFileState();
+    modal?.classList.add('hidden');
+  };
   document.getElementById('btn-open-add-spec')?.addEventListener('click', async e => {
     e.preventDefault();
     e.stopPropagation();
+    resetSpecFileState();
     await loadTenderSpecsList();
     modal?.classList.remove('hidden');
   });
@@ -540,14 +554,20 @@ export function bindTenderSpecsEvents() {
   });
 
   const specFileInput = document.getElementById('spec-file-input');
-  specFileInput?.addEventListener('change', async e => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  async function handleSpecFileSelection(file) {
+    if (!file) return false;
+    if (!/\.(pdf|docx|txt)$/i.test(file.name)) {
+      showToast('僅支援 .pdf、.docx、.txt 檔案');
+      return false;
+    }
     const check = validateDocFileSize(file);
     if (!check.ok) {
       showToast(check.message);
-      e.target.value = '';
-      return;
+      return false;
+    }
+    selectedSpecFileName = file.name;
+    if (specFileDropzoneLabel) {
+      specFileDropzoneLabel.textContent = `已選取：${file.name}（解析中...）`;
     }
     showToast(`正在解析規範檔案「${file.name}」文字內容...`);
     try {
@@ -558,11 +578,61 @@ export function bindTenderSpecsEvents() {
         titleInput.value = file.name.replace(/\.[^.]+$/, '');
       }
       if (textInput) textInput.value = text;
+      if (specFileDropzoneLabel) {
+        specFileDropzoneLabel.textContent = `已擷取：${file.name}（${text.length.toLocaleString('zh-TW')} 字）`;
+      }
       showToast(`已擷取 ${text.length.toLocaleString('zh-TW')} 字，可按下儲存加入標案規範庫！`);
+      return true;
     } catch (err) {
+      selectedSpecFileName = '';
+      if (specFileDropzoneLabel) specFileDropzoneLabel.textContent = DEFAULT_DROPZONE_TEXT;
       showToast(`解析規範檔案失敗：${err?.message || '請確認檔案格式'}`);
+      return false;
     }
+  }
+
+  specFileInput?.addEventListener('change', async e => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const ok = await handleSpecFileSelection(file);
+    if (!ok) e.target.value = '';
   });
+
+  if (specFileDropzone) {
+    ['dragenter', 'dragover'].forEach(evtName => {
+      specFileDropzone.addEventListener(evtName, e => {
+        e.preventDefault();
+        e.stopPropagation();
+        specFileDropzone.classList.add(...DRAG_HIGHLIGHT_CLASSES);
+        if (specFileDropzoneLabel && !selectedSpecFileName) {
+          specFileDropzoneLabel.textContent = '放開以上傳檔案';
+        }
+      });
+    });
+    specFileDropzone.addEventListener('dragleave', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!specFileDropzone.contains(e.relatedTarget)) {
+        specFileDropzone.classList.remove(...DRAG_HIGHLIGHT_CLASSES);
+        if (specFileDropzoneLabel && !selectedSpecFileName) {
+          specFileDropzoneLabel.textContent = DEFAULT_DROPZONE_TEXT;
+        }
+      }
+    });
+    specFileDropzone.addEventListener('drop', async e => {
+      e.preventDefault();
+      e.stopPropagation();
+      specFileDropzone.classList.remove(...DRAG_HIGHLIGHT_CLASSES);
+      const file = e.dataTransfer?.files?.[0];
+      if (!file) {
+        if (specFileDropzoneLabel && !selectedSpecFileName) {
+          specFileDropzoneLabel.textContent = DEFAULT_DROPZONE_TEXT;
+        }
+        return;
+      }
+      await handleSpecFileSelection(file);
+    });
+  }
 
   document.getElementById('form-add-spec')?.addEventListener('submit', async e => {
     e.preventDefault();
@@ -574,7 +644,7 @@ export function bindTenderSpecsEvents() {
         : selVal.trim();
     const title = String(fd.get('title') || '').trim();
     const contentText = String(fd.get('contentText') || '').trim();
-    const fileName = specFileInput?.files?.[0]?.name || '';
+    const fileName = selectedSpecFileName || specFileInput?.files?.[0]?.name || '';
     if (!projectTag || !title || !contentText) {
       showToast('請完整填寫標案名稱／編號、規範標題與內容');
       return;
@@ -591,6 +661,7 @@ export function bindTenderSpecsEvents() {
         return;
       }
       e.target.reset();
+      resetSpecFileState();
       closeModal();
       if (data?.spec?.id && !appState.selectedSpecIds.includes(data.spec.id)) {
         appState.selectedSpecIds.push(data.spec.id);

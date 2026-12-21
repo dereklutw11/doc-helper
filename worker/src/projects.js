@@ -277,13 +277,7 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
   // GET /api/projects/me — 供前端判斷是否顯示「工作」、「計畫」與「權限」分頁
   if (request.method === 'GET' && path === '/api/projects/me') {
     const settings = await getUnitSettingsMap(env.DB);
-    const workPubRow = await env.DB.prepare(
-      "SELECT value FROM unit_settings WHERE key = 'work_public_to_unit'"
-    ).first();
-    const workPublicToUnit = String(workPubRow?.value || 'false').toLowerCase() === 'true';
-    const canViewWork =
-      access.role === 'admin' ||
-      (workPublicToUnit && (access.isInUnit || access.canAccessWork));
+    const canViewWork = access.role === 'admin' || access.isInUnit || access.canAccessWork;
     return jsonResponse(
       {
         email: access.email,

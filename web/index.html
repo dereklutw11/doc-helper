@@ -115,7 +115,7 @@
         <!-- Model Selector -->
         <select id="ai-quick-model" aria-label="選擇 AI 模型" class="max-w-[116px] sm:max-w-none truncate bg-stone-50 dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 border border-stone-200 dark:border-stone-700 rounded-lg text-xs font-medium text-stone-700 dark:text-stone-200 py-1.5 px-2 sm:px-2.5 outline-none cursor-pointer transition">
           <option value="gemini-3.5-flash-lite" selected>Gemini 3.5 Flash Lite (預設)</option>
-          <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (高精度)</option>
+          <option value="gemini-helium">Gemini Helium (高精度)</option>
         </select>
 
         <button type="button" id="btn-open-settings" title="進階設定" class="p-1.5 rounded-lg text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 transition">
@@ -285,7 +285,7 @@
             <select id="audio-transcribe-model" aria-label="語音辨識模型" class="bg-white dark:bg-stone-900 border border-brand-200 dark:border-stone-700 rounded-md text-[11px] text-stone-700 dark:text-stone-200 py-1 px-2 outline-none">
               <option value="gemini-transcribe-1" selected>Gemini Transcribe 1（預設）</option>
               <option value="gemini-3.5-flash-lite">3.5 Flash Lite（極速輕量）</option>
-              <option value="gemini-4-hydrogen">4 Hydrogen（高難度/多人）</option>
+              <option value="gemini-helium">Gemini Helium（高難度/多人）</option>
             </select>
           </div>
 
@@ -681,7 +681,6 @@
         <h2 class="text-base font-bold text-stone-900 dark:text-stone-100 flex items-center flex-wrap gap-2">
           <i class="ph-fill ph-kanban text-brand-600 dark:text-brand-400"></i>
           <span>營運管理組工作控管與簽核看板</span>
-          <span id="work-preview-badge" class="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 text-[10px] font-semibold">管理員預覽測試中</span>
         </h2>
         <p class="text-xs text-stone-500 dark:text-stone-400 mt-0.5">涵蓋 14124 蘇花、13120 南迴與組內專業（機電／交控／防災／交管／行政）之工作指派、代理人、多層級審查與逾期預警</p>
       </div>
@@ -1122,14 +1121,14 @@
           <label for="selected-model-dropdown" class="block font-medium text-slate-700 dark:text-slate-200 mb-1">檢核模型</label>
           <select id="selected-model-dropdown" class="w-full p-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-brand-500">
             <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (預設)</option>
-            <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (高精度)</option>
+            <option value="gemini-helium">Gemini Helium (高精度)</option>
             <option value="custom">自訂模型識別碼...</option>
           </select>
         </div>
 
         <div id="custom-model-container" class="hidden">
           <label for="custom-model-input" class="block font-medium text-slate-700 dark:text-slate-200 mb-1">自訂模型識別碼</label>
-          <input type="text" id="custom-model-input" placeholder="例如：gemini-4-hydrogen" class="w-full p-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-mono text-xs focus:outline-none focus:border-brand-500">
+          <input type="text" id="custom-model-input" placeholder="例如：gemini-helium" class="w-full p-2 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-mono text-xs focus:outline-none focus:border-brand-500">
         </div>
 
         <div>
@@ -1189,9 +1188,9 @@
           <div id="spec-similar-warning" class="hidden p-2 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-[11px] text-amber-900 dark:text-amber-200"></div>
         </div>
         <div id="spec-existing-files-box" class="hidden p-2.5 rounded-lg bg-stone-50 dark:bg-stone-800/50 border border-stone-200/80 dark:border-stone-700"></div>
-        <label class="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-dashed border-brand-500/60 bg-brand-50/30 dark:bg-brand-900/15 hover:bg-brand-50/60 cursor-pointer text-xs text-brand-800 dark:text-brand-300 transition">
+        <label id="spec-file-dropzone" class="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-dashed border-brand-500/60 bg-brand-50/30 dark:bg-brand-900/15 hover:bg-brand-50/60 cursor-pointer text-xs text-brand-800 dark:text-brand-300 transition">
           <i class="ph ph-file-arrow-up text-sm"></i>
-          <span>選擇 PDF / Word (.docx) / 文字檔自動擷取條文（單檔上限 50MB）</span>
+          <span id="spec-file-dropzone-label">點擊或拖曳 PDF / Word (.docx) / 文字檔自動擷取條文（單檔上限 50MB）</span>
           <input type="file" id="spec-file-input" accept=".pdf,.docx,.txt" class="hidden" />
         </label>
         <label class="flex flex-col gap-1">
@@ -1298,10 +1297,6 @@
             <button type="button" id="btn-send-teams-now" class="px-2.5 py-1 rounded-md bg-amber-100 dark:bg-amber-900/50 hover:bg-amber-200 text-amber-900 dark:text-amber-200 text-[11px] font-semibold">立即推播今日預警</button>
           </div>
         </div>
-        <label class="flex items-center gap-2 pt-2 border-t border-stone-200/80 dark:border-stone-800 cursor-pointer">
-          <input type="checkbox" name="publicToUnit" class="accent-brand-600 rounded" />
-          <span class="text-xs font-medium text-stone-700 dark:text-stone-200">開放給全「營運管理組」同仁檢視與使用（未勾選前僅管理員本人可見）</span>
-        </label>
         <div class="flex items-center justify-end gap-2 pt-2">
           <button type="button" id="btn-cancel-work-settings" class="px-3.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300">取消</button>
           <button type="submit" class="px-4 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold">儲存設定</button>

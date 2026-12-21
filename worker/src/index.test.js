@@ -82,7 +82,7 @@ describe('Cloudflare Worker Security & Failover', () => {
     expect(capturedBody.generationConfig.responseMimeType).toBe('application/json');
   });
 
-  it('falls back to paid key when free key returns 429 and sets medium thinkingLevel for gemini-4-hydrogen', async () => {
+  it('falls back to paid key when free key returns 429 and sets medium thinkingLevel for gemini-helium', async () => {
     const calledUrls = [];
     let capturedBody = null;
     vi.stubGlobal(
@@ -100,13 +100,13 @@ describe('Cloudflare Worker Security & Failover', () => {
     const req = new Request('https://doc-ai-proxy.example.workers.dev/', {
       method: 'POST',
       headers: { Origin: ALLOWED_ORIGIN, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: 'gemini-4-hydrogen', contents: [] })
+      body: JSON.stringify({ model: 'gemini-helium', contents: [] })
     });
 
     const res = await worker.fetch(req, createEnv());
     expect(res.status).toBe(200);
     expect(res.headers.get('X-Key-Tier')).toBe('Paid-Tier');
-    expect(res.headers.get('X-Model-Used')).toBe('gemini-4-hydrogen');
+    expect(res.headers.get('X-Model-Used')).toBe('gemini-helium');
     expect(capturedBody.generationConfig.thinkingConfig.thinkingLevel).toBe('medium');
     expect(calledUrls.length).toBe(2);
     expect(calledUrls[0]).toContain('free-key-1');
