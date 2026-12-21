@@ -95,6 +95,10 @@ function createMockWorkDB({ tasks = [], members = [], settings = {} } = {}) {
           if (row) row.unassigned_escalated_at = args[0];
           return { meta: { changes: row ? 1 : 0 } };
         }
+        if (sql.includes('INSERT INTO unit_settings')) {
+          settingsMap.set(args[0], args[1]);
+          return { meta: { changes: 1 } };
+        }
         if (sql.includes('INSERT INTO work_task_logs')) {
           logs.push({ task_id: args[0], action: args[1], detail: args[4] });
           return { meta: { last_row_id: logs.length } };
@@ -250,5 +254,25 @@ describe('Work Teams 1-on-1 DM, 3-Stage Alerts & Intranet Source Tracking', () =
     expect(sups.pes[0].email).toBe('pe@ceci.com.tw');
     expect(sups.pms[0].email).toBe('pm@ceci.com.tw');
     expect(sups.managers[0].email).toBe('mgr@ceci.com.tw');
+  });
+
+  it('accepts Power Platform webhook URLs with explicit :443 port in PUT /api/work/settings', async () => {
+    const db = createMockWorkDB({ members: sampleMembers });
+    const env = { DB: db, ADMIN_EMAILS: 'mgr@ceci.com.tw' };
+    const webhookUrl = 'https://defaultxxxx.environment.api.powerplatform.com:443/powerautomate/automations/direct/workflows/test';
+
+    const res = await handleWorkRequest(
+      new Request('https://api.example/api/work/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ teamsWebhookUrl: webhookUrl })
+      }),
+      env,
+      {},
+      { email: 'mgr@ceci.com.tw' }
+    );
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.settings.teamsWebhookConfigured).toBe(true);
   });
 });

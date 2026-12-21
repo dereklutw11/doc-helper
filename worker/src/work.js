@@ -9,7 +9,7 @@
 const DEFAULT_ADMIN_EMAILS = ['derek.lu@ceci.com.tw'];
 const VALID_APPROVAL_LEVELS = ['pe', 'pm', 'manager'];
 const VALID_ORG_LEVELS = ['engineer', 'pe', 'pm', 'manager'];
-const TEAMS_WEBHOOK_REGEX = /^https:\/\/[a-z0-9.-]+\.(office\.com|logic\.azure\.com|powerplatform\.com)\//i;
+const TEAMS_WEBHOOK_REGEX = /^https:\/\/[a-z0-9.-]+\.(office\.com|logic\.azure\.com|powerplatform\.com)(?::443)?\//i;
 const APP_PUBLIC_URL = 'https://doc-checker-7el.pages.dev';
 
 function jsonResponse(data, status, corsHeaders) {
