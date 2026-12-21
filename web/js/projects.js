@@ -108,7 +108,7 @@ export function calculateBR208(proj, settings = cachedSettings, whatIf = {}) {
   const L = headcount > 0 ? K / headcount : 0; // 年度人均獲利（年度達成值 ÷ 人數）
   const costProgress = A > 0 ? cumTotalCost / A : 0;
 
-  let bottleneck = { code: 'none', label: '尚無數據', cls: 'bg-stone-100 dark:bg-stone-800 text-stone-500' };
+  let bottleneck = { code: 'none', label: '尚無數據', cls: 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300' };
   if (A > 0) {
     if (M_cap === P && P < N && P <= T) {
       bottleneck = {
@@ -187,7 +187,7 @@ export async function loadProjectsDashboard() {
   await resolveCurrentUserIdentity();
   const container = document.getElementById('projects-dashboard-body');
   if (container) {
-    container.innerHTML = `<div class="p-10 text-center text-xs text-stone-400">正在載入控管計畫資料...</div>`;
+    container.innerHTML = `<div class="p-10 text-center text-sm text-stone-600 dark:text-stone-300">正在載入控管計畫資料...</div>`;
   }
 
   try {
@@ -199,7 +199,7 @@ export async function loadProjectsDashboard() {
     const data = await res.json();
     if (!res.ok) {
       if (container) {
-        container.innerHTML = `<div class="p-8 text-center text-xs text-rose-600 dark:text-rose-400">${escapeHtml(data?.error || '無法載入計畫資料')}</div>`;
+        container.innerHTML = `<div class="p-8 text-center text-sm text-rose-600 dark:text-rose-400">${escapeHtml(data?.error || '無法載入計畫資料')}</div>`;
       }
       return;
     }
@@ -212,7 +212,7 @@ export async function loadProjectsDashboard() {
   } catch (err) {
     console.error('Load projects error:', err);
     if (container) {
-      container.innerHTML = `<div class="p-8 text-center text-xs text-rose-600">連線異常，無法讀取雲端計畫資料庫</div>`;
+      container.innerHTML = `<div class="p-8 text-center text-sm text-rose-600">連線異常，無法讀取雲端計畫資料庫</div>`;
     }
   }
 }
@@ -240,8 +240,8 @@ function renderProjectsDashboard() {
     const over = cachedUsedHeadcount > limit;
     headcountPill.textContent = `${cachedSettings.unitName || '營運管理組'} 已填報人數：${cachedUsedHeadcount} / ${limit} 人`;
     headcountPill.className = over
-      ? 'px-2.5 py-1 rounded-md text-[11px] font-semibold bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300 font-mono'
-      : 'px-2.5 py-1 rounded-md text-[11px] font-semibold bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 font-mono';
+      ? 'px-2.5 py-1 rounded-md text-[0.8125rem] font-semibold bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300 font-mono'
+      : 'px-2.5 py-1 rounded-md text-[0.8125rem] font-semibold bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 font-mono';
   }
 
   // What-if 整組暫時套用橫幅（僅檢視確認，不寫入資料庫）
@@ -251,12 +251,12 @@ function renderProjectsDashboard() {
     if (activeSimNos.length > 0) {
       whatIfBanner.classList.remove('hidden');
       whatIfBanner.innerHTML = `
-        <div class="px-3.5 py-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="px-3.5 py-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/70 flex flex-wrap items-center justify-between gap-2 text-sm">
           <div class="flex items-center gap-2 text-amber-900 dark:text-amber-200 font-medium">
             <i class="ph-fill ph-flask text-amber-600 dark:text-amber-400 text-base"></i>
             <span>整組模擬檢視中（未寫入資料庫）— 已暫時套用 ${activeSimNos.length} 案試算：<span class="font-mono font-bold">${escapeHtml(activeSimNos.join('、'))}</span></span>
           </div>
-          <button type="button" id="btn-clear-all-whatif" class="px-2.5 py-1 rounded-md bg-white dark:bg-stone-900 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-[11px] font-semibold transition">
+          <button type="button" id="btn-clear-all-whatif" class="px-2.5 py-1 rounded-md bg-white dark:bg-stone-900 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-[0.8125rem] font-semibold transition">
             還原所有真實數據
           </button>
         </div>
@@ -303,7 +303,7 @@ function renderProjectsDashboard() {
       const fmtDelta = diff => {
         if (!hasSim || Math.abs(diff) < 1) return '';
         const cls = diff >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400';
-        return `<span class="ml-1 text-[10px] font-semibold ${cls}">(${diff >= 0 ? '+' : ''}${formatWan(diff)})</span>`;
+        return `<span class="ml-1 text-xs font-semibold ${cls}">(${diff >= 0 ? '+' : ''}${formatWan(diff)})</span>`;
       };
 
       const annualTarget = Number(cachedSettings.annualProfitTarget) || 0;
@@ -320,36 +320,36 @@ function renderProjectsDashboard() {
 
       kpiRow.innerHTML = `
         <div class="surface-card p-3.5">
-          <div class="text-[11px] text-stone-500 dark:text-stone-400">控管計畫總服務費（${activeOnly.length} 案）</div>
+          <div class="text-[0.8125rem] text-stone-600 dark:text-stone-300">控管計畫總服務費（${activeOnly.length} 案）</div>
           <div class="text-lg font-bold text-stone-900 dark:text-stone-100 font-mono mt-1">${formatWan(totalServiceFee)}</div>
-          <div class="text-[10px] text-stone-400 font-mono mt-0.5">NT$ ${formatMoney(totalServiceFee)}</div>
+          <div class="text-xs text-stone-600 dark:text-stone-300 font-mono mt-0.5">NT$ ${formatMoney(totalServiceFee)}</div>
         </div>
         <div class="surface-card p-3.5 ${hasSim ? 'ring-1 ring-amber-300/80 dark:ring-amber-700/60' : ''}">
-          <div class="text-[11px] text-stone-500 dark:text-stone-400">年度累計認列 / 實耗成本${fmtDelta(totalYearRecognized - baseYearRec)}</div>
+          <div class="text-[0.8125rem] text-stone-600 dark:text-stone-300">年度累計認列 / 實耗成本${fmtDelta(totalYearRecognized - baseYearRec)}</div>
           <div class="text-lg font-bold text-stone-900 dark:text-stone-100 font-mono mt-1">${formatWan(totalYearRecognized)}</div>
-          <div class="text-[10px] text-stone-400 font-mono mt-0.5">成本 NT$ ${formatMoney(totalYearCost)}</div>
+          <div class="text-xs text-stone-600 dark:text-stone-300 font-mono mt-0.5">成本 NT$ ${formatMoney(totalYearCost)}</div>
         </div>
         <div class="surface-card p-3.5 ${hasSim ? 'ring-1 ring-amber-300/80 dark:ring-amber-700/60' : ''}">
           <div class="flex items-center justify-between gap-1">
-            <span class="text-[11px] text-stone-500 dark:text-stone-400">年度總達成值（淨利）${fmtDelta(totalProfit - baseProfit)}</span>
-            <button type="button" id="btn-edit-annual-target" class="text-[10px] text-brand-700 dark:text-brand-400 hover:underline font-medium shrink-0" title="僅管理員可設定全組年度達成值目標">
+            <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">年度總達成值（淨利）${fmtDelta(totalProfit - baseProfit)}</span>
+            <button type="button" id="btn-edit-annual-target" class="text-xs text-brand-700 dark:text-brand-400 hover:underline font-medium shrink-0" title="僅管理員可設定全組年度達成值目標">
               ${annualTarget > 0 ? '改目標' : '+設目標'}
             </button>
           </div>
           <div class="text-lg font-bold font-mono mt-1 ${totalProfit >= 0 ? 'text-brand-700 dark:text-brand-400' : 'text-rose-600 dark:text-rose-400'}">${formatWan(totalProfit)}</div>
-          <div class="text-[10px] text-stone-400 font-mono mt-0.5">NT$ ${formatMoney(totalProfit)}</div>
+          <div class="text-xs text-stone-600 dark:text-stone-300 font-mono mt-0.5">NT$ ${formatMoney(totalProfit)}</div>
           ${
             annualTarget > 0
               ? `
             <div class="mt-2 space-y-1">
-              <div class="flex items-center justify-between text-[10px] font-mono">
-                <span class="text-stone-500 dark:text-stone-400">目標 ${formatWan(annualTarget)}</span>
+              <div class="flex items-center justify-between text-xs font-mono">
+                <span class="text-stone-600 dark:text-stone-300">目標 ${formatWan(annualTarget)}</span>
                 <span class="font-semibold ${targetPct >= 100 ? 'text-emerald-700 dark:text-emerald-400' : 'text-brand-700 dark:text-brand-400'}">${targetPct.toFixed(1)}%</span>
               </div>
               <div class="w-full h-1.5 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
                 <div class="h-full rounded-full ${targetPct >= 100 ? 'bg-emerald-500' : 'bg-brand-600'}" style="width:${targetBarW}%"></div>
               </div>
-              <div class="text-[10px] text-stone-400 font-mono">${targetGap > 0 ? `尚差 ${formatWan(targetGap)}` : `已超標 +${formatWan(-targetGap)}`}</div>
+              <div class="text-xs text-stone-600 dark:text-stone-300 font-mono">${targetGap > 0 ? `尚差 ${formatWan(targetGap)}` : `已超標 +${formatWan(-targetGap)}`}</div>
             </div>
           `
               : ''
@@ -357,8 +357,8 @@ function renderProjectsDashboard() {
           ${
             hasPrevYoY
               ? `
-            <div class="mt-1.5 pt-1.5 border-t border-stone-200/70 dark:border-stone-800 text-[10px] font-mono flex items-center justify-between gap-1">
-              <span class="text-stone-400">去年同期 (${escapeHtml(prevSameYm)})</span>
+            <div class="mt-1.5 pt-1.5 border-t border-stone-200/70 dark:border-stone-800 text-xs font-mono flex items-center justify-between gap-1">
+              <span class="text-stone-600 dark:text-stone-300">去年同期 (${escapeHtml(prevSameYm)})</span>
               <span class="${yoyDiff >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'} font-semibold" title="去年同期：NT$ ${formatMoney(prevSameTotal)}">${yoyDiff >= 0 ? '+' : ''}${formatWan(yoyDiff)}${yoyPctText}</span>
             </div>
           `
@@ -366,14 +366,14 @@ function renderProjectsDashboard() {
           }
         </div>
         <div class="surface-card p-3.5 ${hasSim ? 'ring-1 ring-amber-300/80 dark:ring-amber-700/60' : ''}">
-          <div class="text-[11px] text-stone-500 dark:text-stone-400">累積總達成值（全期累計）${fmtDelta(totalCumProfit - baseCumProfit)}</div>
+          <div class="text-[0.8125rem] text-stone-600 dark:text-stone-300">累積總達成值（全期累計）${fmtDelta(totalCumProfit - baseCumProfit)}</div>
           <div class="text-lg font-bold font-mono mt-1 ${totalCumProfit >= 0 ? 'text-brand-700 dark:text-brand-400' : 'text-rose-600 dark:text-rose-400'}">${formatWan(totalCumProfit)}</div>
-          <div class="text-[10px] text-stone-400 font-mono mt-0.5">NT$ ${formatMoney(totalCumProfit)}</div>
+          <div class="text-xs text-stone-600 dark:text-stone-300 font-mono mt-0.5">NT$ ${formatMoney(totalCumProfit)}</div>
         </div>
         <div class="surface-card p-3.5 ${hasSim ? 'ring-1 ring-amber-300/80 dark:ring-amber-700/60' : ''}">
-          <div class="text-[11px] text-stone-500 dark:text-stone-400">全組人均獲利（${unitPeople} 人）${fmtDelta(avgPerCapita - basePerCapita)}</div>
+          <div class="text-[0.8125rem] text-stone-600 dark:text-stone-300">全組人均獲利（${unitPeople} 人）${fmtDelta(avgPerCapita - basePerCapita)}</div>
           <div class="text-lg font-bold font-mono mt-1 ${avgPerCapita >= 0 ? 'text-brand-700 dark:text-brand-400' : 'text-rose-600 dark:text-rose-400'}">${formatWan(avgPerCapita)}</div>
-          <div class="text-[10px] text-stone-400 font-mono mt-0.5">NT$ ${formatMoney(avgPerCapita)} / 人</div>
+          <div class="text-xs text-stone-600 dark:text-stone-300 font-mono mt-0.5">NT$ ${formatMoney(avgPerCapita)} / 人</div>
         </div>
       `;
 
@@ -406,7 +406,7 @@ function renderProjectsDashboard() {
 
   if (!bodyEl) return;
   if (enriched.length === 0) {
-    bodyEl.innerHTML = `<div class="p-10 text-center text-xs text-stone-400">目前尚無可檢視的控管計畫</div>`;
+    bodyEl.innerHTML = `<div class="p-10 text-center text-sm text-stone-600 dark:text-stone-300">目前尚無可檢視的控管計畫</div>`;
     return;
   }
 
@@ -437,17 +437,17 @@ function renderProjectsDashboard() {
   const projSortHeader = (colKey, label, alignRight = false) => {
     const isActive = projSortCol === colKey;
     const arrow = isActive ? (projSortDir === 'asc' ? ' ▲' : ' ▼') : ' ⇅';
-    return `<button type="button" data-sort-proj="${colKey}" class="inline-flex items-center gap-0.5 ${alignRight ? 'justify-end w-full' : ''} hover:text-brand-700 dark:hover:text-brand-400 transition font-semibold">${escapeHtml(label)}<span class="text-[9px] opacity-70">${arrow}</span></button>`;
+    return `<button type="button" data-sort-proj="${colKey}" class="inline-flex items-center gap-0.5 ${alignRight ? 'justify-end w-full' : ''} hover:text-brand-700 dark:hover:text-brand-400 transition font-semibold">${escapeHtml(label)}<span class="text-xs opacity-70">${arrow}</span></button>`;
   };
 
   const rowsHtml = enriched
     .map(({ proj, calc, isSimulated }) => {
       const archivedBadge =
         proj.status === 'archived'
-          ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-stone-200 dark:bg-stone-700 text-stone-600 dark:text-stone-300 text-[10px]">已結案</span>'
+          ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-stone-200 dark:bg-stone-700 text-stone-600 dark:text-stone-300 text-xs">已結案</span>'
           : '';
       const simBadge = isSimulated
-        ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 text-[10px] font-semibold">模擬中</span>'
+        ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 text-xs font-semibold">模擬中</span>'
         : '';
       const isSelected = selectedProjNo === proj.projNo;
       const rowCls = isSelected
@@ -458,20 +458,20 @@ function renderProjectsDashboard() {
       return `
         <tr data-open-project="${escapeHtml(proj.projNo)}" title="點擊展開明細與 What-if 試算" class="${rowCls}">
           <td class="py-2.5 px-3">
-            <div class="font-semibold text-stone-900 dark:text-stone-100 font-mono text-xs">${escapeHtml(proj.projNo)}${archivedBadge}${simBadge}</div>
-            <div class="text-[11px] text-stone-500 dark:text-stone-400 line-clamp-1 max-w-[240px]" title="${escapeHtml(proj.projName)}">${escapeHtml(proj.projName || '待 MIS 同步')}</div>
+            <div class="font-semibold text-stone-900 dark:text-stone-100 font-mono text-sm">${escapeHtml(proj.projNo)}${archivedBadge}${simBadge}</div>
+            <div class="text-[0.8125rem] text-stone-600 dark:text-stone-300 line-clamp-1 max-w-[220px]" title="${escapeHtml(proj.projName)}">${escapeHtml(proj.projName || '待 MIS 同步')}</div>
           </td>
-          <td class="py-2.5 px-2 text-xs text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(proj.pmName || '-')}</td>
-          <td class="py-2.5 px-2 text-right font-mono text-xs text-stone-700 dark:text-stone-200">${proj.headcount}</td>
-          <td class="py-2.5 px-2 text-right font-mono text-xs text-stone-700 dark:text-stone-200 whitespace-nowrap" title="NT$ ${formatMoney(calc.A)}">${formatWan(calc.A)}</td>
-          <td class="py-2.5 px-2 text-right font-mono text-xs text-stone-700 dark:text-stone-200 whitespace-nowrap" title="${calc.hasCustom ? `MIS 最新實際認列 ${formatPct(calc.M)}（BR208 上限 ${formatPct(calc.M_cap)}）` : `尚未同步各類進度，暫採 BR208 上限 ${formatPct(calc.M_cap)}`}">${formatPct(calc.M)}</td>
-          <td class="py-2.5 px-2 text-right font-mono text-xs text-stone-800 dark:text-stone-100 whitespace-nowrap" title="NT$ ${formatMoney(calc.F)}">${formatWan(calc.F)}</td>
-          <td class="py-2.5 px-2 text-right font-mono text-xs text-stone-700 dark:text-stone-200 whitespace-nowrap" title="NT$ ${formatMoney(calc.yearTotalCost)}">${formatWan(calc.yearTotalCost)}</td>
-          <td class="py-2.5 px-2 text-right font-mono text-xs font-semibold whitespace-nowrap ${calc.K >= 0 ? 'text-brand-700 dark:text-brand-400' : 'text-rose-600 dark:text-rose-400'}" title="NT$ ${formatMoney(calc.K)}">${formatWan(calc.K)}</td>
-          <td class="py-2.5 px-2 text-right font-mono text-xs font-semibold whitespace-nowrap ${calc.cumK >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}" title="NT$ ${formatMoney(calc.cumK)}">${formatWan(calc.cumK)}</td>
-          <td class="py-2.5 px-2 text-right font-mono text-xs whitespace-nowrap ${calc.L >= 0 ? 'text-stone-800 dark:text-stone-100' : 'text-rose-600 dark:text-rose-400'}" title="NT$ ${formatMoney(calc.L)}">${formatWan(calc.L)}</td>
+          <td class="py-2.5 px-2 text-sm text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(proj.pmName || '-')}</td>
+          <td class="py-2.5 px-2 text-right font-mono text-sm text-stone-700 dark:text-stone-200">${proj.headcount}</td>
+          <td class="py-2.5 px-2 text-right font-mono text-sm text-stone-700 dark:text-stone-200 whitespace-nowrap" title="NT$ ${formatMoney(calc.A)}">${formatWan(calc.A)}</td>
+          <td class="py-2.5 px-2 text-right font-mono text-sm text-stone-700 dark:text-stone-200 whitespace-nowrap" title="${calc.hasCustom ? `MIS 最新實際認列 ${formatPct(calc.M)}（BR208 上限 ${formatPct(calc.M_cap)}）` : `尚未同步各類進度，暫採 BR208 上限 ${formatPct(calc.M_cap)}`}">${formatPct(calc.M)}</td>
+          <td class="py-2.5 px-2 text-right font-mono text-sm text-stone-800 dark:text-stone-100 whitespace-nowrap" title="NT$ ${formatMoney(calc.F)}">${formatWan(calc.F)}</td>
+          <td class="py-2.5 px-2 text-right font-mono text-sm text-stone-700 dark:text-stone-200 whitespace-nowrap" title="NT$ ${formatMoney(calc.yearTotalCost)}">${formatWan(calc.yearTotalCost)}</td>
+          <td class="py-2.5 px-2 text-right font-mono text-sm font-semibold whitespace-nowrap ${calc.K >= 0 ? 'text-brand-700 dark:text-brand-400' : 'text-rose-600 dark:text-rose-400'}" title="NT$ ${formatMoney(calc.K)}">${formatWan(calc.K)}</td>
+          <td class="py-2.5 px-2 text-right font-mono text-sm font-semibold whitespace-nowrap ${calc.cumK >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}" title="NT$ ${formatMoney(calc.cumK)}">${formatWan(calc.cumK)}</td>
+          <td class="py-2.5 px-2 text-right font-mono text-sm whitespace-nowrap ${calc.L >= 0 ? 'text-stone-800 dark:text-stone-100' : 'text-rose-600 dark:text-rose-400'}" title="NT$ ${formatMoney(calc.L)}">${formatWan(calc.L)}</td>
           <td class="py-2.5 px-3 whitespace-nowrap">
-            <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold ${calc.bottleneck.cls}">${escapeHtml(calc.bottleneck.label)}</span>
+            <span class="px-2 py-0.5 rounded-md text-xs font-semibold ${calc.bottleneck.cls}">${escapeHtml(calc.bottleneck.label)}</span>
           </td>
         </tr>
       `;
@@ -479,13 +479,13 @@ function renderProjectsDashboard() {
     .join('');
 
   bodyEl.innerHTML = `
-    <div class="px-3 py-1.5 bg-stone-50/40 dark:bg-stone-800/20 border-b border-stone-200/70 dark:border-stone-800 text-[11px] text-stone-500 dark:text-stone-400">
+    <div class="px-3 py-1.5 bg-stone-50/40 dark:bg-stone-800/20 border-b border-stone-200/70 dark:border-stone-800 text-[0.8125rem] text-stone-600 dark:text-stone-300">
       💡 直接點擊任一計畫列，即可於下方展開「BR208 拆解明細、What-if 試算與數據更新」；點擊欄位名稱可排序
     </div>
     <div class="overflow-x-auto max-h-[68vh] overflow-y-auto custom-scrollbar">
       <table class="w-full text-left border-collapse">
         <thead>
-          <tr class="sticky top-0 z-10 border-b border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-[11px] text-stone-600 dark:text-stone-300">
+          <tr class="sticky top-0 z-10 border-b border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-[0.8125rem] text-stone-600 dark:text-stone-300">
             <th class="py-2.5 px-3">${projSortHeader('projNo', '計畫編號／名稱')}</th>
             <th class="py-2.5 px-2">${projSortHeader('pmName', '主辦')}</th>
             <th class="py-2.5 px-2 text-right">${projSortHeader('headcount', '人數', true)}</th>
@@ -516,7 +516,7 @@ function renderProgressBar(label, pctRatio, colorClass) {
   const pct = Math.max(0, Math.min(100, (Number(pctRatio) || 0) * 100));
   return `
     <div class="space-y-1">
-      <div class="flex items-center justify-between text-[11px]">
+      <div class="flex items-center justify-between text-[0.8125rem]">
         <span class="text-stone-600 dark:text-stone-300">${escapeHtml(label)}</span>
         <span class="font-mono font-semibold text-stone-800 dark:text-stone-100">${pct.toFixed(2)}%</span>
       </div>
@@ -601,75 +601,75 @@ function renderProjectDetailPanel(proj) {
       <div class="flex flex-wrap items-start justify-between gap-3 border-b border-stone-200 dark:border-stone-800 pb-3">
         <div>
           <div class="flex items-center gap-2 flex-wrap">
-            <span class="px-2 py-0.5 rounded-md bg-brand-50 dark:bg-brand-900/50 text-brand-700 dark:text-brand-400 font-mono text-xs font-bold">${escapeHtml(proj.projNo)}</span>
+            <span class="px-2 py-0.5 rounded-md bg-brand-50 dark:bg-brand-900/50 text-brand-700 dark:text-brand-400 font-mono text-sm font-bold">${escapeHtml(proj.projNo)}</span>
             <h3 class="font-semibold text-sm text-stone-900 dark:text-stone-100">${escapeHtml(proj.projName || '未命名計畫')}</h3>
-            <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold ${calc.bottleneck.cls}">${escapeHtml(calc.bottleneck.label)}</span>
+            <span class="px-2 py-0.5 rounded-md text-xs font-semibold ${calc.bottleneck.cls}">${escapeHtml(calc.bottleneck.label)}</span>
           </div>
-          <p class="text-[11px] text-stone-500 dark:text-stone-400 mt-1">
+          <p class="text-[0.8125rem] text-stone-600 dark:text-stone-300 mt-1">
             主辦：${escapeHtml(proj.pmName || '未設定')} ｜ 資料年月：${escapeHtml(proj.dataYm || '尚未同步')} ｜ 最後更新：${proj.updatedAt ? new Date(proj.updatedAt).toLocaleString('zh-TW', { hour12: false }) : '尚未更新'}
           </p>
         </div>
         <div class="flex items-center gap-2">
-          <a href="${revenueExpUrl}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-[11px] text-brand-700 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-900/30 transition inline-flex items-center gap-1" title="開啟公司內網「計畫累計認列收入計算說明」核對">
+          <a href="${revenueExpUrl}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-[0.8125rem] text-brand-700 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-900/30 transition inline-flex items-center gap-1" title="開啟公司內網「計畫累計認列收入計算說明」核對">
             <span>官方計算說明</span>
             <i class="ph ph-arrow-square-out"></i>
           </a>
-          <button type="button" id="btn-close-project-detail" class="px-2.5 py-1 rounded-md border border-stone-200 dark:border-stone-700 text-xs text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 transition">關閉明細</button>
+          <button type="button" id="btn-close-project-detail" class="px-2.5 py-1 rounded-md border border-stone-200 dark:border-stone-700 text-sm text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 transition">關閉明細</button>
         </div>
       </div>
 
       <!-- Progress & BR208 Formula Breakdown -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="p-3.5 rounded-lg bg-stone-50/80 dark:bg-stone-800/40 border border-stone-200/80 dark:border-stone-800 space-y-2.5">
-          <div class="text-xs font-semibold text-stone-800 dark:text-stone-100">核心進度與收款概況</div>
+          <div class="text-sm font-semibold text-stone-800 dark:text-stone-100">核心進度與收款概況</div>
           ${renderProgressBar('實際計畫進度 (N)', calc.N, 'bg-brand-600')}
           ${renderProgressBar(calc.hasCustom ? '目前實際認列進度（MIS 各類進度最新月）' : '目前認列進度（暫採上限）', calc.M, 'bg-emerald-600')}
           ${renderProgressBar(`BR208 可認列上限 (M_cap${calc.M_cap > calc.M ? `，尚有 +${formatPct(calc.M_cap - calc.M)} 空間` : ''})`, calc.M_cap, 'bg-emerald-400')}
           ${renderProgressBar('累計成本進度（含委外應付）', calc.costProgress, 'bg-sky-500')}
           ${renderProgressBar('累計已請款進度 (Q)', calc.Q, 'bg-amber-500')}
-          <div class="grid grid-cols-3 gap-2 pt-2 border-t border-stone-200/70 dark:border-stone-700 text-[11px]">
+          <div class="grid grid-cols-3 gap-2 pt-2 border-t border-stone-200/70 dark:border-stone-700 text-[0.8125rem]">
             <div>
-              <div class="text-stone-400">累計已請款</div>
+              <div class="text-stone-600 dark:text-stone-300">累計已請款</div>
               <div class="font-mono font-semibold text-stone-800 dark:text-stone-100">${formatWan(calc.J)}</div>
             </div>
             <div>
-              <div class="text-stone-400">累計已收款</div>
+              <div class="text-stone-600 dark:text-stone-300">累計已收款</div>
               <div class="font-mono font-semibold text-emerald-700 dark:text-emerald-400">${formatWan(proj.cumCollectedAmount)}</div>
             </div>
             <div>
-              <div class="text-stone-400">應收未收款</div>
+              <div class="text-stone-600 dark:text-stone-300">應收未收款</div>
               <div class="font-mono font-semibold text-amber-700 dark:text-amber-400">${formatWan(uncollected)}</div>
             </div>
           </div>
         </div>
 
         <div class="p-3.5 rounded-lg bg-stone-50/80 dark:bg-stone-800/40 border border-stone-200/80 dark:border-stone-800 space-y-2.5">
-          <div class="text-xs font-semibold text-stone-800 dark:text-stone-100">BR208 認列上限三關比對（取最小值）</div>
+          <div class="text-sm font-semibold text-stone-800 dark:text-stone-100">BR208 認列上限三關比對（取最小值）</div>
           <div class="grid grid-cols-3 gap-2 text-center">
             <div class="p-2.5 rounded-lg transition ${isMinN ? 'bg-emerald-100/90 dark:bg-emerald-900/50 border-2 border-emerald-500 shadow-sm' : 'bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700'}">
-              <div class="text-[10px] ${isMinN ? 'text-emerald-800 dark:text-emerald-200 font-semibold' : 'text-stone-500'}">1. 實際計畫進度 N</div>
+              <div class="text-xs ${isMinN ? 'text-emerald-800 dark:text-emerald-200 font-semibold' : 'text-stone-600'}">1. 實際計畫進度 N</div>
               <div class="font-mono font-bold text-sm mt-0.5 ${isMinN ? 'text-emerald-900 dark:text-emerald-100' : 'text-stone-900 dark:text-stone-100'}">${formatPct(calc.N)}</div>
-              ${isMinN ? '<span class="inline-block mt-1 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-semibold">★ 最小值（上限）</span>' : '<span class="inline-block mt-1 text-[9px] text-transparent select-none">-</span>'}
+              ${isMinN ? '<span class="inline-block mt-1 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-xs font-semibold">★ 最小值（上限）</span>' : '<span class="inline-block mt-1 text-xs text-transparent select-none">-</span>'}
             </div>
             <div class="p-2.5 rounded-lg transition ${isMinP ? 'bg-amber-100/90 dark:bg-amber-900/50 border-2 border-amber-500 shadow-sm' : 'bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700'}">
-              <div class="text-[10px] ${isMinP ? 'text-amber-900 dark:text-amber-200 font-semibold' : 'text-stone-500'}">2. 請款+容許差異 P</div>
+              <div class="text-xs ${isMinP ? 'text-amber-900 dark:text-amber-200 font-semibold' : 'text-stone-600'}">2. 請款+容許差異 P</div>
               <div class="font-mono font-bold text-sm mt-0.5 ${isMinP ? 'text-amber-950 dark:text-amber-100' : 'text-stone-900 dark:text-stone-100'}">${formatPct(calc.P)}</div>
-              ${isMinP ? '<span class="inline-block mt-1 px-1.5 py-0.5 rounded bg-amber-600 text-white text-[9px] font-semibold">★ 最小值（瓶頸）</span>' : '<span class="inline-block mt-1 text-[9px] text-transparent select-none">-</span>'}
+              ${isMinP ? '<span class="inline-block mt-1 px-1.5 py-0.5 rounded bg-amber-600 text-white text-xs font-semibold">★ 最小值（瓶頸）</span>' : '<span class="inline-block mt-1 text-xs text-transparent select-none">-</span>'}
             </div>
             <div class="p-2.5 rounded-lg transition ${isMinT ? 'bg-sky-100/90 dark:bg-sky-900/50 border-2 border-sky-500 shadow-sm' : 'bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700'}">
-              <div class="text-[10px] ${isMinT ? 'text-sky-900 dark:text-sky-200 font-semibold' : 'text-stone-500'}">3. 成本指定進度 T</div>
+              <div class="text-xs ${isMinT ? 'text-sky-900 dark:text-sky-200 font-semibold' : 'text-stone-600'}">3. 成本指定進度 T</div>
               <div class="font-mono font-bold text-sm mt-0.5 ${isMinT ? 'text-sky-950 dark:text-sky-100' : 'text-stone-900 dark:text-stone-100'}">${formatPct(calc.T)}</div>
-              ${isMinT ? '<span class="inline-block mt-1 px-1.5 py-0.5 rounded bg-sky-600 text-white text-[9px] font-semibold">★ 最小值（瓶頸）</span>' : '<span class="inline-block mt-1 text-[9px] text-transparent select-none">-</span>'}
+              ${isMinT ? '<span class="inline-block mt-1 px-1.5 py-0.5 rounded bg-sky-600 text-white text-xs font-semibold">★ 最小值（瓶頸）</span>' : '<span class="inline-block mt-1 text-xs text-transparent select-none">-</span>'}
             </div>
           </div>
-          ${costSpecNote ? `<div class="text-[11px] text-sky-800 dark:text-sky-300 bg-sky-50/70 dark:bg-sky-950/30 px-2.5 py-1.5 rounded border border-sky-200/70 dark:border-sky-800/50">※ 成本指定進度採計：${escapeHtml(costSpecNote)}</div>` : ''}
-          <div class="text-[11px] text-stone-500 dark:text-stone-400 space-y-1 pt-0.5">
+          ${costSpecNote ? `<div class="text-[0.8125rem] text-sky-800 dark:text-sky-300 bg-sky-50/70 dark:bg-sky-950/30 px-2.5 py-1.5 rounded border border-sky-200/70 dark:border-sky-800/50">※ 成本指定進度採計：${escapeHtml(costSpecNote)}</div>` : ''}
+          <div class="text-[0.8125rem] text-stone-600 dark:text-stone-300 space-y-1 pt-0.5">
             <div>・可容許差異 (O)：<span class="font-mono">${formatPct(calc.O)}</span>（≤2.5 億為 20%，超過 2.5 億固定 5,000 萬）</div>
             <div>・成本指定原值 (20%)：<span class="font-mono">${formatPct(calc.S)}</span> ｜ 上限 (${Math.round(calc.profitCap * 100)}%)：<span class="font-mono">${formatPct(calc.R)}</span></div>
             <div>・委外預估結算：<span class="font-mono">${formatWan(proj.outsourcingEstSettlement)}</span> ｜ 委外已付：<span class="font-mono">${formatWan(proj.outsourcingPaid)}</span> ｜ 帳上委外應付：<span class="font-mono">${formatWan(proj.outsourcingPayable)}</span></div>
             ${
               est03 > 0 || est08 > 0
-                ? `<div class="pl-3 text-[10px] text-stone-400">└ 03 委辦：預估結算 <span class="font-mono">${formatMoney(est03)}</span> / 已付 <span class="font-mono">${formatMoney(paid03)}</span> ｜ 08 勞務：預估結算 <span class="font-mono">${formatMoney(est08)}</span> / 已付 <span class="font-mono">${formatMoney(paid08)}</span></div>`
+                ? `<div class="pl-3 text-xs text-stone-600 dark:text-stone-300">└ 03 委辦：預估結算 <span class="font-mono">${formatMoney(est03)}</span> / 已付 <span class="font-mono">${formatMoney(paid03)}</span> ｜ 08 勞務：預估結算 <span class="font-mono">${formatMoney(est08)}</span> / 已付 <span class="font-mono">${formatMoney(paid08)}</span></div>`
                 : ''
             }
           </div>
@@ -679,53 +679,53 @@ function renderProjectDetailPanel(proj) {
       <!-- What-If Simulator -->
       <div class="p-3.5 rounded-lg bg-brand-50/40 dark:bg-brand-900/15 border border-brand-200/80 dark:border-brand-800/60 space-y-3">
         <div class="flex items-center justify-between flex-wrap gap-2">
-          <span class="text-xs font-semibold text-brand-900 dark:text-brand-200 flex items-center gap-1.5">
+          <span class="text-sm font-semibold text-brand-900 dark:text-brand-200 flex items-center gap-1.5">
             <i class="ph-bold ph-sliders text-brand-600 dark:text-brand-400"></i>
             What-if 情境模擬試算（不更動資料庫，即時看結果）
           </span>
           <div class="flex items-center gap-2">
             ${
               savedSim
-                ? `<button type="button" id="btn-clear-whatif-proj" class="px-2.5 py-1 rounded-md border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 hover:bg-amber-100 text-[11px] font-medium transition">取消本案試算</button>`
+                ? `<button type="button" id="btn-clear-whatif-proj" class="px-2.5 py-1 rounded-md border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 hover:bg-amber-100 text-[0.8125rem] font-medium transition">取消本案試算</button>`
                 : ''
             }
-            <button type="button" id="btn-apply-whatif-team" class="px-2.5 py-1 rounded-md bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-semibold transition flex items-center gap-1" title="暫時套用到上方全組總表與 KPI 試算（不寫入資料庫）">
+            <button type="button" id="btn-apply-whatif-team" class="px-2.5 py-1 rounded-md bg-brand-600 hover:bg-brand-700 text-white text-[0.8125rem] font-semibold transition flex items-center gap-1" title="暫時套用到上方全組總表與 KPI 試算（不寫入資料庫）">
               <i class="ph-bold ph-flask"></i>
               <span>${savedSim ? '更新整組試算' : '套用至整組試算（僅檢視）'}</span>
             </button>
-            <button type="button" id="btn-reset-whatif" class="text-[11px] text-brand-700 dark:text-brand-400 hover:underline">重設試算</button>
+            <button type="button" id="btn-reset-whatif" class="text-[0.8125rem] text-brand-700 dark:text-brand-400 hover:underline">重設試算</button>
           </div>
         </div>
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-sm">
           <label class="flex flex-col gap-1">
-            <span class="text-[11px] text-stone-600 dark:text-stone-300">假設實際計畫進度（%）</span>
-            <input type="number" step="0.01" min="0" max="100" id="whatif-actual-progress" value="${initSimActualPct}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono text-xs" />
+            <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">假設實際計畫進度（%）</span>
+            <input type="number" step="0.01" min="0" max="100" id="whatif-actual-progress" value="${initSimActualPct}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono text-sm" />
           </label>
           <label class="flex flex-col gap-1">
-            <span class="text-[11px] text-stone-600 dark:text-stone-300">假設新增請款金額（萬元）</span>
-            <input type="number" step="10" id="whatif-extra-billed" value="${initSimExtraBilled}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono text-xs" />
+            <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">假設新增請款金額（萬元）</span>
+            <input type="number" step="10" id="whatif-extra-billed" value="${initSimExtraBilled}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono text-sm" />
           </label>
           <label class="flex flex-col gap-1">
-            <span class="text-[11px] text-stone-600 dark:text-stone-300">模擬認列進度（<span id="whatif-cap-label" class="font-mono font-semibold text-brand-700 dark:text-brand-400">上限 ${formatPct(calc.M_cap)}</span>）</span>
-            <input type="number" step="0.01" min="0" max="100" id="whatif-custom-progress" value="${initSimCustomProg}" placeholder="留空採試算新上限" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono text-xs" />
+            <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">模擬認列進度（<span id="whatif-cap-label" class="font-mono font-semibold text-brand-700 dark:text-brand-400">上限 ${formatPct(calc.M_cap)}</span>）</span>
+            <input type="number" step="0.01" min="0" max="100" id="whatif-custom-progress" value="${initSimCustomProg}" placeholder="留空採試算新上限" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono text-sm" />
           </label>
           <label class="flex flex-col gap-1">
-            <span class="text-[11px] text-stone-600 dark:text-stone-300">03 委辦進度（%${paidPct03 ? `，已付 ${paidPct03}%` : ''}）</span>
-            <input type="number" step="0.01" min="0" max="100" id="whatif-out03-pct" value="${escapeHtml(initSimOut03)}" ${est03 <= 0 ? 'disabled' : ''} placeholder="${est03 > 0 ? '填月報03累計進度' : '無 03 委外（請先同步）'}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 disabled:bg-stone-100 dark:disabled:bg-stone-800/60 disabled:text-stone-400 font-mono text-xs" />
+            <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">03 委辦進度（%${paidPct03 ? `，已付 ${paidPct03}%` : ''}）</span>
+            <input type="number" step="0.01" min="0" max="100" id="whatif-out03-pct" value="${escapeHtml(initSimOut03)}" ${est03 <= 0 ? 'disabled' : ''} placeholder="${est03 > 0 ? '填月報03累計進度' : '無 03 委外（請先同步）'}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 disabled:bg-stone-100 dark:disabled:bg-stone-800/60 disabled:text-stone-400 font-mono text-sm" />
           </label>
           <label class="flex flex-col gap-1">
-            <span class="text-[11px] text-stone-600 dark:text-stone-300">08 勞務進度（%${paidPct08 ? `，已付 ${paidPct08}%` : ''}）</span>
-            <input type="number" step="0.01" min="0" max="100" id="whatif-out08-pct" value="${escapeHtml(initSimOut08)}" ${est08 <= 0 ? 'disabled' : ''} placeholder="${est08 > 0 ? '填月報08累計進度' : '無 08 勞務（請先同步）'}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 disabled:bg-stone-100 dark:disabled:bg-stone-800/60 disabled:text-stone-400 font-mono text-xs" />
+            <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">08 勞務進度（%${paidPct08 ? `，已付 ${paidPct08}%` : ''}）</span>
+            <input type="number" step="0.01" min="0" max="100" id="whatif-out08-pct" value="${escapeHtml(initSimOut08)}" ${est08 <= 0 ? 'disabled' : ''} placeholder="${est08 > 0 ? '填月報08累計進度' : '無 08 勞務（請先同步）'}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 disabled:bg-stone-100 dark:disabled:bg-stone-800/60 disabled:text-stone-400 font-mono text-sm" />
           </label>
           <label class="flex flex-col gap-1">
-            <span class="text-[11px] text-stone-600 dark:text-stone-300">額外委外應付（萬元，年底暫估）</span>
-            <input type="number" step="10" min="0" id="whatif-extra-payable" value="${initSimExtraPayable}" placeholder="0" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono text-xs" />
+            <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">額外委外應付（萬元，年底暫估）</span>
+            <input type="number" step="10" min="0" id="whatif-extra-payable" value="${initSimExtraPayable}" placeholder="0" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 font-mono text-sm" />
           </label>
         </div>
-        <div id="whatif-gates-summary" class="text-[11px] text-stone-600 dark:text-stone-300 bg-white/75 dark:bg-stone-900/60 px-2.5 py-1.5 rounded border border-stone-200/80 dark:border-stone-700/70 font-mono"></div>
-        <div id="whatif-outsourcing-summary" class="hidden text-[11px] text-brand-800 dark:text-brand-300 bg-white/70 dark:bg-stone-900/60 px-2.5 py-1.5 rounded border border-brand-200/70 dark:border-brand-800/50 font-mono"></div>
-        <div id="whatif-cap-warning" class="hidden text-[11px] text-amber-700 dark:text-amber-300 font-medium"></div>
-        <div id="whatif-result-strip" class="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1 text-xs"></div>
+        <div id="whatif-gates-summary" class="text-[0.8125rem] text-stone-600 dark:text-stone-300 bg-white/75 dark:bg-stone-900/60 px-2.5 py-1.5 rounded border border-stone-200/80 dark:border-stone-700/70 font-mono"></div>
+        <div id="whatif-outsourcing-summary" class="hidden text-[0.8125rem] text-brand-800 dark:text-brand-300 bg-white/70 dark:bg-stone-900/60 px-2.5 py-1.5 rounded border border-brand-200/70 dark:border-brand-800/50 font-mono"></div>
+        <div id="whatif-cap-warning" class="hidden text-[0.8125rem] text-amber-700 dark:text-amber-300 font-medium"></div>
+        <div id="whatif-result-strip" class="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1 text-sm"></div>
       </div>
 
       <!-- Collapsible Edit Form (Admin-only; Closed by default) -->
@@ -734,67 +734,67 @@ function renderProjectDetailPanel(proj) {
           ? `
       <details class="rounded-lg bg-white dark:bg-stone-900/70 border border-stone-200 dark:border-stone-800 overflow-hidden">
         <summary class="flex items-center justify-between px-3.5 py-2.5 cursor-pointer select-none hover:bg-stone-50/80 dark:hover:bg-stone-800/40 transition">
-          <span class="text-xs font-semibold text-stone-800 dark:text-stone-100 flex items-center gap-1.5">
-            <i class="ph-bold ph-caret-down chevron-rotate text-stone-400 transition-transform"></i>
+          <span class="text-sm font-semibold text-stone-800 dark:text-stone-100 flex items-center gap-1.5">
+            <i class="ph-bold ph-caret-down chevron-rotate text-stone-600 dark:text-stone-300 transition-transform"></i>
             更新計畫數據（管理員完整權限）
-            <span class="text-[10px] font-normal text-stone-400 ml-1">點擊展開編輯</span>
+            <span class="text-xs font-normal text-stone-600 dark:text-stone-300 ml-1">點擊展開編輯</span>
           </span>
-          <span class="text-[11px] text-stone-400">全組人數上限：${cachedSettings.unitHeadcountLimit} 人</span>
+          <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">全組人數上限：${cachedSettings.unitHeadcountLimit} 人</span>
         </summary>
         <form id="project-edit-form" class="p-3.5 pt-3 border-t border-stone-200/80 dark:border-stone-800 space-y-3">
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-sm">
             <label class="flex flex-col gap-1">
-              <span class="text-[11px] text-stone-600 dark:text-stone-300 font-medium">本年度計畫人數</span>
+              <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300 font-medium">本年度計畫人數</span>
               <input type="number" step="0.5" min="0" name="headcount" value="${proj.headcount}" class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono text-right" />
             </label>
             <label class="flex flex-col gap-1">
-              <span class="text-[11px] text-stone-600 dark:text-stone-300">部門服務費（元）</span>
+              <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">部門服務費（元）</span>
               <input type="text" inputmode="numeric" data-money-input name="deptServiceFee" value="${formatMoney(proj.deptServiceFee)}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono text-right" />
             </label>
             <label class="flex flex-col gap-1">
-              <span class="text-[11px] text-stone-600 dark:text-stone-300">實際計畫進度（%）</span>
+              <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">實際計畫進度（%）</span>
               <input type="number" step="0.01" name="actualProgressPct" value="${(proj.actualProgress * 100).toFixed(2)}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono text-right" />
             </label>
             <label class="flex flex-col gap-1">
-              <span class="text-[11px] text-stone-600 dark:text-stone-300">最新實際認列進度（%）</span>
+              <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">最新實際認列進度（%）</span>
               <input type="number" step="0.01" min="0" max="100" name="customRecognizedProgressPct" value="${proj.customRecognizedProgress !== null && proj.customRecognizedProgress !== undefined ? (proj.customRecognizedProgress * 100).toFixed(2) : ''}" placeholder="留空採 BR208 上限" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono text-right" />
             </label>
             <label class="flex flex-col gap-1">
-              <span class="text-[11px] text-stone-600 dark:text-stone-300">至去年累計認列（元）</span>
+              <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">至去年累計認列（元）</span>
               <input type="text" inputmode="numeric" data-money-input name="prevYearCumRecognized" value="${formatMoney(proj.prevYearCumRecognized)}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono text-right" />
             </label>
             <label class="flex flex-col gap-1">
-              <span class="text-[11px] text-stone-600 dark:text-stone-300">累計實支成本（元）</span>
+              <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">累計實支成本（元）</span>
               <input type="text" inputmode="numeric" data-money-input name="cumActualCost" value="${formatMoney(proj.cumActualCost)}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono text-right" />
             </label>
             <label class="flex flex-col gap-1">
-              <span class="text-[11px] text-stone-600 dark:text-stone-300">至去年累計成本（元）</span>
+              <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">至去年累計成本（元）</span>
               <input type="text" inputmode="numeric" data-money-input name="prevYearCumCost" value="${formatMoney(proj.prevYearCumCost)}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono text-right" />
             </label>
             <label class="flex flex-col gap-1">
-              <span class="text-[11px] text-stone-600 dark:text-stone-300">委外應付暫估（元）</span>
+              <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">委外應付暫估（元）</span>
               <input type="text" inputmode="numeric" data-money-input name="outsourcingPayable" value="${formatMoney(proj.outsourcingPayable)}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono text-right" />
             </label>
             <label class="flex flex-col gap-1">
-              <span class="text-[11px] text-stone-600 dark:text-stone-300">累計已請款金額（元）</span>
+              <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">累計已請款金額（元）</span>
               <input type="text" inputmode="numeric" data-money-input name="cumBilledAmount" value="${formatMoney(proj.cumBilledAmount)}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono text-right" />
             </label>
             <label class="flex flex-col gap-1">
-              <span class="text-[11px] text-stone-600 dark:text-stone-300">累計已收款金額（元）</span>
+              <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">累計已收款金額（元）</span>
               <input type="text" inputmode="numeric" data-money-input name="cumCollectedAmount" value="${formatMoney(proj.cumCollectedAmount)}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono text-right" />
             </label>
             <label class="flex flex-col gap-1">
-              <span class="text-[11px] text-stone-600 dark:text-stone-300">委外預估結算（元）</span>
+              <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">委外預估結算（元）</span>
               <input type="text" inputmode="numeric" data-money-input name="outsourcingEstSettlement" value="${formatMoney(proj.outsourcingEstSettlement)}" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono text-right" />
             </label>
             <label class="flex flex-col gap-1">
-              <span class="text-[11px] text-stone-600 dark:text-stone-300">主辦（連動指派檢視權限）</span>
+              <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">主辦（連動指派檢視權限）</span>
               <select name="pmSelect" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">
                 ${pmOptionsHtml}
               </select>
             </label>
             <label class="flex flex-col gap-1">
-              <span class="text-[11px] text-stone-600 dark:text-stone-300">計畫狀態</span>
+              <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">計畫狀態</span>
               <select name="status" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">
                 <option value="active" ${proj.status === 'active' ? 'selected' : ''}>進行中</option>
                 <option value="archived" ${proj.status === 'archived' ? 'selected' : ''}>已結案</option>
@@ -802,14 +802,14 @@ function renderProjectDetailPanel(proj) {
             </label>
           </div>
 
-          <label class="flex flex-col gap-1 text-xs">
-            <span class="text-[11px] text-stone-600 dark:text-stone-300">執行備註</span>
+          <label class="flex flex-col gap-1 text-sm">
+            <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">執行備註</span>
             <input type="text" name="notes" value="${escapeHtml(proj.notes)}" placeholder="例：9、10月估驗款預計下週請款..." class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950" />
           </label>
 
           <div class="flex items-center justify-between pt-1">
-            <button type="button" id="btn-delete-project" class="px-2.5 py-1.5 rounded-md text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition">刪除此計畫</button>
-            <button type="submit" class="px-4 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold transition">儲存更新</button>
+            <button type="button" id="btn-delete-project" class="px-2.5 py-1.5 rounded-md text-sm text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition">刪除此計畫</button>
+            <button type="submit" class="px-4 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold transition">儲存更新</button>
           </div>
         </form>
       </details>
@@ -916,23 +916,23 @@ function renderProjectDetailPanel(proj) {
     if (strip) {
       strip.innerHTML = `
         <div class="p-2 rounded bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-700">
-          <div class="text-[10px] text-stone-400">採用認列進度 (上限 ${formatPct(sim.M_cap)})</div>
+          <div class="text-xs text-stone-600 dark:text-stone-300">採用認列進度 (上限 ${formatPct(sim.M_cap)})</div>
           <div class="font-mono font-bold text-stone-900 dark:text-stone-100">${formatPct(sim.M)}</div>
         </div>
         <div class="p-2 rounded bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-700">
-          <div class="text-[10px] text-stone-400">試算年度認列</div>
+          <div class="text-xs text-stone-600 dark:text-stone-300">試算年度認列</div>
           <div class="font-mono font-bold text-stone-900 dark:text-stone-100" title="NT$ ${formatMoney(sim.F)}">${formatWan(sim.F)}</div>
         </div>
         <div class="p-2 rounded bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-700">
-          <div class="text-[10px] text-stone-400">試算年度達成值 (${diffK >= 0 ? '+' : ''}${formatWan(diffK)})</div>
+          <div class="text-xs text-stone-600 dark:text-stone-300">試算年度達成值 (${diffK >= 0 ? '+' : ''}${formatWan(diffK)})</div>
           <div class="font-mono font-bold ${sim.K >= 0 ? 'text-brand-700 dark:text-brand-400' : 'text-rose-600'}" title="NT$ ${formatMoney(sim.K)}">${formatWan(sim.K)}</div>
         </div>
         <div class="p-2 rounded bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-700">
-          <div class="text-[10px] text-stone-400">試算累積達成值</div>
+          <div class="text-xs text-stone-600 dark:text-stone-300">試算累積達成值</div>
           <div class="font-mono font-bold ${sim.cumK >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600'}" title="NT$ ${formatMoney(sim.cumK)}">${formatWan(sim.cumK)}</div>
         </div>
         <div class="p-2 rounded bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-700">
-          <div class="text-[10px] text-stone-400">試算人均獲利</div>
+          <div class="text-xs text-stone-600 dark:text-stone-300">試算人均獲利</div>
           <div class="font-mono font-bold text-stone-900 dark:text-stone-100" title="NT$ ${formatMoney(sim.L)}">${formatWan(sim.L)}</div>
         </div>
       `;

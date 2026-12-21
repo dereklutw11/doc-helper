@@ -150,7 +150,7 @@ function renderSelectedSpecPills() {
     .map(sp => {
       const ver = Math.max(1, Number(sp.version || 1));
       return `
-        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand-100/80 dark:bg-brand-900/50 text-brand-900 dark:text-brand-200 text-[10px] font-medium max-w-full">
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand-100/80 dark:bg-brand-900/50 text-brand-900 dark:text-brand-200 text-xs font-medium max-w-full">
           <span class="font-mono font-semibold shrink-0">${escapeHtml(sp.projectTag)}</span>
           <span class="truncate max-w-[120px]" title="${escapeHtml(sp.title)}">${escapeHtml(sp.title)}</span>
           <span class="font-mono opacity-80 shrink-0">v${ver}</span>
@@ -179,13 +179,13 @@ function renderProjectFilterMenu(keyword = '') {
     : ordered.slice(0, 10);
 
   if (filtered.length === 0) {
-    menu.innerHTML = `<div class="px-3 py-2 text-[11px] text-stone-400 text-center">${q ? '找不到符合的施工標案' : '尚無任何施工標案'}</div>`;
+    menu.innerHTML = `<div class="px-3 py-2 text-[0.8125rem] text-stone-600 dark:text-stone-300 text-center">${q ? '找不到符合的施工標案' : '尚無任何施工標案'}</div>`;
     return;
   }
 
   const hint =
     !q && ordered.length > 10
-      ? `<div class="px-2.5 py-1 text-[10px] text-stone-400 border-t border-stone-100 dark:border-stone-800">預設顯示最新 10 件（共 ${ordered.length} 件），輸入關鍵字可搜尋全部標案</div>`
+      ? `<div class="px-2.5 py-1 text-xs text-stone-600 dark:text-stone-300 border-t border-stone-100 dark:border-stone-800">預設顯示最新 10 件（共 ${ordered.length} 件），輸入關鍵字可搜尋全部標案</div>`
       : '';
 
   menu.innerHTML =
@@ -198,7 +198,7 @@ function renderProjectFilterMenu(keyword = '') {
         return `
           <div data-pick-spec-project="${escapeHtml(p.projectTag)}" class="px-2.5 py-1.5 cursor-pointer flex items-center justify-between gap-2 ${cls}">
             <span class="truncate">${escapeHtml(p.projectTag)}</span>
-            <span class="text-[10px] font-mono text-stone-400 shrink-0">${p.count} 份</span>
+            <span class="text-xs font-mono text-stone-600 dark:text-stone-300 shrink-0">${p.count} 份</span>
           </div>
         `;
       })
@@ -228,7 +228,7 @@ export function renderTenderSpecsSelector() {
   if (cachedSpecs.length === 0) {
     filterWrap?.classList.add('hidden');
     headerEl?.classList.add('hidden');
-    listEl.innerHTML = `<div class="text-[11px] text-stone-400 py-2 text-center">尚無儲存的標案招標規範，點擊右上角「+ 上傳規範」建立後，全組皆可直接選取套用。</div>`;
+    listEl.innerHTML = `<div class="text-[0.8125rem] text-stone-600 dark:text-stone-300 py-2 text-center">尚無儲存的標案招標規範，點擊右上角「+ 上傳規範」建立後，全組皆可直接選取套用。</div>`;
     return;
   }
 
@@ -249,7 +249,7 @@ export function renderTenderSpecsSelector() {
   }
 
   if (projectSpecs.length === 0) {
-    listEl.innerHTML = `<div class="text-[11px] text-stone-400 py-2 text-center">請先於上方選取施工標案，或點「+ 上傳規範」建立。</div>`;
+    listEl.innerHTML = `<div class="text-[0.8125rem] text-stone-600 dark:text-stone-300 py-2 text-center">請先於上方選取施工標案，或點「+ 上傳規範」建立。</div>`;
     return;
   }
 
@@ -273,22 +273,22 @@ export function renderTenderSpecsSelector() {
       ].filter(Boolean);
 
       return `
-        <div class="flex items-start justify-between gap-2 px-2 py-1.5 rounded-md bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-700 text-[11px]">
+        <div class="flex items-start justify-between gap-2 px-2 py-1.5 rounded-md bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-700 text-[0.8125rem]">
           <label class="flex items-start gap-1.5 min-w-0 flex-1 cursor-pointer">
             <input type="checkbox" data-spec-toggle="${sp.id}" ${checked} class="accent-brand-600 rounded shrink-0 mt-0.5" />
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1.5 min-w-0">
                 <span class="truncate text-stone-800 dark:text-stone-100 font-medium" title="${escapeHtml(sp.fileName ? `${sp.title}（${sp.fileName}）` : sp.title)}">${escapeHtml(sp.title)}</span>
-                <button type="button" data-spec-history="${sp.id}" class="px-1 py-0.2 rounded bg-stone-100 dark:bg-stone-800 hover:bg-brand-100 dark:hover:bg-brand-900/50 text-stone-600 dark:text-stone-300 font-mono text-[9px] shrink-0 transition" title="查看版本歷史紀錄">v${ver}</button>
+                <button type="button" data-spec-history="${sp.id}" class="px-1 py-0.2 rounded bg-stone-100 dark:bg-stone-800 hover:bg-brand-100 dark:hover:bg-brand-900/50 text-stone-600 dark:text-stone-300 font-mono text-xs shrink-0 transition" title="查看版本歷史紀錄">v${ver}</button>
               </div>
-              <div class="text-[10px] text-stone-400 truncate mt-0.5" title="${escapeHtml(metaBits.join(' ｜ '))}">${escapeHtml(metaBits.join(' ｜ '))}</div>
+              <div class="text-xs text-stone-600 dark:text-stone-300 truncate mt-0.5" title="${escapeHtml(metaBits.join(' ｜ '))}">${escapeHtml(metaBits.join(' ｜ '))}</div>
             </div>
           </label>
           <div class="flex items-center gap-0.5 shrink-0">
-            <button type="button" data-spec-history="${sp.id}" class="text-stone-400 hover:text-brand-600 dark:hover:text-brand-400 px-1 text-[10px]" title="版本歷史">歷史</button>
+            <button type="button" data-spec-history="${sp.id}" class="text-stone-600 dark:text-stone-300 hover:text-brand-600 dark:hover:text-brand-400 px-1 text-xs" title="版本歷史">歷史</button>
             ${
               canDel
-                ? `<button type="button" data-spec-delete="${sp.id}" class="text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 px-1" title="刪除此規範">✕</button>`
+                ? `<button type="button" data-spec-delete="${sp.id}" class="text-stone-600 dark:text-stone-300 hover:text-rose-600 dark:hover:text-rose-400 px-1" title="刪除此規範">✕</button>`
                 : ''
             }
           </div>
@@ -461,59 +461,59 @@ export function renderReviewSheetEditor(reviewSheet) {
           .map(
             (item, idx) => `
           <tr data-review-row="${idx}" class="align-top border-b border-stone-200 dark:border-stone-800">
-            <td class="p-2 text-center font-mono text-xs text-stone-600 dark:text-stone-300 w-12">${idx + 1}</td>
+            <td class="p-2 text-center font-mono text-sm text-stone-600 dark:text-stone-300 w-12">${idx + 1}</td>
             <td class="p-1.5 w-32">
-              <input type="text" data-review-field="pageRef" data-idx="${idx}" value="${escapeHtml(item.pageRef || '')}" placeholder="例：P.12 / 表3-1" class="w-full px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-xs font-mono" />
+              <input type="text" data-review-field="pageRef" data-idx="${idx}" value="${escapeHtml(item.pageRef || '')}" placeholder="例：P.12 / 表3-1" class="w-full px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-sm font-mono" />
             </td>
             <td class="p-1.5">
-              <textarea rows="2" data-review-field="comment" data-idx="${idx}" class="w-full px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-xs leading-relaxed resize-y">${escapeHtml(item.comment || '')}</textarea>
+              <textarea rows="2" data-review-field="comment" data-idx="${idx}" class="w-full px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-sm leading-relaxed resize-y">${escapeHtml(item.comment || '')}</textarea>
             </td>
             <td class="p-1.5 w-28">
-              <input type="text" data-review-field="remark" data-idx="${idx}" value="${escapeHtml(item.remark || '')}" placeholder="重大/一般" class="w-full px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-xs" />
+              <input type="text" data-review-field="remark" data-idx="${idx}" value="${escapeHtml(item.remark || '')}" placeholder="重大/一般" class="w-full px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-sm" />
             </td>
             <td class="p-1.5 w-8 text-center">
-              <button type="button" data-review-del="${idx}" class="text-stone-400 hover:text-rose-600 text-xs" title="刪除此列">✕</button>
+              <button type="button" data-review-del="${idx}" class="text-stone-600 dark:text-stone-300 hover:text-rose-600 text-sm" title="刪除此列">✕</button>
             </td>
           </tr>`
           )
           .join('')
-      : `<tr><td colspan="5" class="p-6 text-center text-xs text-stone-400">尚無審查意見，可點擊下方「+ 新增一筆意見」手動補充</td></tr>`;
+      : `<tr><td colspan="5" class="p-6 text-center text-sm text-stone-600 dark:text-stone-300">尚無審查意見，可點擊下方「+ 新增一筆意見」手動補充</td></tr>`;
 
   box.innerHTML = `
     <div class="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50/60 dark:bg-stone-950/40 p-3.5 space-y-3">
       <div class="flex items-center justify-between flex-wrap gap-2">
-        <span class="text-xs font-bold text-stone-800 dark:text-stone-100">計畫審查意見表（可直接編輯各欄，匯出 Word／PDF 自動套用貴組制式範本）</span>
-        <button type="button" id="btn-add-review-row" class="px-2.5 py-1 rounded-md bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-semibold transition">+ 新增一筆意見</button>
+        <span class="text-sm font-bold text-stone-800 dark:text-stone-100">計畫審查意見表（可直接編輯各欄，匯出 Word／PDF 自動套用貴組制式範本）</span>
+        <button type="button" id="btn-add-review-row" class="px-2.5 py-1 rounded-md bg-brand-600 hover:bg-brand-700 text-white text-[0.8125rem] font-semibold transition">+ 新增一筆意見</button>
       </div>
-      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-sm">
         <label class="flex flex-col gap-0.5">
-          <span class="text-[10px] text-stone-500">工程名稱</span>
-          <input type="text" data-sheet-meta="projectName" value="${escapeHtml(sheet.projectName)}" class="px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-xs" />
+          <span class="text-xs text-stone-600 dark:text-stone-300">工程名稱</span>
+          <input type="text" data-sheet-meta="projectName" value="${escapeHtml(sheet.projectName)}" class="px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-sm" />
         </label>
         <label class="flex flex-col gap-0.5">
-          <span class="text-[10px] text-stone-500">主辦機關</span>
-          <input type="text" data-sheet-meta="agencyName" value="${escapeHtml(sheet.agencyName)}" class="px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-xs" />
+          <span class="text-xs text-stone-600 dark:text-stone-300">主辦機關</span>
+          <input type="text" data-sheet-meta="agencyName" value="${escapeHtml(sheet.agencyName)}" class="px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-sm" />
         </label>
         <label class="flex flex-col gap-0.5">
-          <span class="text-[10px] text-stone-500">監造單位</span>
-          <input type="text" data-sheet-meta="supervisorUnit" value="${escapeHtml(sheet.supervisorUnit)}" class="px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-xs" />
+          <span class="text-xs text-stone-600 dark:text-stone-300">監造單位</span>
+          <input type="text" data-sheet-meta="supervisorUnit" value="${escapeHtml(sheet.supervisorUnit)}" class="px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-sm" />
         </label>
         <label class="flex flex-col gap-0.5">
-          <span class="text-[10px] text-stone-500">承攬廠商</span>
-          <input type="text" data-sheet-meta="contractorName" value="${escapeHtml(sheet.contractorName)}" class="px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-xs" />
+          <span class="text-xs text-stone-600 dark:text-stone-300">承攬廠商</span>
+          <input type="text" data-sheet-meta="contractorName" value="${escapeHtml(sheet.contractorName)}" class="px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-sm" />
         </label>
         <label class="flex flex-col gap-0.5">
-          <span class="text-[10px] text-stone-500">審查項目</span>
-          <input type="text" data-sheet-meta="reviewItem" value="${escapeHtml(sheet.reviewItem)}" class="px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-xs" />
+          <span class="text-xs text-stone-600 dark:text-stone-300">審查項目</span>
+          <input type="text" data-sheet-meta="reviewItem" value="${escapeHtml(sheet.reviewItem)}" class="px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-sm" />
         </label>
         <div class="grid grid-cols-2 gap-1.5">
           <label class="flex flex-col gap-0.5">
-            <span class="text-[10px] text-stone-500">送審日期</span>
-            <input type="text" data-sheet-meta="submitDate" value="${escapeHtml(sheet.submitDate)}" class="px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-xs" />
+            <span class="text-xs text-stone-600 dark:text-stone-300">送審日期</span>
+            <input type="text" data-sheet-meta="submitDate" value="${escapeHtml(sheet.submitDate)}" class="px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-sm" />
           </label>
           <label class="flex flex-col gap-0.5">
-            <span class="text-[10px] text-stone-500">送審版次</span>
-            <input type="text" data-sheet-meta="submitVersion" value="${escapeHtml(sheet.submitVersion)}" class="px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-xs" />
+            <span class="text-xs text-stone-600 dark:text-stone-300">送審版次</span>
+            <input type="text" data-sheet-meta="submitVersion" value="${escapeHtml(sheet.submitVersion)}" class="px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-sm" />
           </label>
         </div>
       </div>
@@ -521,7 +521,7 @@ export function renderReviewSheetEditor(reviewSheet) {
       <div class="overflow-x-auto rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900">
         <table class="w-full text-left border-collapse">
           <thead>
-            <tr class="bg-stone-100/90 dark:bg-stone-800/80 border-b border-stone-200 dark:border-stone-700 text-[11px] text-stone-600 dark:text-stone-300">
+            <tr class="bg-stone-100/90 dark:bg-stone-800/80 border-b border-stone-200 dark:border-stone-700 text-[0.8125rem] text-stone-600 dark:text-stone-300">
               <th class="py-2 px-2 text-center w-12">序號</th>
               <th class="py-2 px-2 w-32">頁碼或圖表編號</th>
               <th class="py-2 px-2">審查意見</th>
@@ -597,20 +597,20 @@ function renderExistingProjectFiles(projectTag) {
   const files = cachedSpecs.filter(s => s.projectTag === tag);
   box.classList.remove('hidden');
   if (files.length === 0) {
-    box.innerHTML = `<div class="text-[11px] text-stone-400">此標案目前尚未上傳任何規範文件。</div>`;
+    box.innerHTML = `<div class="text-[0.8125rem] text-stone-600 dark:text-stone-300">此標案目前尚未上傳任何規範文件。</div>`;
     return;
   }
   box.innerHTML = `
-    <div class="text-[11px] font-semibold text-stone-700 dark:text-stone-200 mb-1">「${escapeHtml(tag)}」目前已上傳文件（共 ${files.length} 份，重複或較舊版次將自動警示）：</div>
+    <div class="text-[0.8125rem] font-semibold text-stone-700 dark:text-stone-200 mb-1">「${escapeHtml(tag)}」目前已上傳文件（共 ${files.length} 份，重複或較舊版次將自動警示）：</div>
     <div class="space-y-1 max-h-28 overflow-y-auto custom-scrollbar">
       ${files
         .map(f => {
           const ts = formatShortTimestamp(f.updatedAt);
           const uploader = f.uploadedByName || f.uploadedBy || '未知';
           const docTag = [f.docVersionLabel, f.docDate].filter(Boolean).join(' / ');
-          return `<div class="flex items-center justify-between gap-2 text-[11px] bg-white dark:bg-stone-900 px-2 py-1 rounded border border-stone-200/70 dark:border-stone-700">
+          return `<div class="flex items-center justify-between gap-2 text-[0.8125rem] bg-white dark:bg-stone-900 px-2 py-1 rounded border border-stone-200/70 dark:border-stone-700">
             <span class="truncate text-stone-700 dark:text-stone-200" title="${escapeHtml(f.fileName || f.title)}">${escapeHtml(f.title)}</span>
-            <span class="shrink-0 font-mono text-[10px] text-stone-500">
+            <span class="shrink-0 font-mono text-xs text-stone-600 dark:text-stone-300">
               <span class="px-1 py-0.2 rounded bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 font-semibold mr-1">v${Math.max(1, Number(f.version || 1))}</span>${docTag ? `<span class="mr-1">${escapeHtml(docTag)}</span>` : ''}${escapeHtml(uploader)} ｜ ${escapeHtml(ts)}
             </span>
           </div>`;
@@ -726,7 +726,7 @@ async function openSpecRevisionsModal(specId) {
   if (titleEl) {
     titleEl.textContent = spec ? `版本歷史：${spec.projectTag} — ${spec.title}` : '規範版本歷史紀錄';
   }
-  listEl.innerHTML = '<div class="py-6 text-center text-stone-400">正在載入版本歷史...</div>';
+  listEl.innerHTML = '<div class="py-6 text-center text-stone-600 dark:text-stone-300">正在載入版本歷史...</div>';
   modal.classList.remove('hidden');
 
   try {
@@ -737,7 +737,7 @@ async function openSpecRevisionsModal(specId) {
     const data = await res.json();
     const revisions = Array.isArray(data.revisions) ? data.revisions : [];
     if (revisions.length === 0) {
-      listEl.innerHTML = `<div class="py-6 text-center text-stone-400">此規範目前尚無多版次歷史紀錄${spec ? `（目前 v${spec.version}，由 ${escapeHtml(spec.uploadedByName || spec.uploadedBy || '未知')} 於 ${escapeHtml(formatSpecTimestamp(spec.updatedAt))} 上傳）` : ''}</div>`;
+      listEl.innerHTML = `<div class="py-6 text-center text-stone-600 dark:text-stone-300">此規範目前尚無多版次歷史紀錄${spec ? `（目前 v${spec.version}，由 ${escapeHtml(spec.uploadedByName || spec.uploadedBy || '未知')} 於 ${escapeHtml(formatSpecTimestamp(spec.updatedAt))} 上傳）` : ''}</div>`;
       return;
     }
     listEl.innerHTML = revisions
@@ -747,13 +747,13 @@ async function openSpecRevisionsModal(specId) {
           <div class="p-2.5 rounded-lg bg-stone-50 dark:bg-stone-800/60 border border-stone-200/80 dark:border-stone-700 space-y-1">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1.5">
-                <span class="px-1.5 py-0.5 rounded bg-brand-100 dark:bg-brand-900/50 text-brand-800 dark:text-brand-200 font-mono text-[10px] font-bold">v${r.version}</span>
+                <span class="px-1.5 py-0.5 rounded bg-brand-100 dark:bg-brand-900/50 text-brand-800 dark:text-brand-200 font-mono text-xs font-bold">v${r.version}</span>
                 <span class="font-semibold text-stone-800 dark:text-stone-100">${escapeHtml(r.uploadedByName || r.uploadedBy || '未知')}</span>
-                ${r.note ? `<span class="text-[10px] text-amber-700 dark:text-amber-300">(${escapeHtml(r.note)})</span>` : ''}
+                ${r.note ? `<span class="text-xs text-amber-700 dark:text-amber-300">(${escapeHtml(r.note)})</span>` : ''}
               </div>
-              <span class="font-mono text-[10px] text-stone-500">${escapeHtml(formatSpecTimestamp(r.createdAt))}</span>
+              <span class="font-mono text-xs text-stone-600 dark:text-stone-300">${escapeHtml(formatSpecTimestamp(r.createdAt))}</span>
             </div>
-            <div class="text-[11px] text-stone-600 dark:text-stone-300 flex flex-wrap gap-x-3 gap-y-0.5">
+            <div class="text-[0.8125rem] text-stone-600 dark:text-stone-300 flex flex-wrap gap-x-3 gap-y-0.5">
               <span>檔名：${escapeHtml(r.fileName || '-')}</span>
               ${docTag ? `<span>文件標記：${escapeHtml(docTag)}</span>` : ''}
               <span>字數：${Number(r.charCount || 0).toLocaleString('zh-TW')} 字</span>
@@ -965,7 +965,7 @@ export function bindTenderSpecsEvents() {
             .slice(0, 5)
             .map(
               m =>
-                `<button type="button" data-use-similar-tag="${escapeHtml(m)}" class="px-2 py-0.5 rounded bg-amber-200/80 dark:bg-amber-900/70 hover:bg-amber-300 text-amber-950 dark:text-amber-100 font-semibold text-[11px] transition">${escapeHtml(m)}</button>`
+                `<button type="button" data-use-similar-tag="${escapeHtml(m)}" class="px-2 py-0.5 rounded bg-amber-200/80 dark:bg-amber-900/70 hover:bg-amber-300 text-amber-950 dark:text-amber-100 font-semibold text-[0.8125rem] transition">${escapeHtml(m)}</button>`
             )
             .join('')}
         </div>

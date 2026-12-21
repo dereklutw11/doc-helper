@@ -104,7 +104,7 @@ export function renderTranscriptView(segments, speakerMap = {}) {
 
   if (!hasSegments) {
     if (mapEl) mapEl.innerHTML = '';
-    if (listEl) listEl.innerHTML = `<div class="p-6 rounded-lg bg-stone-50 dark:bg-stone-800/40 text-stone-400 text-center">尚無語音逐字稿</div>`;
+    if (listEl) listEl.innerHTML = `<div class="p-6 rounded-lg bg-stone-50 dark:bg-stone-800/40 text-stone-600 dark:text-stone-300 text-center">尚無語音逐字稿</div>`;
     return;
   }
 
@@ -117,10 +117,10 @@ export function renderTranscriptView(segments, speakerMap = {}) {
       .map(sp => {
         const currentName = speakerMap[sp] || '';
         return `
-          <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-[11px]">
+          <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-[0.8125rem]">
             <span class="font-semibold text-brand-700 dark:text-brand-400 shrink-0">${escapeHtml(sp)}</span>
-            <span class="text-stone-400">→</span>
-            <input type="text" data-speaker-input="${escapeHtml(sp)}" value="${escapeHtml(currentName)}" placeholder="輸入姓名/職稱" class="w-24 bg-transparent text-stone-800 dark:text-stone-100 outline-none placeholder:text-stone-400" />
+            <span class="text-stone-600 dark:text-stone-300">→</span>
+            <input type="text" data-speaker-input="${escapeHtml(sp)}" value="${escapeHtml(currentName)}" placeholder="輸入姓名/職稱" class="w-24 bg-transparent text-stone-800 dark:text-stone-100 outline-none placeholder:text-stone-500 dark:placeholder:text-stone-500 dark:placeholder:text-stone-400" />
           </label>
         `;
       })
@@ -142,23 +142,23 @@ export function renderTranscriptView(segments, speakerMap = {}) {
 
         return `
           <div class="p-2.5 rounded-lg bg-stone-50/80 dark:bg-stone-800/50 border border-stone-200/80 dark:border-stone-700/70 flex items-start gap-2.5">
-            <button type="button" data-seek-sec="${escapeHtml(seg.startSec)}" title="點擊從 ${escapeHtml(seg.timestamp)} 開始播放" class="shrink-0 px-2 py-1 rounded-md bg-brand-50 dark:bg-brand-900/50 hover:bg-brand-100 dark:hover:bg-brand-900/70 text-brand-700 dark:text-brand-400 font-mono text-[11px] font-semibold flex items-center gap-1 transition mt-0.5">
-              <i class="ph-fill ph-play text-[10px]"></i>
+            <button type="button" data-seek-sec="${escapeHtml(seg.startSec)}" title="點擊從 ${escapeHtml(seg.timestamp)} 開始播放" class="shrink-0 px-2 py-1 rounded-md bg-brand-50 dark:bg-brand-900/50 hover:bg-brand-100 dark:hover:bg-brand-900/70 text-brand-700 dark:text-brand-400 font-mono text-[0.8125rem] font-semibold flex items-center gap-1 transition mt-0.5">
+              <i class="ph-fill ph-play text-xs"></i>
               <span>${escapeHtml(seg.timestamp)}</span>
             </button>
             <div class="min-w-0 flex-1 flex flex-col gap-1.5">
               <div class="flex items-center justify-between gap-2">
-                <select data-segment-speaker-idx="${idx}" aria-label="切換此句發言人" class="px-2 py-0.5 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-stone-800 dark:text-stone-100 font-semibold text-[11px] outline-none focus:border-brand-600 dark:focus:border-brand-400 cursor-pointer">
+                <select data-segment-speaker-idx="${idx}" aria-label="切換此句發言人" class="px-2 py-0.5 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-stone-800 dark:text-stone-100 font-semibold text-[0.8125rem] outline-none focus:border-brand-600 dark:focus:border-brand-400 cursor-pointer">
                   ${optionsHtml}
                   <option value="__ADD_NEW__">+ 新增發言人...</option>
                 </select>
-                <span class="text-[10px] text-stone-400 dark:text-stone-500">可直接點字修正</span>
+                <span class="text-xs text-stone-600 dark:text-stone-300">可直接點字修正</span>
               </div>
               <textarea
                 data-segment-text-idx="${idx}"
                 rows="${approxRows}"
                 aria-label="編輯此句逐字稿"
-                class="w-full px-2 py-1 rounded-md bg-transparent hover:bg-white/70 dark:hover:bg-stone-900/50 focus:bg-white dark:focus:bg-stone-900 border border-transparent focus:border-brand-600 dark:focus:border-brand-400 text-xs text-stone-800 dark:text-stone-100 leading-relaxed outline-none resize-y transition"
+                class="w-full px-2 py-1 rounded-md bg-transparent hover:bg-white/70 dark:hover:bg-stone-900/50 focus:bg-white dark:focus:bg-stone-900 border border-transparent focus:border-brand-600 dark:focus:border-brand-400 text-sm text-stone-800 dark:text-stone-100 leading-relaxed outline-none resize-y transition"
               >${escapeHtml(seg.text)}</textarea>
             </div>
           </div>
@@ -189,8 +189,8 @@ function updateTabBadge(elId, count, highlightClass) {
   el.textContent = String(count);
   el.className =
     count > 0
-      ? `px-1.5 py-0.2 rounded-full text-[10px] font-semibold ${highlightClass}`
-      : 'px-1.5 py-0.2 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400 text-[10px] font-semibold';
+      ? `px-1.5 py-0.2 rounded-full text-xs font-semibold ${highlightClass}`
+      : 'px-1.5 py-0.2 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 text-xs font-semibold';
 }
 
 function setExportButtonsEnabled(enabled) {
@@ -215,7 +215,7 @@ export function resetAuditDashboardUI() {
 
   const statusBadge = document.getElementById('audit-status-badge');
   statusBadge.textContent = '待檢核';
-  statusBadge.className = 'px-2 py-0.5 text-[11px] font-semibold rounded-md bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300';
+  statusBadge.className = 'px-2 py-0.5 text-[0.8125rem] font-semibold rounded-md bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300';
 
   const spec = MODE_SPECS[appState.currentMode];
   document.getElementById('audit-summary').textContent = `於左側輸入內容或上傳檔案，點擊「${spec.buttonText}」即可查看結果。`;
@@ -233,13 +233,13 @@ export function resetAuditDashboardUI() {
   document.getElementById('metric-typos').textContent = '待檢核';
   const privEl = document.getElementById('metric-privacy');
   privEl.textContent = '待檢核';
-  privEl.className = 'text-xs font-semibold text-stone-800 dark:text-stone-100 mt-0.5';
+  privEl.className = 'text-sm font-semibold text-stone-800 dark:text-stone-100 mt-0.5';
 
   updateTabBadge('tab-badge-typos', 0, 'bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200');
   updateTabBadge('tab-badge-issues', 0, 'bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-200');
 
-  document.getElementById('typo-tbody').innerHTML = `<tr><td colspan="4" class="py-8 text-center text-stone-400 dark:text-stone-500">尚無勘誤項目</td></tr>`;
-  document.getElementById('issues-list').innerHTML = `<div class="p-6 rounded-lg bg-stone-50 dark:bg-stone-800/40 text-stone-400 dark:text-stone-500 text-center">尚無診斷項目</div>`;
+  document.getElementById('typo-tbody').innerHTML = `<tr><td colspan="4" class="py-8 text-center text-stone-600 dark:text-stone-300">尚無勘誤項目</td></tr>`;
+  document.getElementById('issues-list').innerHTML = `<div class="p-6 rounded-lg bg-stone-50 dark:bg-stone-800/40 text-stone-600 dark:text-stone-300 text-center">尚無診斷項目</div>`;
   document.getElementById('improved-text-box').textContent = '尚未產出修訂內容。';
   renderReviewSheetEditor(null);
   document.getElementById('procurement-note-box').classList.add('hidden');
@@ -266,13 +266,13 @@ export function renderAuditDashboard(result, customTimestamp = null) {
 
   if (result.securityAlerts && result.securityAlerts.length > 0) {
     statusBadge.textContent = '國安／機敏告警';
-    statusBadge.className = 'px-2 py-0.5 text-[11px] font-semibold rounded-md bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300';
+    statusBadge.className = 'px-2 py-0.5 text-[0.8125rem] font-semibold rounded-md bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300';
   } else if (typoCount + imgAnomalyCount > 0) {
     statusBadge.textContent = `發現 ${typoCount + imgAnomalyCount} 處異常`;
-    statusBadge.className = 'px-2 py-0.5 text-[11px] font-semibold rounded-md bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300';
+    statusBadge.className = 'px-2 py-0.5 text-[0.8125rem] font-semibold rounded-md bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300';
   } else {
     statusBadge.textContent = result.status || '合規通過';
-    statusBadge.className = 'px-2 py-0.5 text-[11px] font-semibold rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300';
+    statusBadge.className = 'px-2 py-0.5 text-[0.8125rem] font-semibold rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300';
   }
 
   // 2. Summary & Timestamp
@@ -286,7 +286,7 @@ export function renderAuditDashboard(result, customTimestamp = null) {
   if (result._missingAttachment) {
     attAlertSec.classList.remove('hidden');
     attAlertSec.innerHTML = `
-      <div class="px-3.5 py-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/80 text-amber-900 dark:text-amber-200 text-xs flex items-center gap-2">
+      <div class="px-3.5 py-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/80 text-amber-900 dark:text-amber-200 text-sm flex items-center gap-2">
         <i class="ph-fill ph-paperclip text-amber-600 dark:text-amber-400 text-base shrink-0"></i>
         <span><strong>附件漏傳提醒：</strong>內文提及附件，但左側尚未上傳附件檔案。</span>
       </div>
@@ -302,7 +302,7 @@ export function renderAuditDashboard(result, customTimestamp = null) {
     secAlertsEl.innerHTML = result.securityAlerts
       .map(
         a => `
-      <div class="px-3.5 py-3 rounded-lg bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800/80 text-rose-900 dark:text-rose-200 text-xs flex items-start gap-2.5">
+      <div class="px-3.5 py-3 rounded-lg bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800/80 text-rose-900 dark:text-rose-200 text-sm flex items-start gap-2.5">
         <i class="ph-fill ph-shield-warning text-rose-600 dark:text-rose-400 text-lg shrink-0"></i>
         <div>
           <span class="font-semibold text-rose-700 dark:text-rose-300 block">${escapeHtml(a.alertType)}</span>
@@ -376,7 +376,7 @@ export function renderAuditDashboard(result, customTimestamp = null) {
       <tr class="hover:bg-rose-50/30 dark:hover:bg-rose-950/30">
         <td class="py-2 px-3 font-medium text-stone-800 dark:text-stone-200">${escapeHtml(item.location)}</td>
         <td class="py-2 px-3 text-rose-700 dark:text-rose-300">${escapeHtml(item.description)}</td>
-        <td class="py-2 px-3"><span class="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/70 text-rose-700 dark:text-rose-200 font-semibold text-[11px]">${escapeHtml(item.severity)}</span></td>
+        <td class="py-2 px-3"><span class="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/70 text-rose-700 dark:text-rose-200 font-semibold text-[0.8125rem]">${escapeHtml(item.severity)}</span></td>
         <td class="py-2 px-3 text-stone-700 dark:text-stone-300">${escapeHtml(item.suggestion)}</td>
       </tr>
     `
@@ -393,7 +393,7 @@ export function renderAuditDashboard(result, customTimestamp = null) {
       .map(
         t => `
       <tr class="hover:bg-stone-50/80 dark:hover:bg-stone-800/50">
-        <td class="py-2 px-3 text-stone-500 dark:text-stone-400">${escapeHtml(t.location)}</td>
+        <td class="py-2 px-3 text-stone-600 dark:text-stone-300">${escapeHtml(t.location)}</td>
         <td class="py-2 px-3 text-rose-600 dark:text-rose-400 font-semibold line-through">${escapeHtml(t.original)}</td>
         <td class="py-2 px-3 text-emerald-700 dark:text-emerald-400 font-semibold">${escapeHtml(t.suggested)}</td>
         <td class="py-2 px-3 text-stone-600 dark:text-stone-300">${escapeHtml(t.errorCategory)}</td>
@@ -414,8 +414,8 @@ export function renderAuditDashboard(result, customTimestamp = null) {
   privEl.textContent = m.privacy || '合規無風險';
   privEl.className =
     result.securityAlerts && result.securityAlerts.length > 0
-      ? 'text-xs font-semibold text-rose-600 dark:text-rose-400 mt-0.5'
-      : 'text-xs font-semibold text-emerald-700 dark:text-emerald-400 mt-0.5';
+      ? 'text-sm font-semibold text-rose-600 dark:text-rose-400 mt-0.5'
+      : 'text-sm font-semibold text-emerald-700 dark:text-emerald-400 mt-0.5';
 
   const issuesList = document.getElementById('issues-list');
   if (issueCount > 0) {
@@ -425,9 +425,9 @@ export function renderAuditDashboard(result, customTimestamp = null) {
       <div class="p-3 rounded-lg bg-stone-50/70 dark:bg-stone-800/50 border border-stone-200/80 dark:border-stone-700/80 flex flex-col gap-1.5">
         <div class="flex items-center justify-between">
           <span class="font-semibold text-stone-800 dark:text-stone-100">${escapeHtml(iss.category)}</span>
-          <span class="text-[11px] px-1.5 py-0.5 rounded bg-stone-200/70 dark:bg-stone-700 text-stone-700 dark:text-stone-200 font-medium">${escapeHtml(iss.severity)}</span>
+          <span class="text-[0.8125rem] px-1.5 py-0.5 rounded bg-stone-200/70 dark:bg-stone-700 text-stone-700 dark:text-stone-200 font-medium">${escapeHtml(iss.severity)}</span>
         </div>
-        ${iss.originalText ? `<div class="text-[11px] text-stone-500 dark:text-stone-400 bg-white dark:bg-stone-900 px-2.5 py-1 rounded border border-stone-200/60 dark:border-stone-700">原文：「${escapeHtml(iss.originalText)}」</div>` : ''}
+        ${iss.originalText ? `<div class="text-[0.8125rem] text-stone-600 dark:text-stone-300 bg-white dark:bg-stone-900 px-2.5 py-1 rounded border border-stone-200/60 dark:border-stone-700">原文：「${escapeHtml(iss.originalText)}」</div>` : ''}
         <p class="text-stone-700 dark:text-stone-200 leading-relaxed">${escapeHtml(iss.comment)}</p>
         <div class="text-brand-700 dark:text-brand-400 font-medium">建議：${escapeHtml(iss.recommendation)}</div>
       </div>
@@ -451,9 +451,9 @@ export function renderBasisFilesList() {
   container.innerHTML = appState.basisDocuments
     .map(
       (doc, idx) => `
-    <div class="px-2.5 py-1 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 flex items-center justify-between text-xs text-stone-700 dark:text-stone-200">
-      <span class="truncate">${escapeHtml(doc.name)} <span class="text-[10px] text-stone-400">(${doc.text.length}字)</span></span>
-      <button type="button" data-remove-basis="${idx}" class="text-[11px] text-rose-600 dark:text-rose-400 hover:underline ml-2 shrink-0">移除</button>
+    <div class="px-2.5 py-1 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 flex items-center justify-between text-sm text-stone-700 dark:text-stone-200">
+      <span class="truncate">${escapeHtml(doc.name)} <span class="text-xs text-stone-600 dark:text-stone-300">(${doc.text.length}字)</span></span>
+      <button type="button" data-remove-basis="${idx}" class="text-[0.8125rem] text-rose-600 dark:text-rose-400 hover:underline ml-2 shrink-0">移除</button>
     </div>
   `
     )
@@ -470,9 +470,9 @@ export function renderAttachmentList() {
   container.innerHTML = appState.uploadedAttachments
     .map(
       (att, idx) => `
-    <div class="px-2.5 py-1 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 flex items-center justify-between text-xs text-stone-700 dark:text-stone-200">
-      <span class="truncate">${escapeHtml(att.name)} <span class="text-[10px] text-stone-400">(${att.isImage ? '圖檔' : `${att.text.length}字`})</span></span>
-      <button type="button" data-remove-attachment="${idx}" class="text-[11px] text-rose-600 dark:text-rose-400 hover:underline ml-2 shrink-0">移除</button>
+    <div class="px-2.5 py-1 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 flex items-center justify-between text-sm text-stone-700 dark:text-stone-200">
+      <span class="truncate">${escapeHtml(att.name)} <span class="text-xs text-stone-600 dark:text-stone-300">(${att.isImage ? '圖檔' : `${att.text.length}字`})</span></span>
+      <button type="button" data-remove-attachment="${idx}" class="text-[0.8125rem] text-rose-600 dark:text-rose-400 hover:underline ml-2 shrink-0">移除</button>
     </div>
   `
     )
@@ -500,7 +500,7 @@ export function renderHistoryDrawer(items, storage) {
 
   if (!listEl) return;
   if (!items || items.length === 0) {
-    listEl.innerHTML = `<div class="p-8 text-center text-xs text-stone-400 dark:text-stone-500">目前尚無歷史紀錄</div>`;
+    listEl.innerHTML = `<div class="p-8 text-center text-sm text-stone-600 dark:text-stone-300">目前尚無歷史紀錄</div>`;
     return;
   }
 
@@ -513,7 +513,7 @@ export function renderHistoryDrawer(items, storage) {
       const categoryPills = (item.categories || [])
         .map(
           cat =>
-            `<span class="px-1.5 py-0.5 rounded text-[10px] bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">${escapeHtml(cat)}</span>`
+            `<span class="px-1.5 py-0.5 rounded text-xs bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">${escapeHtml(cat)}</span>`
         )
         .join('');
 
@@ -522,14 +522,14 @@ export function renderHistoryDrawer(items, storage) {
           <div class="flex items-start justify-between gap-2">
             <button type="button" data-restore-history="${escapeHtml(item.id)}" class="text-left flex-1 group">
               <div class="flex items-center gap-1.5 mb-1">
-                <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-200">${escapeHtml(modeTitle)}</span>
-                <span class="text-[11px] font-semibold text-stone-700 dark:text-stone-200">${escapeHtml(item.score)} 分</span>
-                <span class="text-[10px] text-stone-400 dark:text-stone-500 ml-auto">${escapeHtml(formattedTime)}</span>
+                <span class="px-1.5 py-0.5 rounded text-xs font-semibold bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-200">${escapeHtml(modeTitle)}</span>
+                <span class="text-[0.8125rem] font-semibold text-stone-700 dark:text-stone-200">${escapeHtml(item.score)} 分</span>
+                <span class="text-xs text-stone-600 dark:text-stone-300 ml-auto">${escapeHtml(formattedTime)}</span>
               </div>
-              <p class="text-xs font-semibold text-stone-800 dark:text-stone-100 group-hover:text-brand-600 dark:group-hover:text-brand-400 line-clamp-1">${escapeHtml(item.title)}</p>
-              ${item.inputSummary ? `<p class="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5 line-clamp-2">${escapeHtml(item.inputSummary)}</p>` : ''}
+              <p class="text-sm font-semibold text-stone-800 dark:text-stone-100 group-hover:text-brand-600 dark:group-hover:text-brand-400 line-clamp-1">${escapeHtml(item.title)}</p>
+              ${item.inputSummary ? `<p class="text-[0.8125rem] text-stone-600 dark:text-stone-300 mt-0.5 line-clamp-2">${escapeHtml(item.inputSummary)}</p>` : ''}
             </button>
-            <button type="button" data-delete-history="${escapeHtml(item.id)}" title="刪除" class="p-1 text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 transition shrink-0">
+            <button type="button" data-delete-history="${escapeHtml(item.id)}" title="刪除" class="p-1 text-stone-600 dark:text-stone-300 hover:text-rose-600 dark:hover:text-rose-400 transition shrink-0">
               <i class="ph ph-trash text-sm"></i>
             </button>
           </div>

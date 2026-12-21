@@ -30,15 +30,15 @@ export function updateThemeButtonUI(pref = getThemePreference(), isDark = resolv
   if (!iconEl || !labelEl || !btnEl) return;
 
   if (pref === 'auto') {
-    iconEl.className = isDark ? 'ph ph-moon-stars text-sm text-indigo-400' : 'ph ph-sun-horizon text-sm text-amber-500';
+    iconEl.className = isDark ? 'ph ph-moon-stars text-base text-indigo-400' : 'ph ph-sun-horizon text-base text-amber-500';
     labelEl.textContent = '自動';
     btnEl.title = `目前：自動主題（${isDark ? '夜間模式' : '白天模式'}），點擊切換`;
   } else if (pref === 'dark') {
-    iconEl.className = 'ph-fill ph-moon text-sm text-indigo-400';
+    iconEl.className = 'ph-fill ph-moon text-base text-indigo-400';
     labelEl.textContent = '夜間';
     btnEl.title = '目前：夜間深色主題，點擊切換為自動';
   } else {
-    iconEl.className = 'ph-fill ph-sun text-sm text-amber-500';
+    iconEl.className = 'ph-fill ph-sun text-base text-amber-500';
     labelEl.textContent = '白天';
     btnEl.title = '目前：白天淺色主題，點擊切換為夜間';
   }
@@ -81,4 +81,48 @@ export function initThemeWatcher() {
   setInterval(() => {
     if (getThemePreference() === 'auto') applyTheme('auto');
   }, 5 * 60 * 1000);
+}
+
+export function getFontSizePreference() {
+  return localStorage.getItem(STORAGE_KEYS.FONT_SIZE) === 'large' ? 'large' : 'normal';
+}
+
+export function updateFontSizeButtonUI(pref = getFontSizePreference()) {
+  const btnEl = document.getElementById('btn-toggle-font-size');
+  const labelEl = document.getElementById('font-size-toggle-label');
+  if (!btnEl) return;
+  const isLarge = pref === 'large';
+  btnEl.setAttribute('aria-pressed', isLarge ? 'true' : 'false');
+  btnEl.title = isLarge ? '目前：大字模式（點擊切換回標準字級）' : '目前：標準字級（點擊切換為大字模式）';
+  btnEl.className = isLarge
+    ? 'px-1.5 sm:px-2.5 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300 ring-1 ring-brand-500/40 transition flex items-center gap-1'
+    : 'px-1.5 sm:px-2.5 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 text-stone-700 dark:text-stone-200 hover:text-stone-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 transition flex items-center gap-1';
+  if (labelEl) {
+    labelEl.textContent = isLarge ? '大字' : '標準';
+  }
+}
+
+export function applyFontSize(pref = getFontSizePreference()) {
+  const isLarge = pref === 'large';
+  if (isLarge) {
+    document.documentElement.dataset.fontSize = 'large';
+  } else {
+    delete document.documentElement.dataset.fontSize;
+  }
+  updateFontSizeButtonUI(pref);
+  return { pref, isLarge };
+}
+
+export function toggleFontSizePreference() {
+  const next = getFontSizePreference() === 'large' ? 'normal' : 'large';
+  localStorage.setItem(STORAGE_KEYS.FONT_SIZE, next);
+  applyFontSize(next);
+  return {
+    pref: next,
+    desc: next === 'large' ? '大字模式（文字放大約 12.5%）' : '標準字級'
+  };
+}
+
+export function initFontSizePreference() {
+  applyFontSize();
 }

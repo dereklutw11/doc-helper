@@ -60,6 +60,9 @@
               hour >= 18 ||
               hour < 6));
         if (isDark) document.documentElement.classList.add('dark');
+        if (localStorage.getItem('DOC_CHECKER_FONT_SIZE') === 'large') {
+          document.documentElement.dataset.fontSize = 'large';
+        }
       } catch (e) {
         // ignore storage errors
       }
@@ -78,42 +81,48 @@
           <img src="./assets/ceci.png" alt="台灣世曦 CECI" class="h-6 sm:h-7 w-auto object-contain select-none" />
         </div>
         <div class="h-4 w-px bg-stone-200 dark:bg-stone-700 hidden xs:block sm:block"></div>
-        <h1 class="font-semibold text-stone-900 dark:text-stone-100 text-xs sm:text-sm tracking-tight truncate">公文小老師</h1>
+        <h1 class="font-semibold text-stone-900 dark:text-stone-100 text-sm sm:text-base tracking-tight truncate">公文小老師</h1>
       </div>
 
       <!-- Segmented Mode Switcher (Desktop: 工作 leftmost when enabled) -->
       <nav aria-label="審核模式" class="hidden lg:flex shrink-0 items-center bg-stone-100/90 dark:bg-stone-800/80 p-1 rounded-lg border border-stone-200/80 dark:border-stone-700/70">
-        <button type="button" id="mode-btn-work" class="hidden mode-btn px-3.5 py-1 rounded-md text-xs font-medium whitespace-nowrap shrink-0 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">工作</button>
-        <button type="button" id="mode-btn-official" class="mode-btn px-3.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-300 dark:ring-1 dark:ring-brand-400/50 shadow-2xs transition">公文</button>
-        <button type="button" id="mode-btn-review" class="mode-btn px-3.5 py-1 rounded-md text-xs font-medium whitespace-nowrap shrink-0 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">審查</button>
-        <button type="button" id="mode-btn-minutes" class="mode-btn px-3.5 py-1 rounded-md text-xs font-medium whitespace-nowrap shrink-0 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">紀錄</button>
-        <button type="button" id="mode-btn-projects" class="hidden mode-btn px-3.5 py-1 rounded-md text-xs font-medium whitespace-nowrap shrink-0 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">計畫</button>
-        <button type="button" id="mode-btn-permissions" class="hidden mode-btn px-3.5 py-1 rounded-md text-xs font-medium whitespace-nowrap shrink-0 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">權限</button>
+        <button type="button" id="mode-btn-work" class="hidden mode-btn px-3.5 py-1 rounded-md text-sm font-medium whitespace-nowrap shrink-0 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">工作</button>
+        <button type="button" id="mode-btn-official" class="mode-btn px-3.5 py-1 rounded-md text-sm font-semibold whitespace-nowrap shrink-0 bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-300 dark:ring-1 dark:ring-brand-400/50 shadow-2xs transition">公文</button>
+        <button type="button" id="mode-btn-review" class="mode-btn px-3.5 py-1 rounded-md text-sm font-medium whitespace-nowrap shrink-0 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">審查</button>
+        <button type="button" id="mode-btn-minutes" class="mode-btn px-3.5 py-1 rounded-md text-sm font-medium whitespace-nowrap shrink-0 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">紀錄</button>
+        <button type="button" id="mode-btn-projects" class="hidden mode-btn px-3.5 py-1 rounded-md text-sm font-medium whitespace-nowrap shrink-0 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">計畫</button>
+        <button type="button" id="mode-btn-permissions" class="hidden mode-btn px-3.5 py-1 rounded-md text-sm font-medium whitespace-nowrap shrink-0 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">權限</button>
       </nav>
 
       <!-- Right Controls -->
       <div class="flex items-center gap-1 sm:gap-2 min-w-0 shrink-0">
-        <button type="button" id="btn-open-history" aria-label="開啟歷史紀錄" class="px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 transition flex items-center gap-1 sm:gap-1.5">
+        <button type="button" id="btn-open-history" aria-label="開啟歷史紀錄" class="px-2 sm:px-2.5 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 transition flex items-center gap-1 sm:gap-1.5">
           <i class="ph ph-clock-counter-clockwise text-sm"></i>
           <span class="hidden sm:inline">紀錄</span>
-          <span id="history-count-badge" class="px-1.5 py-0.5 rounded-md bg-stone-200/80 dark:bg-stone-700 text-stone-700 dark:text-stone-200 text-[10px] font-semibold font-mono">0</span>
+          <span id="history-count-badge" class="px-1.5 py-0.5 rounded-md bg-stone-200/80 dark:bg-stone-700 text-stone-700 dark:text-stone-200 text-xs font-semibold font-mono">0</span>
+        </button>
+
+        <!-- Font Size Switcher (Normal / Large) -->
+        <button type="button" id="btn-toggle-font-size" aria-label="切換文字大小（標準／大字）" aria-pressed="false" title="切換文字大小（標準／大字）" class="px-1.5 sm:px-2.5 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 text-stone-700 dark:text-stone-200 hover:text-stone-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 transition flex items-center gap-1">
+          <span id="font-size-icon-chip" class="font-bold text-xs leading-none border border-current rounded px-1 py-0.5">字</span>
+          <span id="font-size-toggle-label" class="hidden sm:inline">標準</span>
         </button>
 
         <!-- Theme Switcher (Auto / Light / Dark) -->
-        <button type="button" id="btn-toggle-theme" aria-label="切換白天／夜間／自動主題" title="切換白天／夜間／自動主題" class="px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 transition flex items-center gap-1">
-          <i id="theme-toggle-icon" class="ph ph-sun-horizon text-sm text-amber-500"></i>
+        <button type="button" id="btn-toggle-theme" aria-label="切換白天／夜間／自動主題" title="切換白天／夜間／自動主題" class="px-1.5 sm:px-2.5 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 transition flex items-center gap-1">
+          <i id="theme-toggle-icon" class="ph ph-sun-horizon text-base text-amber-500"></i>
           <span id="theme-toggle-label" class="hidden sm:inline">自動</span>
         </button>
 
         <div class="h-4 w-px bg-stone-200 dark:bg-stone-700 mx-0.5 hidden sm:block"></div>
 
         <!-- Model Selector -->
-        <select id="ai-quick-model" aria-label="選擇 AI 模型" class="max-w-[96px] sm:max-w-none truncate bg-stone-50 dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 border border-stone-200 dark:border-stone-700 rounded-lg text-xs font-medium text-stone-700 dark:text-stone-200 py-1.5 px-1.5 sm:px-2.5 outline-none cursor-pointer transition">
+        <select id="ai-quick-model" aria-label="選擇 AI 模型" class="max-w-[78px] sm:max-w-none truncate bg-stone-50 dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 border border-stone-200 dark:border-stone-700 rounded-lg text-sm font-medium text-stone-700 dark:text-stone-200 py-1.5 px-1.5 sm:px-2.5 outline-none cursor-pointer transition">
           <option value="gemini-3.5-flash-lite" selected>Gemini 3.5 Flash Lite (預設)</option>
           <option value="gemini-helium">Gemini Helium (高精度)</option>
         </select>
 
-        <button type="button" id="btn-open-settings" aria-label="進階設定" title="進階設定" class="p-1.5 rounded-lg shrink-0 text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 transition">
+        <button type="button" id="btn-open-settings" aria-label="進階設定" title="進階設定" class="p-1.5 rounded-lg shrink-0 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 transition">
           <i class="ph ph-gear-six text-base"></i>
         </button>
       </div>
@@ -121,12 +130,12 @@
 
     <!-- Mobile & Tablet Mode Switcher -->
     <div class="lg:hidden border-t border-stone-200/70 dark:border-stone-800 px-3 py-2 flex items-center gap-1.5 overflow-x-auto">
-      <button type="button" data-mobile-mode="work" id="mobile-mode-btn-work" class="hidden mobile-mode-btn flex-1 py-1.5 px-2 rounded-md text-xs font-medium whitespace-nowrap shrink-0 bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">工作</button>
-      <button type="button" data-mobile-mode="official" class="mobile-mode-btn flex-1 py-1.5 px-2 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 bg-brand-600 text-white">公文</button>
-      <button type="button" data-mobile-mode="review" class="mobile-mode-btn flex-1 py-1.5 px-2 rounded-md text-xs font-medium whitespace-nowrap shrink-0 bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">審查</button>
-      <button type="button" data-mobile-mode="minutes" class="mobile-mode-btn flex-1 py-1.5 px-2 rounded-md text-xs font-medium whitespace-nowrap shrink-0 bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">紀錄</button>
-      <button type="button" data-mobile-mode="projects" id="mobile-mode-btn-projects" class="hidden mobile-mode-btn flex-1 py-1.5 px-2 rounded-md text-xs font-medium whitespace-nowrap shrink-0 bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">計畫</button>
-      <button type="button" data-mobile-mode="permissions" id="mobile-mode-btn-permissions" class="hidden mobile-mode-btn flex-1 py-1.5 px-2 rounded-md text-xs font-medium whitespace-nowrap shrink-0 bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">權限</button>
+      <button type="button" data-mobile-mode="work" id="mobile-mode-btn-work" class="hidden mobile-mode-btn flex-1 py-1.5 px-2 rounded-md text-sm font-medium whitespace-nowrap shrink-0 bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">工作</button>
+      <button type="button" data-mobile-mode="official" class="mobile-mode-btn flex-1 py-1.5 px-2 rounded-md text-sm font-semibold whitespace-nowrap shrink-0 bg-brand-600 text-white">公文</button>
+      <button type="button" data-mobile-mode="review" class="mobile-mode-btn flex-1 py-1.5 px-2 rounded-md text-sm font-medium whitespace-nowrap shrink-0 bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">審查</button>
+      <button type="button" data-mobile-mode="minutes" class="mobile-mode-btn flex-1 py-1.5 px-2 rounded-md text-sm font-medium whitespace-nowrap shrink-0 bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">紀錄</button>
+      <button type="button" data-mobile-mode="projects" id="mobile-mode-btn-projects" class="hidden mobile-mode-btn flex-1 py-1.5 px-2 rounded-md text-sm font-medium whitespace-nowrap shrink-0 bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">計畫</button>
+      <button type="button" data-mobile-mode="permissions" id="mobile-mode-btn-permissions" class="hidden mobile-mode-btn flex-1 py-1.5 px-2 rounded-md text-sm font-medium whitespace-nowrap shrink-0 bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">權限</button>
     </div>
   </header>
 
@@ -138,22 +147,22 @@
       <div class="surface-card p-4 flex flex-col gap-3">
         <!-- Compact Header & 1-Line Mode Hint -->
         <div class="flex flex-col gap-1.5">
-          <p id="mode-description" class="text-xs text-stone-500 dark:text-stone-400 leading-snug">
+          <p id="mode-description" class="text-sm text-stone-600 dark:text-stone-300 leading-snug">
             整併「對外函稿」與「內部簽辦」：可貼上草稿檢核、輸入簡述生稿，或貼上前次核定截圖＋變更說明產出新版公文。
           </p>
 
           <!-- Official Mode Sub-Type Switcher (Auto / Letter / Memo) -->
           <div id="official-subtype-tabs" class="grid grid-cols-3 gap-1 p-1 rounded-lg bg-stone-100 dark:bg-stone-800/80 border border-stone-200/80 dark:border-stone-700/70 mt-0.5">
-            <button type="button" data-official-subtype="auto" class="py-1.5 px-2 rounded-md text-xs font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-300 dark:ring-1 dark:ring-brand-400/50 shadow-2xs transition">自動判斷</button>
-            <button type="button" data-official-subtype="letter" class="py-1.5 px-2 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">對外函稿</button>
-            <button type="button" data-official-subtype="memo" class="py-1.5 px-2 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">內部簽辦</button>
+            <button type="button" data-official-subtype="auto" class="py-1.5 px-2 rounded-md text-sm font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-300 dark:ring-1 dark:ring-brand-400/50 shadow-2xs transition">自動判斷</button>
+            <button type="button" data-official-subtype="letter" class="py-1.5 px-2 rounded-md text-sm font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">對外函稿</button>
+            <button type="button" data-official-subtype="memo" class="py-1.5 px-2 rounded-md text-sm font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">內部簽辦</button>
           </div>
 
           <!-- Technical Review Controls (Doc Type + Shared Tender Spec Library) -->
           <div id="review-controls-group" class="hidden space-y-2 mt-0.5">
             <div class="flex items-center gap-2">
-              <label for="review-doc-type-select" class="text-[11px] font-medium text-stone-600 dark:text-stone-300 shrink-0">審查文件類型</label>
-              <select id="review-doc-type-select" class="flex-1 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md text-xs text-stone-800 dark:text-stone-100 py-1.5 px-2 outline-none">
+              <label for="review-doc-type-select" class="text-[0.8125rem] font-medium text-stone-600 dark:text-stone-300 shrink-0">審查文件類型</label>
+              <select id="review-doc-type-select" class="flex-1 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-800 dark:text-stone-100 py-1.5 px-2 outline-none">
                 <option value="auto" selected>自動判斷（施工／品質／型錄／交維／一般報告）</option>
                 <option value="construction">施工計畫書</option>
                 <option value="quality">品質計畫書</option>
@@ -163,25 +172,25 @@
               </select>
             </div>
             <div class="relative rounded-lg bg-stone-50/90 dark:bg-stone-800/40 border border-stone-200/80 dark:border-stone-700/70 overflow-visible">
-              <button type="button" id="btn-open-add-spec" class="absolute right-2 top-1.5 z-10 px-2 py-0.5 rounded bg-brand-600 hover:bg-brand-700 text-white text-[10px] font-semibold transition">+ 上傳規範</button>
+              <button type="button" id="btn-open-add-spec" class="absolute right-2 top-1.5 z-10 px-2 py-0.5 rounded bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold transition">+ 上傳規範</button>
               <details id="tender-specs-box" class="overflow-visible">
-                <summary class="flex items-center px-2.5 pr-24 py-2 cursor-pointer select-none text-xs">
+                <summary class="flex items-center px-2.5 pr-24 py-2 cursor-pointer select-none text-sm">
                   <span class="font-medium text-stone-700 dark:text-stone-200 flex items-center gap-1.5">
-                    <i class="ph-bold ph-caret-down chevron-rotate text-stone-400 transition-transform"></i>
+                    <i class="ph-bold ph-caret-down chevron-rotate text-stone-600 dark:text-stone-300 transition-transform"></i>
                     <span>標案招標規範庫</span>
-                    <span id="tender-specs-count" class="px-1.5 py-0.5 rounded bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 text-[10px] font-mono">0 份可用</span>
+                    <span id="tender-specs-count" class="px-1.5 py-0.5 rounded bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 text-xs font-mono">0 份可用</span>
                   </span>
                 </summary>
                 <div class="px-2.5 pb-2.5 pt-1 space-y-2">
                   <div id="tender-specs-selected-pills" class="hidden flex flex-wrap gap-1 pb-1 border-b border-stone-200/70 dark:border-stone-700/70"></div>
                   <div id="spec-filter-project-wrap" class="relative">
-                    <input type="text" autocomplete="off" id="spec-filter-project-input" placeholder="點選或輸入搜尋施工標案（預設最新 10 件）..." class="w-full px-2.5 py-1.5 pr-7 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-[11px] text-stone-800 dark:text-stone-100 cursor-pointer focus:cursor-text focus:ring-1 focus:ring-brand-500 focus:border-brand-500 outline-none" />
-                    <button type="button" tabindex="-1" id="spec-filter-project-toggle" aria-label="展開標案選單" class="absolute right-0 top-0 bottom-0 px-2 flex items-center text-stone-400 hover:text-stone-600 dark:hover:text-stone-200">
-                      <i class="ph-bold ph-caret-down text-xs"></i>
+                    <input type="text" autocomplete="off" id="spec-filter-project-input" placeholder="點選或輸入搜尋施工標案（預設最新 10 件）..." class="w-full px-2.5 py-1.5 pr-7 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-[0.8125rem] text-stone-800 dark:text-stone-100 cursor-pointer focus:cursor-text focus:ring-1 focus:ring-brand-500 focus:border-brand-500 outline-none" />
+                    <button type="button" tabindex="-1" id="spec-filter-project-toggle" aria-label="展開標案選單" class="absolute right-0 top-0 bottom-0 px-2 flex items-center text-stone-600 dark:text-stone-300 hover:text-stone-600 dark:hover:text-stone-200">
+                      <i class="ph-bold ph-caret-down text-sm"></i>
                     </button>
-                    <div id="spec-filter-project-menu" class="hidden absolute left-0 right-0 top-full mt-1 z-40 max-h-52 overflow-y-auto rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 shadow-lg py-1 text-[11px] custom-scrollbar"></div>
+                    <div id="spec-filter-project-menu" class="hidden absolute left-0 right-0 top-full mt-1 z-40 max-h-52 overflow-y-auto rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 shadow-lg py-1 text-[0.8125rem] custom-scrollbar"></div>
                   </div>
-                  <div id="tender-specs-current-header" class="hidden flex items-center justify-between text-[10px] text-stone-500 dark:text-stone-400 px-0.5">
+                  <div id="tender-specs-current-header" class="hidden flex items-center justify-between text-xs text-stone-600 dark:text-stone-300 px-0.5">
                     <span id="tender-specs-current-title" class="truncate font-medium"></span>
                     <button type="button" id="btn-toggle-all-project-specs" class="shrink-0 text-brand-700 dark:text-brand-400 hover:underline font-semibold">全選此標案</button>
                   </div>
@@ -193,11 +202,11 @@
 
           <!-- Minutes Mode Dual-Source Switcher (Hidden outside minutes mode) -->
           <div id="minutes-source-tabs" class="hidden grid grid-cols-2 gap-1 p-1 rounded-lg bg-stone-100 dark:bg-stone-800/80 border border-stone-200/80 dark:border-stone-700/70 mt-0.5">
-            <button type="button" id="btn-minutes-source-text" class="py-1.5 px-2.5 rounded-md text-xs font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-300 dark:ring-1 dark:ring-brand-400/50 shadow-2xs flex items-center justify-center gap-1.5 transition">
+            <button type="button" id="btn-minutes-source-text" class="py-1.5 px-2.5 rounded-md text-sm font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-300 dark:ring-1 dark:ring-brand-400/50 shadow-2xs flex items-center justify-center gap-1.5 transition">
               <i class="ph ph-file-text"></i>
               <span>貼上文字／檔案</span>
             </button>
-            <button type="button" id="btn-minutes-source-audio" class="py-1.5 px-2.5 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center gap-1.5 transition">
+            <button type="button" id="btn-minutes-source-audio" class="py-1.5 px-2.5 rounded-md text-sm font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center gap-1.5 transition">
               <i class="ph ph-microphone"></i>
               <span>錄音轉紀錄</span>
             </button>
@@ -208,18 +217,18 @@
         <div id="text-input-group" class="flex flex-col gap-3">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-1.5 flex-wrap">
-              <button type="button" id="btn-load-sample" class="px-2 py-1 rounded-md border border-stone-200/80 dark:border-stone-600/80 bg-stone-100 dark:bg-stone-800 hover:bg-stone-200/80 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-100 text-[11px] font-medium flex items-center gap-1 transition">
+              <button type="button" id="btn-load-sample" class="px-2 py-1 rounded-md border border-stone-200/80 dark:border-stone-600/80 bg-stone-100 dark:bg-stone-800 hover:bg-stone-200/80 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-100 text-[0.8125rem] font-medium flex items-center gap-1 transition">
                 <i class="ph ph-sparkle text-brand-600 dark:text-brand-400"></i>
                 <span>帶入範例</span>
               </button>
-              <button type="button" id="btn-load-brief-example" class="hidden px-2 py-1 rounded-md bg-brand-50 dark:bg-brand-900/40 hover:bg-brand-100 dark:hover:bg-brand-900/60 text-brand-700 dark:text-brand-400 text-[11px] font-medium flex items-center gap-1 transition">
+              <button type="button" id="btn-load-brief-example" class="hidden px-2 py-1 rounded-md bg-brand-50 dark:bg-brand-900/40 hover:bg-brand-100 dark:hover:bg-brand-900/60 text-brand-700 dark:text-brand-400 text-[0.8125rem] font-medium flex items-center gap-1 transition">
                 <i class="ph ph-magic-wand"></i>
                 <span>簡述生稿範例</span>
               </button>
             </div>
             <div class="flex items-center gap-2 shrink-0">
-              <span id="char-count" class="text-[11px] text-stone-400 dark:text-stone-500 font-mono">0 字</span>
-              <button type="button" id="btn-clear-source" class="text-[11px] text-stone-400 dark:text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 transition">清空</button>
+              <span id="char-count" class="text-[0.8125rem] text-stone-600 dark:text-stone-300 font-mono">0 字</span>
+              <button type="button" id="btn-clear-source" class="text-[0.8125rem] text-stone-600 dark:text-stone-300 hover:text-rose-600 dark:hover:text-rose-400 transition">清空</button>
             </div>
           </div>
 
@@ -228,18 +237,18 @@
             id="document-text"
             rows="12"
             placeholder="貼上欲檢核的文字、草稿或簡述需求，也可直接 Ctrl+V 貼入圖片截圖..."
-            class="w-full p-3.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50/50 dark:bg-stone-950/60 focus:bg-white dark:focus:bg-stone-950 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600 dark:focus:border-brand-400 text-sm text-stone-800 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 leading-7 resize-y custom-scrollbar"
+            class="w-full p-3.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50/50 dark:bg-stone-950/60 focus:bg-white dark:focus:bg-stone-950 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600 dark:focus:border-brand-400 text-[0.9375rem] text-stone-800 dark:text-stone-100 placeholder:text-stone-500 dark:placeholder:text-stone-500 dark:placeholder:text-stone-500 dark:placeholder:text-stone-400 leading-7 resize-y custom-scrollbar"
           ></textarea>
 
           <!-- Image Preview (only when present) -->
           <div id="image-preview-container" class="hidden p-2.5 rounded-lg bg-stone-50 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700 flex flex-col gap-2">
-            <div class="flex items-center justify-between text-xs">
+            <div class="flex items-center justify-between text-sm">
               <span id="uploaded-image-name" class="font-medium text-stone-700 dark:text-stone-200 truncate max-w-[240px]">image.png</span>
               <button type="button" id="btn-remove-image" class="text-rose-600 dark:text-rose-400 hover:text-rose-700 font-medium">移除</button>
             </div>
             <div class="rounded-md overflow-hidden border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 max-h-40 flex items-center justify-center relative group cursor-zoom-in" id="image-preview-zoom-trigger" title="點擊放大檢視原圖">
               <img id="image-preview-element" src="" alt="預覽圖檔" class="max-h-36 w-auto object-contain" />
-              <span class="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-stone-900/75 text-white text-[10px] opacity-80 group-hover:opacity-100 flex items-center gap-1 transition">
+              <span class="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-stone-900/75 text-white text-xs opacity-80 group-hover:opacity-100 flex items-center gap-1 transition">
                 <i class="ph ph-magnifying-glass-plus"></i> 放大檢視
               </span>
             </div>
@@ -247,17 +256,17 @@
 
           <!-- Uploaded Document Badge (only when present) -->
           <div id="doc-badge-container" class="hidden p-2.5 rounded-lg bg-stone-50 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700 flex flex-col gap-2">
-            <div class="flex items-center justify-between text-xs">
+            <div class="flex items-center justify-between text-sm">
               <div class="flex items-center gap-2 truncate">
-                <i class="ph ph-file-text text-stone-500 dark:text-stone-400 text-base shrink-0"></i>
+                <i class="ph ph-file-text text-stone-600 dark:text-stone-300 text-base shrink-0"></i>
                 <div class="truncate">
                   <p id="uploaded-doc-name" class="font-medium text-stone-800 dark:text-stone-100 truncate">document.docx</p>
-                  <p id="uploaded-doc-meta" class="text-[11px] text-stone-500 dark:text-stone-400">已作為待檢核本文</p>
+                  <p id="uploaded-doc-meta" class="text-[0.8125rem] text-stone-600 dark:text-stone-300">已作為待檢核本文</p>
                 </div>
               </div>
-              <button type="button" id="btn-clear-doc" class="text-stone-500 dark:text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 font-medium shrink-0">移除</button>
+              <button type="button" id="btn-clear-doc" class="text-stone-600 dark:text-stone-300 hover:text-rose-600 dark:hover:text-rose-400 font-medium shrink-0">移除</button>
             </div>
-            <div id="doc-basis-option-row" class="hidden pt-1.5 border-t border-stone-200/70 dark:border-stone-700 flex items-center gap-4 text-[11px] text-stone-600 dark:text-stone-300">
+            <div id="doc-basis-option-row" class="hidden pt-1.5 border-t border-stone-200/70 dark:border-stone-700 flex items-center gap-4 text-[0.8125rem] text-stone-600 dark:text-stone-300">
               <label class="inline-flex items-center gap-1 cursor-pointer">
                 <input type="radio" name="uploaded-file-role" value="source" checked class="text-brand-600 focus:ring-brand-500">
                 <span>待檢核本文</span>
@@ -270,13 +279,13 @@
           </div>
 
           <!-- Compact Upload Bar (Supports Click & Drag-and-Drop, up to 50MB PDF/Word/PPTX/Image) -->
-          <label id="file-dropzone" for="file-upload-input" class="cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border border-dashed border-stone-300 dark:border-stone-700 hover:border-stone-400 dark:hover:border-stone-500 hover:bg-stone-50 dark:hover:bg-stone-800/60 transition text-xs text-stone-600 dark:text-stone-300">
-            <i class="ph ph-upload-simple text-sm text-stone-500 dark:text-stone-400"></i>
+          <label id="file-dropzone" for="file-upload-input" class="cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border border-dashed border-stone-300 dark:border-stone-700 hover:border-stone-400 dark:hover:border-stone-500 hover:bg-stone-50 dark:hover:bg-stone-800/60 transition text-sm text-stone-600 dark:text-stone-300">
+            <i class="ph ph-upload-simple text-sm text-stone-600 dark:text-stone-300"></i>
             <span>點擊或拖拉上傳 PDF / Word / ODF / 簡報 / 圖片（單檔上限 50MB）</span>
             <input id="file-upload-input" type="file" accept=".pdf,.docx,.pptx,.odt,.ods,.odp,.txt,image/*" class="hidden" />
           </label>
           <div id="pdf-upload-progress" class="hidden space-y-1 px-1">
-            <div class="flex items-center justify-between text-[11px] text-brand-800 dark:text-brand-300">
+            <div class="flex items-center justify-between text-[0.8125rem] text-brand-800 dark:text-brand-300">
               <span id="pdf-upload-stage">正在處理 PDF...</span>
               <span id="pdf-upload-pct" class="font-mono font-semibold">0%</span>
             </div>
@@ -289,25 +298,25 @@
         <!-- Meeting Audio Upload Card (Minutes mode only, up to 200MB) -->
         <div id="audio-upload-section" class="hidden p-3 rounded-lg border border-brand-200/80 dark:border-brand-900/70 bg-brand-50/40 dark:bg-brand-900/20 flex flex-col gap-2.5">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-semibold text-brand-900 dark:text-brand-200 flex items-center gap-1.5">
+            <span class="text-sm font-semibold text-brand-900 dark:text-brand-200 flex items-center gap-1.5">
               <i class="ph ph-microphone text-sm text-brand-600 dark:text-brand-400"></i>
               會議錄音轉逐字稿（上限 200MB）
             </span>
-            <select id="audio-transcribe-model" aria-label="語音辨識模型" class="bg-white dark:bg-stone-900 border border-brand-200 dark:border-stone-700 rounded-md text-[11px] text-stone-700 dark:text-stone-200 py-1 px-2 outline-none">
+            <select id="audio-transcribe-model" aria-label="語音辨識模型" class="bg-white dark:bg-stone-900 border border-brand-200 dark:border-stone-700 rounded-md text-[0.8125rem] text-stone-700 dark:text-stone-200 py-1 px-2 outline-none">
               <option value="gemini-transcribe-1" selected>Gemini Transcribe 1（預設）</option>
               <option value="gemini-3.5-flash-lite">3.5 Flash Lite（極速輕量）</option>
               <option value="gemini-helium">Gemini Helium（高難度/多人）</option>
             </select>
           </div>
 
-          <label id="audio-dropzone" for="audio-file-input" class="cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-dashed border-brand-500/50 dark:border-brand-400/40 hover:bg-brand-50/80 dark:hover:bg-brand-900/30 transition text-xs text-brand-900 dark:text-brand-200">
+          <label id="audio-dropzone" for="audio-file-input" class="cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-dashed border-brand-500/50 dark:border-brand-400/40 hover:bg-brand-50/80 dark:hover:bg-brand-900/30 transition text-sm text-brand-900 dark:text-brand-200">
             <i class="ph ph-waveform text-sm"></i>
             <span id="audio-file-label">點擊或拖拉上傳 .mp3 / .m4a / .wav（至多 200MB）</span>
             <input id="audio-file-input" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.webm" class="hidden" />
           </label>
 
           <div id="audio-progress-container" class="hidden space-y-1">
-            <div class="flex items-center justify-between text-[11px] text-brand-900 dark:text-brand-200">
+            <div class="flex items-center justify-between text-[0.8125rem] text-brand-900 dark:text-brand-200">
               <span id="audio-progress-stage">準備上傳...</span>
               <span id="audio-progress-percent" class="font-mono">0%</span>
             </div>
@@ -317,24 +326,24 @@
           </div>
 
           <div id="audio-action-row" class="hidden flex items-center gap-2">
-            <button type="button" id="btn-run-audio-transcribe" class="flex-1 py-2 px-3 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+            <button type="button" id="btn-run-audio-transcribe" class="flex-1 py-2 px-3 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold flex items-center justify-center gap-1.5 transition">
               <i class="ph-bold ph-sparkle"></i>
               <span>開始語音辨識（智慧靜音切段校準時間軸）</span>
             </button>
-            <button type="button" id="btn-stop-audio-transcribe" class="hidden px-2.5 py-2 rounded-lg border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-xs font-medium transition">停止</button>
-            <button type="button" id="btn-clear-audio" class="px-2.5 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 hover:text-rose-600 text-xs transition">移除</button>
+            <button type="button" id="btn-stop-audio-transcribe" class="hidden px-2.5 py-2 rounded-lg border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-sm font-medium transition">停止</button>
+            <button type="button" id="btn-clear-audio" class="px-2.5 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 hover:text-rose-600 text-sm transition">移除</button>
           </div>
         </div>
 
         <!-- Collapsible Reference Basis & Attachments (Letter / Memo / Minutes only) -->
         <div id="official-extras-group" class="hidden space-y-2">
           <details id="reference-basis-section" class="rounded-lg border border-stone-200 dark:border-stone-700/80 bg-stone-50/50 dark:bg-stone-800/40">
-            <summary class="px-3 py-2 cursor-pointer flex items-center justify-between text-xs font-medium text-stone-700 dark:text-stone-200 select-none">
+            <summary class="px-3 py-2 cursor-pointer flex items-center justify-between text-sm font-medium text-stone-700 dark:text-stone-200 select-none">
               <span class="flex items-center gap-1.5">
-                <i class="ph ph-book-bookmark text-stone-500 dark:text-stone-400"></i>
+                <i class="ph ph-book-bookmark text-stone-600 dark:text-stone-300"></i>
                 檢核依據／法規條文（選填）
               </span>
-              <i class="ph ph-caret-down chevron-rotate text-stone-400 transition-transform"></i>
+              <i class="ph ph-caret-down chevron-rotate text-stone-600 dark:text-stone-300 transition-transform"></i>
             </summary>
             <div class="px-3 pb-3 pt-1 space-y-2">
               <div class="flex gap-2">
@@ -342,9 +351,9 @@
                   type="text"
                   id="reference-link-input"
                   placeholder="法規網址或條文（多筆用 ; 區隔）"
-                  class="flex-1 px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs text-stone-700 dark:text-stone-200 focus:outline-none focus:border-brand-500"
+                  class="flex-1 px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-sm text-stone-700 dark:text-stone-200 focus:outline-none focus:border-brand-500"
                 />
-                <label for="basis-files-input" class="cursor-pointer px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-xs text-stone-700 dark:text-stone-200 shrink-0 transition">
+                <label for="basis-files-input" class="cursor-pointer px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-sm text-stone-700 dark:text-stone-200 shrink-0 transition">
                   上傳依據檔
                   <input id="basis-files-input" type="file" accept=".docx,.pptx,.odt,.ods,.odp,.txt" multiple class="hidden" />
                 </label>
@@ -354,15 +363,15 @@
           </details>
 
           <details id="attachment-upload-section" class="rounded-lg border border-stone-200 dark:border-stone-700/80 bg-stone-50/50 dark:bg-stone-800/40">
-            <summary class="px-3 py-2 cursor-pointer flex items-center justify-between text-xs font-medium text-stone-700 dark:text-stone-200 select-none">
+            <summary class="px-3 py-2 cursor-pointer flex items-center justify-between text-sm font-medium text-stone-700 dark:text-stone-200 select-none">
               <span class="flex items-center gap-1.5">
-                <i class="ph ph-files text-stone-500 dark:text-stone-400"></i>
+                <i class="ph ph-files text-stone-600 dark:text-stone-300"></i>
                 隨文附件（選填，支援漏傳偵測）
               </span>
-              <i class="ph ph-caret-down chevron-rotate text-stone-400 transition-transform"></i>
+              <i class="ph ph-caret-down chevron-rotate text-stone-600 dark:text-stone-300 transition-transform"></i>
             </summary>
             <div class="px-3 pb-3 pt-1 space-y-2">
-              <label for="attachment-file-input" class="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-xs text-stone-700 dark:text-stone-200 transition">
+              <label for="attachment-file-input" class="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-sm text-stone-700 dark:text-stone-200 transition">
                 <i class="ph ph-plus"></i> 新增附件
                 <input id="attachment-file-input" type="file" accept=".docx,.pptx,.odt,.ods,.odp,.txt,image/*" multiple class="hidden" />
               </label>
@@ -373,11 +382,11 @@
 
         <!-- Bottom Action Row (Hidden in minutes+audio mode; right transcript pane drives generation) -->
         <div id="main-audit-action-row" class="pt-1 flex items-center justify-between gap-3">
-          <label class="inline-flex items-center gap-1.5 text-xs text-stone-500 dark:text-stone-400 cursor-pointer select-none">
+          <label class="inline-flex items-center gap-1.5 text-sm text-stone-600 dark:text-stone-300 cursor-pointer select-none">
             <input type="checkbox" id="auto-save-history-checkbox" checked class="rounded border-stone-300 dark:border-stone-600 accent-brand-600 text-brand-600 focus:ring-brand-500">
             <span>自動存紀錄</span>
           </label>
-          <button type="button" id="run-audit-btn" class="flex-1 py-2.5 px-4 rounded-lg bg-brand-600 hover:bg-brand-700 dark:bg-brand-600 dark:hover:bg-brand-500 active:scale-[0.99] text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-xs transition">
+          <button type="button" id="run-audit-btn" class="flex-1 py-2.5 px-4 rounded-lg bg-brand-600 hover:bg-brand-700 dark:bg-brand-600 dark:hover:bg-brand-500 active:scale-[0.99] text-white font-semibold text-base flex items-center justify-center gap-2 shadow-xs transition">
             <i class="ph-bold ph-sparkle text-base"></i>
             <span id="run-audit-btn-text">執行深度排查</span>
           </button>
@@ -393,24 +402,24 @@
         <div class="w-9 h-9 rounded-full border-2 border-stone-200 dark:border-stone-700 border-t-brand-600 dark:border-t-brand-400 animate-spin"></div>
         <div>
           <p class="text-sm font-semibold text-stone-800 dark:text-stone-100">正在檢核內容...</p>
-          <p class="text-xs text-stone-500 dark:text-stone-400 mt-0.5">比對語意錯字、用語規範與敏感特徵中</p>
+          <p class="text-sm text-stone-600 dark:text-stone-300 mt-0.5">比對語意錯字、用語規範與敏感特徵中</p>
         </div>
       </div>
 
       <!-- Connection Error Banner -->
       <div id="ai-error-banner" class="hidden surface-card p-4 bg-rose-50/70 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200 flex flex-col gap-2">
         <div class="flex items-center justify-between">
-          <span class="font-semibold text-xs text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
+          <span class="font-semibold text-sm text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
             <i class="ph-fill ph-warning-octagon text-base"></i>
             連線異常
           </span>
-          <button type="button" id="btn-retry-audit" class="px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-xs font-medium transition">重試</button>
+          <button type="button" id="btn-retry-audit" class="px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium transition">重試</button>
         </div>
-        <p id="ai-error-detail" class="text-xs text-rose-800 dark:text-rose-200 leading-relaxed"></p>
+        <p id="ai-error-detail" class="text-sm text-rose-800 dark:text-rose-200 leading-relaxed"></p>
       </div>
 
       <!-- Return-to-Minutes Link Banner (Shown in Letter mode when generated from Minutes) -->
-      <div id="letter-from-minutes-banner" class="hidden px-3.5 py-2.5 rounded-xl bg-brand-50/70 dark:bg-brand-900/25 border border-brand-200/80 dark:border-brand-700/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div id="letter-from-minutes-banner" class="hidden px-3.5 py-2.5 rounded-xl bg-brand-50/70 dark:bg-brand-900/25 border border-brand-200/80 dark:border-brand-700/60 flex flex-wrap items-center justify-between gap-2 text-sm">
         <span class="text-brand-900 dark:text-brand-200 flex items-center gap-1.5">
           <i class="ph-fill ph-check-circle text-brand-600 dark:text-brand-400 text-base shrink-0"></i>
           <span>已由「會議紀錄」自動帶入生成發文稿（原會議紀錄與逐字稿皆完整保留）</span>
@@ -435,14 +444,14 @@
             <div class="flex items-start gap-3 min-w-0 flex-1">
               <div class="shrink-0 w-12 h-12 rounded-xl bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 flex flex-col items-center justify-center">
                 <span id="audit-score" class="text-lg font-bold text-stone-900 dark:text-stone-100 leading-none">--</span>
-                <span class="text-[10px] text-stone-400 mt-0.5">分</span>
+                <span class="text-xs text-stone-600 dark:text-stone-300 mt-0.5">分</span>
               </div>
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-2 flex-wrap">
-                  <span id="audit-status-badge" class="px-2 py-0.5 text-[11px] font-semibold rounded-md bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">待檢核</span>
-                  <span id="audit-timestamp" class="text-[11px] text-stone-400 dark:text-stone-500">尚未執行</span>
+                  <span id="audit-status-badge" class="px-2 py-0.5 text-[0.8125rem] font-semibold rounded-md bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">待檢核</span>
+                  <span id="audit-timestamp" class="text-[0.8125rem] text-stone-600 dark:text-stone-300">尚未執行</span>
                 </div>
-                <p id="audit-summary" class="text-xs text-stone-600 dark:text-stone-300 mt-1.5 leading-relaxed">
+                <p id="audit-summary" class="text-sm text-stone-600 dark:text-stone-300 mt-1.5 leading-relaxed">
                   於左側輸入文字、貼上截圖或上傳檔案，點擊「執行深度排查」即可查看結果。
                 </p>
               </div>
@@ -450,15 +459,15 @@
 
             <!-- Export Actions (Unified Visual Style; disabled until result exists) -->
             <div class="flex items-center flex-wrap gap-1.5 shrink-0 sm:pt-0 pt-2 border-t sm:border-t-0 border-stone-200/70 dark:border-stone-800">
-              <button type="button" id="btn-copy-full-top" disabled class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 border border-stone-200 dark:border-stone-700 text-xs font-medium flex items-center gap-1 transition disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none">
-                <i class="ph ph-copy text-sm text-stone-500 dark:text-stone-400"></i>
+              <button type="button" id="btn-copy-full-top" disabled class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 border border-stone-200 dark:border-stone-700 text-sm font-medium flex items-center gap-1 transition disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none">
+                <i class="ph ph-copy text-sm text-stone-600 dark:text-stone-300"></i>
                 <span>複製</span>
               </button>
-              <button type="button" id="btn-export-word" disabled class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 border border-stone-200 dark:border-stone-700 text-xs font-medium flex items-center gap-1 transition disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none">
+              <button type="button" id="btn-export-word" disabled class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 border border-stone-200 dark:border-stone-700 text-sm font-medium flex items-center gap-1 transition disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none">
                 <i class="ph ph-file-doc text-sm text-blue-600 dark:text-blue-400"></i>
                 <span>Word</span>
               </button>
-              <button type="button" id="btn-export-pdf" disabled class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 border border-stone-200 dark:border-stone-700 text-xs font-medium flex items-center gap-1 transition disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none">
+              <button type="button" id="btn-export-pdf" disabled class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 border border-stone-200 dark:border-stone-700 text-sm font-medium flex items-center gap-1 transition disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none">
                 <i class="ph ph-file-pdf text-sm text-rose-600 dark:text-rose-400"></i>
                 <span>PDF</span>
               </button>
@@ -467,20 +476,20 @@
 
           <!-- 3-Tab Navigation Bar -->
           <div role="tablist" aria-label="檢核結果分頁" class="px-4 border-b border-stone-200 dark:border-stone-800 flex items-center gap-5 bg-white dark:bg-stone-900">
-            <button type="button" role="tab" id="tab-btn-improved" data-result-tab="improved" aria-selected="true" class="result-tab-btn py-2.5 text-xs text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 flex items-center gap-1.5">
+            <button type="button" role="tab" id="tab-btn-improved" data-result-tab="improved" aria-selected="true" class="result-tab-btn py-2.5 text-sm text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 flex items-center gap-1.5">
               <span>修正全文</span>
             </button>
-            <button type="button" role="tab" id="tab-btn-typos" data-result-tab="typos" aria-selected="false" class="result-tab-btn py-2.5 text-xs text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 flex items-center gap-1.5">
+            <button type="button" role="tab" id="tab-btn-typos" data-result-tab="typos" aria-selected="false" class="result-tab-btn py-2.5 text-sm text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 flex items-center gap-1.5">
               <span>勘誤對照</span>
-              <span id="tab-badge-typos" class="px-1.5 py-0.2 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 text-[10px] font-semibold">0</span>
+              <span id="tab-badge-typos" class="px-1.5 py-0.2 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 text-xs font-semibold">0</span>
             </button>
-            <button type="button" role="tab" id="tab-btn-issues" data-result-tab="issues" aria-selected="false" class="result-tab-btn py-2.5 text-xs text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 flex items-center gap-1.5">
+            <button type="button" role="tab" id="tab-btn-issues" data-result-tab="issues" aria-selected="false" class="result-tab-btn py-2.5 text-sm text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 flex items-center gap-1.5">
               <span>診斷重點</span>
-              <span id="tab-badge-issues" class="px-1.5 py-0.2 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 text-[10px] font-semibold">0</span>
+              <span id="tab-badge-issues" class="px-1.5 py-0.2 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 text-xs font-semibold">0</span>
             </button>
-            <button type="button" role="tab" id="tab-btn-transcript" data-result-tab="transcript" aria-selected="false" class="hidden result-tab-btn py-2.5 text-xs text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 flex items-center gap-1.5">
+            <button type="button" role="tab" id="tab-btn-transcript" data-result-tab="transcript" aria-selected="false" class="hidden result-tab-btn py-2.5 text-sm text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 flex items-center gap-1.5">
               <span>逐字稿</span>
-              <span id="tab-badge-transcript" class="px-1.5 py-0.2 rounded-full bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-200 text-[10px] font-semibold">0</span>
+              <span id="tab-badge-transcript" class="px-1.5 py-0.2 rounded-full bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-200 text-xs font-semibold">0</span>
             </button>
           </div>
 
@@ -488,71 +497,71 @@
           <div id="tab-panel-improved" role="tabpanel" class="p-4 flex flex-col gap-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-2 flex-wrap">
-                <span id="improved-text-title" class="text-xs font-semibold text-stone-700 dark:text-stone-200">校對修正後全文</span>
-                <span id="manual-edited-badge" class="hidden px-1.5 py-0.5 rounded-md bg-brand-50 dark:bg-brand-900/50 border border-brand-200/80 dark:border-brand-700/60 text-brand-700 dark:text-brand-400 text-[10px] font-semibold">已手動修訂</span>
-                <span id="improved-version-badge" class="hidden px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 font-mono text-[10px]">第 1 版</span>
+                <span id="improved-text-title" class="text-sm font-semibold text-stone-700 dark:text-stone-200">校對修正後全文</span>
+                <span id="manual-edited-badge" class="hidden px-1.5 py-0.5 rounded-md bg-brand-50 dark:bg-brand-900/50 border border-brand-200/80 dark:border-brand-700/60 text-brand-700 dark:text-brand-400 text-xs font-semibold">已手動修訂</span>
+                <span id="improved-version-badge" class="hidden px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 font-mono text-xs">第 1 版</span>
               </div>
               <div class="flex items-center gap-2">
-                <button type="button" id="btn-undo-improved-top" class="hidden px-2 py-1 rounded-md text-[11px] text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center gap-1 transition">
+                <button type="button" id="btn-undo-improved-top" class="hidden px-2 py-1 rounded-md text-[0.8125rem] text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center gap-1 transition">
                   <i class="ph ph-arrow-u-up-left"></i> 還原上一版
                 </button>
-                <button type="button" id="btn-edit-improved" class="hidden px-2.5 py-1 rounded-md bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-brand-600 dark:hover:border-brand-400 hover:text-brand-700 dark:hover:text-brand-400 text-stone-700 dark:text-stone-200 text-[11px] font-medium flex items-center gap-1 transition">
+                <button type="button" id="btn-edit-improved" class="hidden px-2.5 py-1 rounded-md bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-brand-600 dark:hover:border-brand-400 hover:text-brand-700 dark:hover:text-brand-400 text-stone-700 dark:text-stone-200 text-[0.8125rem] font-medium flex items-center gap-1 transition">
                   <i class="ph ph-pencil-simple"></i> 手動編輯
                 </button>
-                <button type="button" id="btn-copy-selected" class="text-[11px] text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white flex items-center gap-1 transition">
+                <button type="button" id="btn-copy-selected" class="text-[0.8125rem] text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white flex items-center gap-1 transition">
                   <i class="ph ph-selection-plus"></i> 複製反白文字
                 </button>
               </div>
             </div>
 
             <!-- Read-only Formatted View -->
-            <div id="improved-text-box" class="p-4 rounded-lg bg-stone-50/70 dark:bg-stone-950/60 border border-stone-200/80 dark:border-stone-800 font-sans text-sm text-stone-800 dark:text-stone-100 whitespace-pre-wrap leading-7 select-text cursor-text selection:bg-brand-100 selection:text-brand-900 dark:selection:bg-brand-500/30 dark:selection:text-brand-100 min-h-[260px]">尚未產出修訂內容。</div>
+            <div id="improved-text-box" class="p-4 rounded-lg bg-stone-50/70 dark:bg-stone-950/60 border border-stone-200/80 dark:border-stone-800 font-sans text-[0.9375rem] text-stone-800 dark:text-stone-100 whitespace-pre-wrap leading-7 select-text cursor-text selection:bg-brand-100 selection:text-brand-900 dark:selection:bg-brand-500/30 dark:selection:text-brand-100 min-h-[260px]">尚未產出修訂內容。</div>
 
             <!-- Structured Technical Review Sheet Editor (Review mode only) -->
             <div id="review-sheet-editor-container" class="hidden"></div>
 
             <!-- Manual Edit Workbench (Hidden unless editing) -->
             <div id="manual-edit-container" class="hidden flex flex-col gap-2.5 p-3 rounded-lg bg-brand-50/35 dark:bg-brand-900/15 border border-brand-500/50 dark:border-brand-400/40">
-              <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-[0.8125rem]">
                 <span class="font-medium text-brand-700 dark:text-brand-400 flex items-center gap-1.5">
                   <i class="ph-fill ph-pencil-simple-line text-sm"></i>
                   <span>手動編輯模式：編輯完成後請按「確認儲存」，匯出 Word / PDF 將採用您修改後的版本</span>
                 </span>
-                <span id="manual-edit-char-count" class="font-mono text-stone-500 dark:text-stone-400">0 字</span>
+                <span id="manual-edit-char-count" class="font-mono text-stone-600 dark:text-stone-300">0 字</span>
               </div>
               <textarea
                 id="manual-edit-textarea"
                 rows="15"
-                class="w-full p-3.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 text-sm text-stone-900 dark:text-stone-100 leading-7 focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-600 dark:focus:border-brand-400 resize-y custom-scrollbar"
+                class="w-full p-3.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 text-[0.9375rem] text-stone-900 dark:text-stone-100 leading-7 focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-600 dark:focus:border-brand-400 resize-y custom-scrollbar"
               ></textarea>
               <div class="flex items-center justify-end gap-2">
-                <button type="button" id="btn-cancel-improved-edit" class="px-3 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-600 dark:text-stone-300 text-xs font-medium transition">
+                <button type="button" id="btn-cancel-improved-edit" class="px-3 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-600 dark:text-stone-300 text-sm font-medium transition">
                   取消
                 </button>
-                <button type="button" id="btn-save-improved-edit" class="px-3.5 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+                <button type="button" id="btn-save-improved-edit" class="px-3.5 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold flex items-center gap-1.5 transition">
                   <i class="ph-bold ph-check"></i>
                   <span>確認儲存</span>
                 </button>
               </div>
             </div>
 
-            <div id="procurement-note-box" class="hidden p-3 rounded-lg bg-brand-50/60 dark:bg-brand-900/25 border border-brand-200/80 dark:border-brand-800/60 text-xs text-brand-900 dark:text-brand-200 flex items-start gap-2">
+            <div id="procurement-note-box" class="hidden p-3 rounded-lg bg-brand-50/60 dark:bg-brand-900/25 border border-brand-200/80 dark:border-brand-800/60 text-sm text-brand-900 dark:text-brand-200 flex items-start gap-2">
               <i class="ph ph-scales text-brand-600 dark:text-brand-400 text-base shrink-0"></i>
               <span id="procurement-note-text"></span>
             </div>
 
             <!-- Next-Step Guidance Card for Minutes -> Letter (Minutes mode only) -->
             <div id="minutes-next-step-card" class="hidden p-3.5 rounded-lg bg-brand-50/50 dark:bg-brand-900/20 border border-brand-200/80 dark:border-brand-700/60 flex flex-wrap items-center justify-between gap-3">
-              <div class="min-w-0 flex-1 text-xs">
+              <div class="min-w-0 flex-1 text-sm">
                 <p class="font-semibold text-brand-900 dark:text-brand-200 flex items-center gap-1.5">
                   <i class="ph-fill ph-sparkle text-brand-600 dark:text-brand-400"></i>
                   <span>下一步建議：依此會議紀錄擬定檢送公文</span>
                 </p>
-                <p class="text-[11px] text-stone-600 dark:text-stone-300 mt-0.5 leading-relaxed">
+                <p class="text-[0.8125rem] text-stone-600 dark:text-stone-300 mt-0.5 leading-relaxed">
                   可先點擊上方「手動編輯」微調內容，確認後一鍵轉往「函稿」模式產出發文稿（本頁會議紀錄與逐字稿會完整保留）。
                 </p>
               </div>
-              <button type="button" id="btn-minutes-to-letter" class="px-3.5 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1.5 shrink-0 transition">
+              <button type="button" id="btn-minutes-to-letter" class="px-3.5 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold flex items-center gap-1.5 shrink-0 transition">
                 <i class="ph ph-envelope-simple-open text-sm"></i>
                 <span>依此紀錄產出發文稿</span>
                 <i class="ph-bold ph-arrow-right"></i>
@@ -561,13 +570,13 @@
 
             <!-- Interactive Chat Refinement Panel (Letter / Memo only) -->
             <div id="chat-refinement-panel" class="hidden pt-2 border-t border-stone-200/80 dark:border-stone-800 flex flex-col gap-2">
-              <div class="flex items-center justify-between text-[11px]">
+              <div class="flex items-center justify-between text-[0.8125rem]">
                 <span class="font-medium text-stone-600 dark:text-stone-300 flex items-center gap-1.5">
                   <i class="ph ph-chat-circle-dots text-brand-600 dark:text-brand-400 text-sm"></i>
                   <span>AI 對話修訂（可連續微調文稿）</span>
-                  <span id="revision-version-badge" class="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 font-mono text-[10px]">第 1 版</span>
+                  <span id="revision-version-badge" class="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 font-mono text-xs">第 1 版</span>
                 </span>
-                <button type="button" id="btn-undo-revision" class="hidden text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white flex items-center gap-1 transition">
+                <button type="button" id="btn-undo-revision" class="hidden text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white flex items-center gap-1 transition">
                   <i class="ph ph-arrow-u-up-left"></i> 還原上一版
                 </button>
               </div>
@@ -576,9 +585,9 @@
                   type="text"
                   id="chat-refinement-input"
                   placeholder="輸入修訂指示（例：語氣再委婉一點、補充政府採購法第72條、工期改為30日曆天）..."
-                  class="flex-1 px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-xs text-stone-800 dark:text-stone-100 placeholder:text-stone-400 focus:outline-none focus:border-brand-600 dark:focus:border-brand-400"
+                  class="flex-1 px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-sm text-stone-800 dark:text-stone-100 placeholder:text-stone-500 dark:placeholder:text-stone-500 dark:placeholder:text-stone-400 focus:outline-none focus:border-brand-600 dark:focus:border-brand-400"
                 />
-                <button type="button" id="btn-send-refinement" class="px-3.5 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-medium shrink-0 transition">
+                <button type="button" id="btn-send-refinement" class="px-3.5 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium shrink-0 transition">
                   套用修訂
                 </button>
               </div>
@@ -588,9 +597,9 @@
           <!-- TAB 2: Typos & Image Anomalies -->
           <div id="tab-panel-typos" role="tabpanel" class="hidden p-4 flex flex-col gap-4">
             <div id="image-anomaly-card" class="hidden flex flex-col gap-2">
-              <h3 class="text-xs font-semibold text-rose-700 dark:text-rose-400">圖片／圖說異常</h3>
+              <h3 class="text-base font-semibold text-rose-700 dark:text-rose-400">圖片／圖說異常</h3>
               <div class="overflow-x-auto rounded-lg border border-rose-200/80 dark:border-rose-900/80">
-                <table class="w-full text-left border-collapse text-xs">
+                <table class="w-full text-left border-collapse text-sm">
                   <thead>
                     <tr class="border-b border-rose-200/70 dark:border-rose-900/70 bg-rose-50/50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200">
                       <th class="py-2 px-3 font-semibold">位置/欄位</th>
@@ -605,7 +614,7 @@
             </div>
 
             <div class="overflow-x-auto rounded-lg border border-stone-200 dark:border-stone-800">
-              <table class="w-full text-left border-collapse text-xs">
+              <table class="w-full text-left border-collapse text-sm">
                 <thead>
                   <tr class="border-b border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-800/60 text-stone-600 dark:text-stone-300">
                     <th class="py-2 px-3 font-semibold">位置</th>
@@ -616,7 +625,7 @@
                 </thead>
                 <tbody id="typo-tbody" class="divide-y divide-stone-100 dark:divide-stone-800">
                   <tr>
-                    <td colspan="4" class="py-8 text-center text-stone-400 dark:text-stone-500">尚無勘誤項目</td>
+                    <td colspan="4" class="py-8 text-center text-stone-600 dark:text-stone-300">尚無勘誤項目</td>
                   </tr>
                 </tbody>
               </table>
@@ -627,25 +636,25 @@
           <div id="tab-panel-issues" role="tabpanel" class="hidden p-4 flex flex-col gap-4">
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               <div class="p-2.5 rounded-lg bg-stone-50 dark:bg-stone-800/50 border border-stone-200/70 dark:border-stone-800">
-                <div id="label-metric-1" class="text-[11px] text-stone-500 dark:text-stone-400">通順與結構</div>
-                <div id="metric-structure" class="text-xs font-semibold text-stone-800 dark:text-stone-100 mt-0.5">待檢核</div>
+                <div id="label-metric-1" class="text-[0.8125rem] text-stone-600 dark:text-stone-300">通順與結構</div>
+                <div id="metric-structure" class="text-sm font-semibold text-stone-800 dark:text-stone-100 mt-0.5">待檢核</div>
               </div>
               <div class="p-2.5 rounded-lg bg-stone-50 dark:bg-stone-800/50 border border-stone-200/70 dark:border-stone-800">
-                <div id="label-metric-2" class="text-[11px] text-stone-500 dark:text-stone-400">簡體與用語</div>
-                <div id="metric-tone" class="text-xs font-semibold text-stone-800 dark:text-stone-100 mt-0.5">待檢核</div>
+                <div id="label-metric-2" class="text-[0.8125rem] text-stone-600 dark:text-stone-300">簡體與用語</div>
+                <div id="metric-tone" class="text-sm font-semibold text-stone-800 dark:text-stone-100 mt-0.5">待檢核</div>
               </div>
               <div class="p-2.5 rounded-lg bg-stone-50 dark:bg-stone-800/50 border border-stone-200/70 dark:border-stone-800">
-                <div class="text-[11px] text-stone-500 dark:text-stone-400">勘誤與用字</div>
-                <div id="metric-typos" class="text-xs font-semibold text-stone-800 dark:text-stone-100 mt-0.5">待檢核</div>
+                <div class="text-[0.8125rem] text-stone-600 dark:text-stone-300">勘誤與用字</div>
+                <div id="metric-typos" class="text-sm font-semibold text-stone-800 dark:text-stone-100 mt-0.5">待檢核</div>
               </div>
               <div class="p-2.5 rounded-lg bg-stone-50 dark:bg-stone-800/50 border border-stone-200/70 dark:border-stone-800">
-                <div class="text-[11px] text-stone-500 dark:text-stone-400">機敏與國安</div>
-                <div id="metric-privacy" class="text-xs font-semibold text-stone-800 dark:text-stone-100 mt-0.5">待檢核</div>
+                <div class="text-[0.8125rem] text-stone-600 dark:text-stone-300">機敏與國安</div>
+                <div id="metric-privacy" class="text-sm font-semibold text-stone-800 dark:text-stone-100 mt-0.5">待檢核</div>
               </div>
             </div>
 
-            <div id="issues-list" class="space-y-2.5 text-xs">
-              <div class="p-6 rounded-lg bg-stone-50 dark:bg-stone-800/40 text-stone-400 dark:text-stone-500 text-center">尚無診斷項目</div>
+            <div id="issues-list" class="space-y-2.5 text-sm">
+              <div class="p-6 rounded-lg bg-stone-50 dark:bg-stone-800/40 text-stone-600 dark:text-stone-300 text-center">尚無診斷項目</div>
             </div>
           </div>
 
@@ -653,15 +662,15 @@
           <div id="tab-panel-transcript" role="tabpanel" class="hidden p-4 flex flex-col gap-3">
             <div class="p-3 rounded-lg bg-stone-50 dark:bg-stone-800/60 border border-stone-200 dark:border-stone-700 flex flex-col gap-2.5">
               <div class="flex items-center gap-2">
-                <button type="button" id="btn-audio-back-5" aria-label="倒退 5 秒" title="倒退 5 秒" class="px-2 py-1.5 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-[11px] font-mono font-medium text-stone-700 dark:text-stone-200 shrink-0 transition">-5s</button>
+                <button type="button" id="btn-audio-back-5" aria-label="倒退 5 秒" title="倒退 5 秒" class="px-2 py-1.5 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-[0.8125rem] font-mono font-medium text-stone-700 dark:text-stone-200 shrink-0 transition">-5s</button>
                 <audio id="meeting-audio-player" controls class="flex-1 h-9 min-w-0"></audio>
-                <button type="button" id="btn-audio-fwd-5" aria-label="快轉 5 秒" title="快轉 5 秒" class="px-2 py-1.5 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-[11px] font-mono font-medium text-stone-700 dark:text-stone-200 shrink-0 transition">+5s</button>
+                <button type="button" id="btn-audio-fwd-5" aria-label="快轉 5 秒" title="快轉 5 秒" class="px-2 py-1.5 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-[0.8125rem] font-mono font-medium text-stone-700 dark:text-stone-200 shrink-0 transition">+5s</button>
               </div>
               <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-stone-200/70 dark:border-stone-700">
-                <span class="text-[11px] text-stone-600 dark:text-stone-300">點時間軸聽原音（自動微退 1 秒）；可批次改名，或於下方逐句切換發言人／直接改錯字：</span>
+                <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">點時間軸聽原音（自動微退 1 秒）；可批次改名，或於下方逐句切換發言人／直接改錯字：</span>
                 <div class="flex items-center gap-1.5">
-                  <button type="button" id="btn-apply-speakers" class="px-2.5 py-1.5 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-xs font-medium text-stone-700 dark:text-stone-200 transition">批次套用姓名</button>
-                  <button type="button" id="btn-generate-minutes-from-transcript" class="px-3 py-1.5 rounded-md bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1 transition">
+                  <button type="button" id="btn-apply-speakers" class="px-2.5 py-1.5 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-sm font-medium text-stone-700 dark:text-stone-200 transition">批次套用姓名</button>
+                  <button type="button" id="btn-generate-minutes-from-transcript" class="px-3 py-1.5 rounded-md bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold flex items-center gap-1 transition">
                     <span>確認逐字稿，生成會議紀錄</span>
                     <i class="ph-bold ph-arrow-right"></i>
                   </button>
@@ -670,15 +679,15 @@
               <div id="speaker-mapping-container" class="flex flex-wrap gap-2"></div>
             </div>
 
-            <div id="transcript-list-container" class="space-y-2 max-h-[460px] overflow-y-auto custom-scrollbar pr-1 text-xs">
-              <div class="p-6 rounded-lg bg-stone-50 dark:bg-stone-800/40 text-stone-400 text-center">尚無語音逐字稿</div>
+            <div id="transcript-list-container" class="space-y-2 max-h-[460px] overflow-y-auto custom-scrollbar pr-1 text-sm">
+              <div class="p-6 rounded-lg bg-stone-50 dark:bg-stone-800/40 text-stone-600 dark:text-stone-300 text-center">尚無語音逐字稿</div>
             </div>
           </div>
 
           <!-- Minimal Single-Line Disclaimer Footer -->
-          <div class="px-4 py-2.5 bg-stone-50/70 dark:bg-stone-800/30 border-t border-stone-200/70 dark:border-stone-800 flex items-center justify-between text-[11px] text-stone-500 dark:text-stone-400">
+          <div class="px-4 py-2.5 bg-stone-50/70 dark:bg-stone-800/30 border-t border-stone-200/70 dark:border-stone-800 flex items-center justify-between text-[0.8125rem] text-stone-600 dark:text-stone-300">
             <span>※ 此成果為 AI 檢核，提送前請務必再次檢視確認</span>
-            <span id="ai-status-text" class="text-stone-400 dark:text-stone-500 hidden sm:inline">Gemini 3.5 Flash Lite</span>
+            <span id="ai-status-text" class="text-stone-600 dark:text-stone-300 hidden sm:inline">Gemini 3.5 Flash Lite</span>
           </div>
         </div>
       </div>
@@ -689,30 +698,30 @@
   <section id="work-workspace" class="hidden flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 py-5 flex flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h2 class="text-base font-bold text-stone-900 dark:text-stone-100 flex items-center flex-wrap gap-2">
+        <h2 class="text-lg font-bold text-stone-900 dark:text-stone-100 flex items-center flex-wrap gap-2">
           <i class="ph-fill ph-kanban text-brand-600 dark:text-brand-400"></i>
           <span>營運管理組工作控管與簽核看板</span>
         </h2>
-        <p class="text-xs text-stone-500 dark:text-stone-400 mt-0.5">涵蓋 14124 蘇花、13120 南迴與組內專業（機電／交控／防災／交管／行政）之工作指派、代理人、多層級審查與逾期預警</p>
+        <p class="text-sm text-stone-600 dark:text-stone-300 mt-0.5">涵蓋 14124 蘇花、13120 南迴與組內專業（機電／交控／防災／交管／行政）之工作指派、代理人、多層級審查與逾期預警</p>
       </div>
       <div class="flex items-center flex-wrap gap-2">
-        <button type="button" id="btn-open-new-task" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1 transition">
+        <button type="button" id="btn-open-new-task" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold flex items-center gap-1 transition">
           <i class="ph-bold ph-plus"></i>
           <span>登錄／指派工作</span>
         </button>
-        <button type="button" id="btn-open-doc-sync" class="px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-brand-600 text-stone-700 dark:text-stone-200 text-xs font-medium flex items-center gap-1 transition">
+        <button type="button" id="btn-open-doc-sync" class="px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-brand-600 text-stone-700 dark:text-stone-200 text-sm font-medium flex items-center gap-1 transition">
           <i class="ph ph-bookmark-simple"></i>
           <span>內網公文書籤</span>
         </button>
-        <button type="button" id="btn-open-work-subsystems" class="hidden px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-brand-600 text-stone-700 dark:text-stone-200 text-xs font-medium flex items-center gap-1 transition">
+        <button type="button" id="btn-open-work-subsystems" class="hidden px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-brand-600 text-stone-700 dark:text-stone-200 text-sm font-medium flex items-center gap-1 transition">
           <i class="ph ph-tree-structure"></i>
           <span>子系統管理</span>
         </button>
-        <button type="button" id="btn-open-work-settings" class="hidden px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-brand-600 text-stone-700 dark:text-stone-200 text-xs font-medium flex items-center gap-1 transition">
+        <button type="button" id="btn-open-work-settings" class="hidden px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-brand-600 text-stone-700 dark:text-stone-200 text-sm font-medium flex items-center gap-1 transition">
           <i class="ph ph-gear-six"></i>
           <span>預警與 Teams 設定</span>
         </button>
-        <button type="button" id="btn-refresh-work" class="px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:bg-stone-50 text-stone-700 dark:text-stone-200 text-xs font-medium flex items-center gap-1 transition">
+        <button type="button" id="btn-refresh-work" class="px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:bg-stone-50 text-stone-700 dark:text-stone-200 text-sm font-medium flex items-center gap-1 transition">
           <i class="ph ph-arrows-clockwise"></i>
           <span>重新載入</span>
         </button>
@@ -725,43 +734,43 @@
     <!-- View Mode Switcher -->
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="inline-flex items-center gap-1 p-1 rounded-lg bg-stone-100 dark:bg-stone-800/80 border border-stone-200/80 dark:border-stone-700/70">
-        <button type="button" id="work-view-mine" class="px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-300 dark:ring-1 dark:ring-brand-400/50 shadow-2xs transition">我的待辦</button>
-        <button type="button" id="work-view-all" class="px-3 py-1.5 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 transition">全組辦理中</button>
-        <button type="button" id="work-view-closed" class="px-3 py-1.5 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 transition">已結案查詢</button>
-        <button type="button" id="work-view-analytics" class="hidden px-3 py-1.5 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 transition">主管統計分析</button>
+        <button type="button" id="work-view-mine" class="px-3 py-1.5 rounded-md text-sm font-semibold whitespace-nowrap bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-300 dark:ring-1 dark:ring-brand-400/50 shadow-2xs transition">我的待辦</button>
+        <button type="button" id="work-view-all" class="px-3 py-1.5 rounded-md text-sm font-medium text-stone-600 dark:text-stone-300 transition">全組辦理中</button>
+        <button type="button" id="work-view-closed" class="px-3 py-1.5 rounded-md text-sm font-medium text-stone-600 dark:text-stone-300 transition">已結案查詢</button>
+        <button type="button" id="work-view-analytics" class="hidden px-3 py-1.5 rounded-md text-sm font-medium text-stone-600 dark:text-stone-300 transition">主管統計分析</button>
       </div>
     </div>
 
     <!-- List View Section -->
     <div id="work-list-section" class="flex flex-col gap-3">
       <!-- Hierarchical Multi-Select Filter Card (Collapsible on mobile) -->
-      <div class="surface-card p-3.5 space-y-2.5 text-xs">
+      <div class="surface-card p-3.5 space-y-2.5 text-sm">
         <div class="flex md:hidden items-center justify-between gap-2">
-          <button type="button" id="btn-toggle-work-filters" aria-expanded="false" aria-controls="work-filter-body" class="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-700 dark:text-stone-200">
+          <button type="button" id="btn-toggle-work-filters" aria-expanded="false" aria-controls="work-filter-body" class="inline-flex items-center gap-1.5 text-sm font-semibold text-stone-700 dark:text-stone-200">
             <i class="ph ph-funnel text-brand-600 dark:text-brand-400"></i>
             <span>篩選條件</span>
-            <span id="work-mobile-filter-badge" class="hidden px-1.5 py-0.5 rounded-full bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300 text-[10px] font-mono">0</span>
-            <i id="work-filter-toggle-caret" class="ph-bold ph-caret-down text-[11px] text-stone-400 transition-transform"></i>
+            <span id="work-mobile-filter-badge" class="hidden px-1.5 py-0.5 rounded-full bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300 text-xs font-mono">0</span>
+            <i id="work-filter-toggle-caret" class="ph-bold ph-caret-down text-[0.8125rem] text-stone-600 dark:text-stone-300 transition-transform"></i>
           </button>
-          <span class="text-[11px] text-stone-400">點擊展開篩選與搜尋</span>
+          <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">點擊展開篩選與搜尋</span>
         </div>
         <div id="work-filter-body" class="hidden md:block space-y-2.5 pt-2 md:pt-0">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="text-[11px] font-semibold text-stone-500 w-12 shrink-0">計畫：</span>
+            <span class="text-[0.8125rem] font-semibold text-stone-600 dark:text-stone-300 w-12 shrink-0">計畫：</span>
             <div id="work-filter-projects" class="flex flex-wrap gap-1.5 flex-1"></div>
-            <button type="button" id="btn-clear-work-filters" class="text-[11px] text-stone-400 hover:text-rose-600 shrink-0">清除全部篩選</button>
+            <button type="button" id="btn-clear-work-filters" class="text-[0.8125rem] text-stone-600 dark:text-stone-300 hover:text-rose-600 shrink-0">清除全部篩選</button>
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <span class="text-[11px] font-semibold text-stone-500 w-12 shrink-0">專業：</span>
+            <span class="text-[0.8125rem] font-semibold text-stone-600 dark:text-stone-300 w-12 shrink-0">專業：</span>
             <div id="work-filter-specialties" class="flex flex-wrap gap-1.5 flex-1"></div>
           </div>
           <div id="work-filter-subsystems-row" class="hidden flex flex-wrap items-center gap-2 pt-1.5 border-t border-stone-200/60 dark:border-stone-800/80">
-            <span class="text-[11px] font-semibold text-stone-500 w-12 shrink-0">子系統：</span>
+            <span class="text-[0.8125rem] font-semibold text-stone-600 dark:text-stone-300 w-12 shrink-0">子系統：</span>
             <div id="work-filter-subsystems" class="flex flex-wrap gap-1.5 flex-1"></div>
           </div>
           <div class="pt-2 border-t border-stone-200/70 dark:border-stone-800 flex flex-wrap items-center gap-2">
-            <input type="text" id="work-search-input" placeholder="搜尋工作事項、承辦人、辦理情形..." class="w-full sm:w-64 px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-xs" />
-            <select id="work-filter-alert" class="w-full sm:w-auto px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-xs">
+            <input type="text" id="work-search-input" placeholder="搜尋工作事項、承辦人、辦理情形..." class="w-full sm:w-64 px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-sm" />
+            <select id="work-filter-alert" class="w-full sm:w-auto px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-sm">
               <option value="all">全部狀態</option>
               <option value="overdue">🔴 僅顯示已逾期</option>
               <option value="due_soon">🟠 僅顯示即將逾期</option>
@@ -791,38 +800,38 @@
   <section id="projects-workspace" class="hidden flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 py-5 flex flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h2 class="text-base font-bold text-stone-900 dark:text-stone-100 flex items-center flex-wrap gap-2">
+        <h2 class="text-lg font-bold text-stone-900 dark:text-stone-100 flex items-center flex-wrap gap-2">
           <i class="ph-fill ph-chart-line-up text-brand-600 dark:text-brand-400"></i>
           <span>控管計畫履約成本與利潤儀表板</span>
-          <span id="projects-headcount-pill" class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 font-mono">營運管理組 人數檢核中...</span>
+          <span id="projects-headcount-pill" class="px-2.5 py-1 rounded-md text-[0.8125rem] font-semibold bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 font-mono">營運管理組 人數檢核中...</span>
         </h2>
-        <p class="text-xs text-stone-500 dark:text-stone-400 mt-0.5 flex flex-wrap items-center gap-2">
+        <p class="text-sm text-stone-600 dark:text-stone-300 mt-0.5 flex flex-wrap items-center gap-2">
           <span>依據 BR208 準則與備忘錄 B300010813 自動試算認列上限、達成值與人均獲利</span>
           <span class="text-stone-300 dark:text-stone-600">｜</span>
-          <span id="projects-sync-time" class="font-mono text-[11px] text-brand-700 dark:text-brand-400 font-medium">尚未執行 MIS 同步</span>
+          <span id="projects-sync-time" class="font-mono text-[0.8125rem] text-brand-700 dark:text-brand-400 font-medium">尚未執行 MIS 同步</span>
         </p>
       </div>
 
       <div class="flex items-center flex-wrap gap-2">
-        <button type="button" id="btn-open-mis-sync" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+        <button type="button" id="btn-open-mis-sync" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold flex items-center gap-1.5 transition">
           <i class="ph-bold ph-lightning"></i>
           <span>一鍵同步</span>
         </button>
-        <button type="button" id="btn-refresh-projects" class="px-3 py-1.5 rounded-lg bg-brand-50 dark:bg-brand-900/30 border border-brand-200 dark:border-brand-700/60 hover:bg-brand-100 dark:hover:bg-brand-900/50 text-brand-700 dark:text-brand-400 text-xs font-medium flex items-center gap-1 transition">
+        <button type="button" id="btn-refresh-projects" class="px-3 py-1.5 rounded-lg bg-brand-50 dark:bg-brand-900/30 border border-brand-200 dark:border-brand-700/60 hover:bg-brand-100 dark:hover:bg-brand-900/50 text-brand-700 dark:text-brand-400 text-sm font-medium flex items-center gap-1 transition">
           <i class="ph ph-arrows-clockwise"></i>
           <span>重新載入最新數據</span>
         </button>
         <div id="projects-admin-toolbar" class="hidden flex items-center flex-wrap gap-2">
-          <button type="button" id="btn-open-add-project" class="px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-brand-600 text-stone-700 dark:text-stone-200 text-xs font-medium flex items-center gap-1 transition">
+          <button type="button" id="btn-open-add-project" class="px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-brand-600 text-stone-700 dark:text-stone-200 text-sm font-medium flex items-center gap-1 transition">
             <i class="ph ph-plus"></i>
             <span>新增計畫</span>
           </button>
-          <label class="inline-flex items-center gap-1.5 text-xs text-stone-600 dark:text-stone-300 cursor-pointer px-1.5">
+          <label class="inline-flex items-center gap-1.5 text-sm text-stone-600 dark:text-stone-300 cursor-pointer px-1.5">
             <input type="checkbox" id="toggle-archived-projects" class="accent-brand-600 rounded" />
             <span>顯示結案計畫</span>
           </label>
         </div>
-        <button type="button" id="btn-export-projects-csv" class="px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 text-xs font-medium flex items-center gap-1 transition">
+        <button type="button" id="btn-export-projects-csv" class="px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 text-sm font-medium flex items-center gap-1 transition">
           <i class="ph ph-file-csv"></i>
           <span>匯出 CSV</span>
         </button>
@@ -848,24 +857,24 @@
   <section id="permissions-workspace" class="hidden flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 py-5 flex flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h2 class="text-base font-bold text-stone-900 dark:text-stone-100 flex items-center flex-wrap gap-2">
+        <h2 class="text-lg font-bold text-stone-900 dark:text-stone-100 flex items-center flex-wrap gap-2">
           <i class="ph-fill ph-shield-check text-brand-600 dark:text-brand-400"></i>
           <span>人員權限與營運管理組人數控管</span>
-          <span id="setting-unit-member-count" class="px-2.5 py-0.5 rounded-md bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 text-xs font-semibold font-mono">營運管理組總人數：載入中...</span>
+          <span id="setting-unit-member-count" class="px-2.5 py-0.5 rounded-md bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 text-sm font-semibold font-mono">營運管理組總人數：載入中...</span>
         </h2>
-        <p class="text-xs text-stone-500 dark:text-stone-400 mt-0.5 flex flex-wrap items-center gap-2">
+        <p class="text-sm text-stone-600 dark:text-stone-300 mt-0.5 flex flex-wrap items-center gap-2">
           <span>區分「營運管理組」與「其他組別」同仁，一鍵同步時自動更新本組總人數與系統登入名單</span>
           <span class="text-stone-300 dark:text-stone-600">｜</span>
-          <span id="directory-sync-time" class="font-mono text-[11px] text-brand-700 dark:text-brand-400 font-medium">通訊錄尚未同步</span>
+          <span id="directory-sync-time" class="font-mono text-[0.8125rem] text-brand-700 dark:text-brand-400 font-medium">通訊錄尚未同步</span>
         </p>
       </div>
 
       <div class="flex items-center flex-wrap gap-2">
-        <button type="button" id="btn-open-dir-sync" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+        <button type="button" id="btn-open-dir-sync" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold flex items-center gap-1.5 transition">
           <i class="ph-bold ph-address-book"></i>
           <span>一鍵同步</span>
         </button>
-        <button type="button" id="btn-refresh-permissions" class="px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 text-xs font-medium flex items-center gap-1 transition">
+        <button type="button" id="btn-refresh-permissions" class="px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 text-sm font-medium flex items-center gap-1 transition">
           <i class="ph ph-arrows-clockwise"></i>
           <span>重新載入</span>
         </button>
@@ -874,10 +883,10 @@
 
     <!-- Add / Edit User + Bulk Import Grid -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-      <form id="form-save-permission" class="lg:col-span-7 surface-card p-4 space-y-3 text-xs">
+      <form id="form-save-permission" class="lg:col-span-7 surface-card p-4 space-y-3 text-sm">
         <div class="flex items-center justify-between gap-2">
           <span class="font-semibold text-stone-800 dark:text-stone-100">新增／編輯人員權限與負責計畫</span>
-          <button type="button" id="btn-reset-perm-form" class="text-[11px] text-stone-500 hover:text-stone-900 dark:hover:text-white transition">清空切換為新增</button>
+          <button type="button" id="btn-reset-perm-form" class="text-[0.8125rem] text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">清空切換為新增</button>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <label class="flex flex-col gap-1">
@@ -914,8 +923,8 @@
         </div>
         <div class="pt-2 border-t border-stone-200/80 dark:border-stone-800 space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-[11px] font-semibold text-brand-700 dark:text-brand-400">工作控管簽核階層與分析範圍</span>
-            <label class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-sky-50/90 dark:bg-sky-950/40 border border-sky-200/80 dark:border-sky-800 text-[11px] font-medium text-sky-800 dark:text-sky-300 cursor-pointer">
+            <span class="text-[0.8125rem] font-semibold text-brand-700 dark:text-brand-400">工作控管簽核階層與分析範圍</span>
+            <label class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-sky-50/90 dark:bg-sky-950/40 border border-sky-200/80 dark:border-sky-800 text-[0.8125rem] font-medium text-sky-800 dark:text-sky-300 cursor-pointer">
               <input type="checkbox" name="canAccessWork" class="accent-brand-600" />
               <span>開放其他組別此人員使用「工作」分頁（不計入本組人數）</span>
             </label>
@@ -933,19 +942,19 @@
             <div class="flex flex-col gap-1">
               <span class="text-stone-600 dark:text-stone-300">負責計畫範圍（可複選）</span>
               <div class="flex flex-wrap gap-1.5 pt-1">
-                <label class="inline-flex items-center gap-1 text-[11px] cursor-pointer"><input type="checkbox" name="workProjectScope" value="14124 蘇花" class="accent-brand-600" /><span>14124 蘇花</span></label>
-                <label class="inline-flex items-center gap-1 text-[11px] cursor-pointer"><input type="checkbox" name="workProjectScope" value="13120 南迴" class="accent-brand-600" /><span>13120 南迴</span></label>
-                <label class="inline-flex items-center gap-1 text-[11px] cursor-pointer"><input type="checkbox" name="workProjectScope" value="全組" class="accent-brand-600" /><span>全組</span></label>
+                <label class="inline-flex items-center gap-1 text-[0.8125rem] cursor-pointer"><input type="checkbox" name="workProjectScope" value="14124 蘇花" class="accent-brand-600" /><span>14124 蘇花</span></label>
+                <label class="inline-flex items-center gap-1 text-[0.8125rem] cursor-pointer"><input type="checkbox" name="workProjectScope" value="13120 南迴" class="accent-brand-600" /><span>13120 南迴</span></label>
+                <label class="inline-flex items-center gap-1 text-[0.8125rem] cursor-pointer"><input type="checkbox" name="workProjectScope" value="全組" class="accent-brand-600" /><span>全組</span></label>
               </div>
             </div>
             <div class="flex flex-col gap-1">
               <span class="text-stone-600 dark:text-stone-300">負責專業（可複選）</span>
               <div class="flex flex-wrap gap-1.5 pt-1">
-                <label class="inline-flex items-center gap-1 text-[11px] cursor-pointer"><input type="checkbox" name="workSpecialty" value="機電" class="accent-brand-600" /><span>機電</span></label>
-                <label class="inline-flex items-center gap-1 text-[11px] cursor-pointer"><input type="checkbox" name="workSpecialty" value="交控" class="accent-brand-600" /><span>交控</span></label>
-                <label class="inline-flex items-center gap-1 text-[11px] cursor-pointer"><input type="checkbox" name="workSpecialty" value="防災" class="accent-brand-600" /><span>防災</span></label>
-                <label class="inline-flex items-center gap-1 text-[11px] cursor-pointer"><input type="checkbox" name="workSpecialty" value="交管" class="accent-brand-600" /><span>交管</span></label>
-                <label class="inline-flex items-center gap-1 text-[11px] cursor-pointer"><input type="checkbox" name="workSpecialty" value="行政" class="accent-brand-600" /><span>行政</span></label>
+                <label class="inline-flex items-center gap-1 text-[0.8125rem] cursor-pointer"><input type="checkbox" name="workSpecialty" value="機電" class="accent-brand-600" /><span>機電</span></label>
+                <label class="inline-flex items-center gap-1 text-[0.8125rem] cursor-pointer"><input type="checkbox" name="workSpecialty" value="交控" class="accent-brand-600" /><span>交控</span></label>
+                <label class="inline-flex items-center gap-1 text-[0.8125rem] cursor-pointer"><input type="checkbox" name="workSpecialty" value="防災" class="accent-brand-600" /><span>防災</span></label>
+                <label class="inline-flex items-center gap-1 text-[0.8125rem] cursor-pointer"><input type="checkbox" name="workSpecialty" value="交管" class="accent-brand-600" /><span>交管</span></label>
+                <label class="inline-flex items-center gap-1 text-[0.8125rem] cursor-pointer"><input type="checkbox" name="workSpecialty" value="行政" class="accent-brand-600" /><span>行政</span></label>
               </div>
             </div>
           </div>
@@ -956,11 +965,11 @@
         </div>
       </form>
 
-      <div class="lg:col-span-5 surface-card p-4 flex flex-col gap-2.5 text-xs">
+      <div class="lg:col-span-5 surface-card p-4 flex flex-col gap-2.5 text-sm">
         <div class="font-semibold text-stone-800 dark:text-stone-100">批次匯入同仁名單（依組別標記）</div>
-        <textarea id="perm-bulk-emails" rows="5" placeholder="一行貼上一個 Email，例如：&#10;a@ceci.com.tw&#10;b@ceci.com.tw" class="w-full p-2.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50/50 dark:bg-stone-950 font-mono text-xs resize-none"></textarea>
+        <textarea id="perm-bulk-emails" rows="5" placeholder="一行貼上一個 Email，例如：&#10;a@ceci.com.tw&#10;b@ceci.com.tw" class="w-full p-2.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50/50 dark:bg-stone-950 font-mono text-sm resize-none"></textarea>
         <div class="flex items-center justify-between gap-2">
-          <select id="perm-bulk-is-unit" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-xs">
+          <select id="perm-bulk-is-unit" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-sm">
             <option value="true" selected>標記為：營運管理組</option>
             <option value="false">標記為：其他組別</option>
           </select>
@@ -971,7 +980,7 @@
 
     <!-- Users Table Card -->
     <div class="surface-card overflow-hidden">
-      <div class="p-3 border-b border-stone-200 dark:border-stone-800 flex flex-wrap items-center justify-between gap-2 bg-stone-50/50 dark:bg-stone-800/30 text-xs">
+      <div class="p-3 border-b border-stone-200 dark:border-stone-800 flex flex-wrap items-center justify-between gap-2 bg-stone-50/50 dark:bg-stone-800/30 text-sm">
         <input type="text" id="perm-search-input" placeholder="搜尋信箱、姓名或計畫編號..." class="w-64 px-3 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950" />
         <select id="perm-filter-unit" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">
           <option value="all">全部組別</option>
@@ -985,12 +994,12 @@
 
   <!-- Add Project Modal (Only projNo required; MIS bookmarklet auto-fills name & financials) -->
   <div id="modal-add-project" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-    <form id="form-add-project" class="surface-card max-w-md w-full p-5 space-y-3.5 text-xs">
+    <form id="form-add-project" class="surface-card max-w-md w-full p-5 space-y-3.5 text-sm">
       <div class="flex items-center justify-between">
-        <h3 class="font-semibold text-sm text-stone-900 dark:text-stone-100">新增控管計畫</h3>
+        <h3 class="font-semibold text-base text-stone-900 dark:text-stone-100">新增控管計畫</h3>
         <button type="button" id="btn-close-add-project" aria-label="關閉" class="w-7 h-7 rounded-md bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 font-bold flex items-center justify-center transition">✕</button>
       </div>
-      <p class="text-[11px] text-stone-500 dark:text-stone-400 leading-relaxed">
+      <p class="text-[0.8125rem] text-stone-600 dark:text-stone-300 leading-relaxed">
         只需輸入<strong>計畫編號</strong>即可建立！建立後到公司內網點一下 Chrome 書籤，系統就會自動帶出計畫名稱、主辦工程師與所有成本／請款數據（免重裝書籤）。
       </p>
       <label class="flex flex-col gap-1">
@@ -998,7 +1007,7 @@
         <input type="text" name="projNo" required placeholder="例：17001" class="px-2.5 py-2 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono text-sm" />
       </label>
       <label class="flex flex-col gap-1">
-        <span class="text-stone-500 dark:text-stone-400">計畫名稱（選填，留空由 MIS 自動帶出）</span>
+        <span class="text-stone-600 dark:text-stone-300">計畫名稱（選填，留空由 MIS 自動帶出）</span>
         <input type="text" name="projName" placeholder="可留空，由 MIS 同步自動填入" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950" />
       </label>
       <div class="flex justify-end gap-2 pt-2">
@@ -1010,9 +1019,9 @@
 
   <!-- Chrome Bookmarklet MIS Sync Guide Modal -->
   <div id="modal-mis-sync" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="surface-card max-w-lg w-full p-5 space-y-3.5 text-xs">
+    <div class="surface-card max-w-lg w-full p-5 space-y-3.5 text-sm">
       <div class="flex items-center justify-between">
-        <h3 class="font-semibold text-sm text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
+        <h3 class="font-semibold text-base text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
           <i class="ph-bold ph-lightning text-brand-600 dark:text-brand-400"></i>
           <span>Chrome 書籤一鍵同步公司 MIS 數據</span>
         </h3>
@@ -1037,7 +1046,7 @@
           </button>
         </div>
       </div>
-      <textarea id="mis-bookmarklet-code" rows="3" readonly class="w-full p-2 rounded-md border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 font-mono text-[10px] text-stone-500"></textarea>
+      <textarea id="mis-bookmarklet-code" rows="3" readonly class="w-full p-2 rounded-md border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 font-mono text-xs text-stone-600 dark:text-stone-300"></textarea>
       <div class="flex justify-end">
         <button type="button" id="btn-close-mis-sync-footer" class="px-4 py-1.5 rounded-lg bg-stone-800 dark:bg-stone-700 hover:bg-stone-700 text-white font-medium transition">關閉視窗</button>
       </div>
@@ -1046,9 +1055,9 @@
 
   <!-- Chrome Bookmarklet Directory Sync Guide Modal (Admin Only) -->
   <div id="modal-dir-sync" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="surface-card max-w-lg w-full p-5 space-y-3.5 text-xs">
+    <div class="surface-card max-w-lg w-full p-5 space-y-3.5 text-sm">
       <div class="flex items-center justify-between">
-        <h3 class="font-semibold text-sm text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
+        <h3 class="font-semibold text-base text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
           <i class="ph-bold ph-address-book text-brand-600 dark:text-brand-400"></i>
           <span>Chrome 書籤一鍵同步公司通訊錄（營運管理組）</span>
         </h3>
@@ -1073,7 +1082,7 @@
           </button>
         </div>
       </div>
-      <textarea id="dir-bookmarklet-code" rows="3" readonly class="w-full p-2 rounded-md border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 font-mono text-[10px] text-stone-500"></textarea>
+      <textarea id="dir-bookmarklet-code" rows="3" readonly class="w-full p-2 rounded-md border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 font-mono text-xs text-stone-600 dark:text-stone-300"></textarea>
       <div class="flex justify-end">
         <button type="button" id="btn-close-dir-sync-footer" class="px-4 py-1.5 rounded-lg bg-stone-800 dark:bg-stone-700 hover:bg-stone-700 text-white font-medium transition">關閉視窗</button>
       </div>
@@ -1086,20 +1095,20 @@
     <aside class="relative z-10 w-full max-w-md bg-white dark:bg-stone-900 h-full shadow-2xl border-l border-stone-200 dark:border-stone-800 flex flex-col">
       <div class="px-4 py-3.5 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-2">
         <div class="flex items-center gap-2.5">
-          <button type="button" id="btn-close-history" class="px-2.5 py-1.5 rounded-lg bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700 text-xs font-medium flex items-center gap-1 transition">
+          <button type="button" id="btn-close-history" class="px-2.5 py-1.5 rounded-lg bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700 text-sm font-medium flex items-center gap-1 transition">
             <i class="ph ph-arrow-left text-sm"></i>
             <span>返回</span>
           </button>
           <div>
-            <h3 class="font-semibold text-sm text-stone-900 dark:text-stone-100 leading-tight">歷史紀錄</h3>
-            <span id="history-storage-badge" class="text-[11px] text-stone-500 dark:text-stone-400">本機暫存模式</span>
+            <h3 class="font-semibold text-base text-stone-900 dark:text-stone-100 leading-tight">歷史紀錄</h3>
+            <span id="history-storage-badge" class="text-[0.8125rem] text-stone-600 dark:text-stone-300">本機暫存模式</span>
           </div>
         </div>
       </div>
 
-      <div class="p-3 border-b border-stone-200/80 dark:border-stone-800 space-y-2 text-xs bg-stone-50/50 dark:bg-stone-800/40">
+      <div class="p-3 border-b border-stone-200/80 dark:border-stone-800 space-y-2 text-sm bg-stone-50/50 dark:bg-stone-800/40">
         <div class="relative">
-          <i class="ph ph-magnifying-glass absolute left-3 top-2.5 text-stone-400"></i>
+          <i class="ph ph-magnifying-glass absolute left-3 top-2.5 text-stone-600 dark:text-stone-300"></i>
           <input
             type="text"
             id="history-search-input"
@@ -1136,13 +1145,13 @@
   <div id="modal-api-settings" class="hidden fixed inset-0 bg-stone-900/40 dark:bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
     <div class="bg-white dark:bg-stone-900 rounded-xl shadow-xl max-w-md w-full p-5 border border-stone-200 dark:border-stone-800">
       <div class="flex items-center justify-between mb-4">
-        <h3 class="font-semibold text-sm text-stone-900 dark:text-stone-100">模型與 API 設定</h3>
-        <button type="button" id="btn-close-settings" aria-label="關閉設定" class="text-stone-400 hover:text-stone-700 dark:hover:text-stone-200">
+        <h3 class="font-semibold text-base text-stone-900 dark:text-stone-100">模型與 API 設定</h3>
+        <button type="button" id="btn-close-settings" aria-label="關閉設定" class="text-stone-600 dark:text-stone-300 hover:text-stone-700 dark:hover:text-stone-200">
           <i class="ph ph-x text-lg"></i>
         </button>
       </div>
 
-      <div class="space-y-3.5 text-xs text-stone-600 dark:text-stone-300">
+      <div class="space-y-3.5 text-sm text-stone-600 dark:text-stone-300">
         <div>
           <label for="selected-model-dropdown" class="block font-medium text-stone-700 dark:text-stone-200 mb-1">檢核模型</label>
           <select id="selected-model-dropdown" class="w-full p-2 border border-stone-300 dark:border-stone-700 rounded-lg bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-100 focus:outline-none focus:border-brand-500">
@@ -1154,17 +1163,17 @@
 
         <div id="custom-model-container" class="hidden">
           <label for="custom-model-input" class="block font-medium text-stone-700 dark:text-stone-200 mb-1">自訂模型識別碼</label>
-          <input type="text" id="custom-model-input" placeholder="例如：gemini-helium" class="w-full p-2 border border-stone-300 dark:border-stone-700 rounded-lg bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-100 font-mono text-xs focus:outline-none focus:border-brand-500">
+          <input type="text" id="custom-model-input" placeholder="例如：gemini-helium" class="w-full p-2 border border-stone-300 dark:border-stone-700 rounded-lg bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-100 font-mono text-sm focus:outline-none focus:border-brand-500">
         </div>
 
         <div>
           <label for="custom-api-key-input" class="block font-medium text-stone-700 dark:text-stone-200 mb-1">個人 API Key（選填，留空使用系統代理）</label>
-          <input type="password" id="custom-api-key-input" placeholder="留空即透過雲端代理連線" class="w-full p-2 border border-stone-300 dark:border-stone-700 rounded-lg bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-100 font-mono text-xs focus:outline-none focus:border-brand-500">
-          <p class="text-[11px] text-stone-400 dark:text-stone-500 mt-1">僅保存在個人瀏覽器本機 localStorage。</p>
+          <input type="password" id="custom-api-key-input" placeholder="留空即透過雲端代理連線" class="w-full p-2 border border-stone-300 dark:border-stone-700 rounded-lg bg-white dark:bg-stone-800 text-stone-800 dark:text-stone-100 font-mono text-sm focus:outline-none focus:border-brand-500">
+          <p class="text-[0.8125rem] text-stone-600 dark:text-stone-300 mt-1">僅保存在個人瀏覽器本機 localStorage。</p>
         </div>
       </div>
 
-      <div class="flex justify-end gap-2 text-xs mt-5">
+      <div class="flex justify-end gap-2 text-sm mt-5">
         <button type="button" id="btn-cancel-settings" class="px-3.5 py-1.5 border border-stone-200 dark:border-stone-700 rounded-lg hover:bg-stone-50 dark:hover:bg-stone-800 text-stone-600 dark:text-stone-300 font-medium">取消</button>
         <button type="button" id="btn-save-settings" class="px-3.5 py-1.5 bg-brand-600 hover:bg-brand-700 text-white rounded-lg font-medium">儲存</button>
       </div>
@@ -1174,7 +1183,7 @@
   <!-- Image Lightbox Modal (Click preview image to inspect in full resolution) -->
   <div id="modal-image-lightbox" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="relative max-w-[95vw] max-h-[92vh] flex flex-col items-center gap-2">
-      <div class="w-full flex items-center justify-between text-xs text-stone-200 px-1">
+      <div class="w-full flex items-center justify-between text-sm text-stone-200 px-1">
         <span id="lightbox-image-title" class="font-medium truncate max-w-[70vw]">預覽原圖</span>
         <button type="button" id="btn-close-lightbox" aria-label="關閉放大預覽" class="px-2.5 py-1 rounded-md bg-white/15 hover:bg-white/25 text-white flex items-center gap-1 transition">
           <i class="ph ph-x"></i> 關閉 (ESC)
@@ -1190,36 +1199,36 @@
   <div id="modal-add-spec" class="hidden fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white dark:bg-stone-900 rounded-xl shadow-2xl w-full max-w-lg border border-stone-200 dark:border-stone-800 p-5 space-y-4">
       <div class="flex items-center justify-between border-b border-stone-200 dark:border-stone-800 pb-3">
-        <h3 class="text-sm font-bold text-stone-900 dark:text-stone-100">上傳標案招標文件／契約規範（全組共用）</h3>
-        <button type="button" id="btn-close-add-spec" aria-label="關閉視窗" class="px-2 py-1 rounded-md text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800 text-sm">✕</button>
+        <h3 class="text-base font-bold text-stone-900 dark:text-stone-100">上傳標案招標文件／契約規範（全組共用）</h3>
+        <button type="button" id="btn-close-add-spec" aria-label="關閉視窗" class="px-2 py-1 rounded-md text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 text-sm">✕</button>
       </div>
-      <form id="form-add-spec" class="space-y-3 text-xs">
+      <form id="form-add-spec" class="space-y-3 text-sm">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <label class="flex flex-col gap-1">
-            <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">選擇標案（顯示最近 10 個） *</span>
+            <span class="text-[0.8125rem] font-medium text-stone-600 dark:text-stone-300">選擇標案（顯示最近 10 個） *</span>
             <select id="spec-project-select" class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950">
               <option value="__new__">＋ 新增標案名稱...</option>
             </select>
           </label>
           <label class="flex flex-col gap-1">
-            <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">規範文件標題（同名自動升版） *</span>
+            <span class="text-[0.8125rem] font-medium text-stone-600 dark:text-stone-300">規範文件標題（同名自動升版） *</span>
             <input type="text" id="spec-title-input" name="title" required placeholder="例：契約技術規範第03章" class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950" />
           </label>
         </div>
         <div id="spec-project-custom-wrap" class="space-y-1.5">
           <label class="flex flex-col gap-1">
-            <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">輸入新標案編號／名稱 *</span>
+            <span class="text-[0.8125rem] font-medium text-stone-600 dark:text-stone-300">輸入新標案編號／名稱 *</span>
             <input type="text" id="spec-project-custom-input" placeholder="例：14124 蘇花" class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950" />
           </label>
-          <div id="spec-similar-warning" class="hidden p-2 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-[11px] text-amber-900 dark:text-amber-200"></div>
+          <div id="spec-similar-warning" class="hidden p-2 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-[0.8125rem] text-amber-900 dark:text-amber-200"></div>
         </div>
         <div id="spec-existing-files-box" class="hidden p-2.5 rounded-lg bg-stone-50 dark:bg-stone-800/50 border border-stone-200/80 dark:border-stone-700"></div>
-        <label id="spec-file-dropzone" class="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-dashed border-brand-500/60 bg-brand-50/30 dark:bg-brand-900/15 hover:bg-brand-50/60 cursor-pointer text-xs text-brand-800 dark:text-brand-300 transition">
+        <label id="spec-file-dropzone" class="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-dashed border-brand-500/60 bg-brand-50/30 dark:bg-brand-900/15 hover:bg-brand-50/60 cursor-pointer text-sm text-brand-800 dark:text-brand-300 transition">
           <i class="ph ph-file-arrow-up text-sm"></i>
           <span id="spec-file-dropzone-label">點擊或拖曳 PDF / Word (.docx) / ODF (.odt/.ods/.odp) / 文字檔自動擷取條文（單檔上限 50MB）</span>
           <input type="file" id="spec-file-input" accept=".pdf,.docx,.odt,.ods,.odp,.txt" class="hidden" />
         </label>
-        <div id="spec-ocr-banner" class="hidden p-2.5 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-300 dark:border-sky-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-sky-900 dark:text-sky-200">
+        <div id="spec-ocr-banner" class="hidden p-2.5 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-300 dark:border-sky-800 flex flex-wrap items-center justify-between gap-2 text-[0.8125rem] text-sky-900 dark:text-sky-200">
           <span id="spec-ocr-banner-text">偵測到檔案內嵌圖片，是否執行 AI OCR 辨識？</span>
           <div class="flex items-center gap-1.5 shrink-0">
             <button type="button" id="btn-run-spec-ocr" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-700 text-white font-semibold transition">執行 AI OCR</button>
@@ -1227,10 +1236,10 @@
           </div>
         </div>
         <label class="flex flex-col gap-1">
-          <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">招標規範條文內容（純文字輕量儲存，不佔空間） *</span>
+          <span class="text-[0.8125rem] font-medium text-stone-600 dark:text-stone-300">招標規範條文內容（純文字輕量儲存，不佔空間） *</span>
           <textarea id="spec-content-input" name="contentText" rows="7" required placeholder="上傳上方檔案會自動填入文字，或可直接貼上招標規範重點條文..." class="px-2.5 py-2 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 leading-relaxed resize-y custom-scrollbar"></textarea>
         </label>
-        <div id="spec-conflict-box" class="hidden p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 space-y-2 text-[11px] text-rose-900 dark:text-rose-100"></div>
+        <div id="spec-conflict-box" class="hidden p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 space-y-2 text-[0.8125rem] text-rose-900 dark:text-rose-100"></div>
         <div class="flex items-center justify-end gap-2 pt-2">
           <button type="button" id="btn-cancel-add-spec" class="px-3.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300">取消</button>
           <button type="submit" id="btn-submit-add-spec" class="px-4 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold">儲存至標案規範庫</button>
@@ -1243,12 +1252,12 @@
   <div id="modal-spec-revisions" class="hidden fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white dark:bg-stone-900 rounded-xl shadow-2xl w-full max-w-lg border border-stone-200 dark:border-stone-800 p-5 space-y-3">
       <div class="flex items-center justify-between border-b border-stone-200 dark:border-stone-800 pb-2.5">
-        <h3 id="spec-revisions-title" class="text-sm font-bold text-stone-900 dark:text-stone-100">規範版本歷史紀錄</h3>
-        <button type="button" id="btn-close-spec-revisions" aria-label="關閉視窗" class="px-2 py-1 rounded-md text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800 text-sm">✕</button>
+        <h3 id="spec-revisions-title" class="text-base font-bold text-stone-900 dark:text-stone-100">規範版本歷史紀錄</h3>
+        <button type="button" id="btn-close-spec-revisions" aria-label="關閉視窗" class="px-2 py-1 rounded-md text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 text-sm">✕</button>
       </div>
-      <div id="spec-revisions-list" class="space-y-2 max-h-80 overflow-y-auto text-xs custom-scrollbar"></div>
+      <div id="spec-revisions-list" class="space-y-2 max-h-80 overflow-y-auto text-sm custom-scrollbar"></div>
       <div class="flex justify-end pt-1">
-        <button type="button" id="btn-close-spec-revisions-footer" class="px-3.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 text-xs">關閉</button>
+        <button type="button" id="btn-close-spec-revisions-footer" class="px-3.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 text-sm">關閉</button>
       </div>
     </div>
   </div>
@@ -1257,22 +1266,22 @@
   <div id="modal-work-task" class="hidden fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white dark:bg-stone-900 rounded-xl shadow-2xl w-full max-w-xl border border-stone-200 dark:border-stone-800 p-5 space-y-4">
       <div class="flex items-center justify-between border-b border-stone-200 dark:border-stone-800 pb-3">
-        <h3 class="text-sm font-bold text-stone-900 dark:text-stone-100">登錄／指派新工作事項</h3>
-        <button type="button" id="btn-close-new-task" aria-label="關閉視窗" class="px-2 py-1 rounded-md text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800 text-sm">✕</button>
+        <h3 class="text-base font-bold text-stone-900 dark:text-stone-100">登錄／指派新工作事項</h3>
+        <button type="button" id="btn-close-new-task" aria-label="關閉視窗" class="px-2 py-1 rounded-md text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 text-sm">✕</button>
       </div>
-      <form id="form-new-work-task" class="space-y-3 text-xs">
+      <form id="form-new-work-task" class="space-y-3 text-sm">
         <input type="hidden" name="sourceFormType" value="" />
         <input type="hidden" name="sourceSheetNo" value="" />
         <input type="hidden" name="sourceDocNo" value="" />
         <input type="hidden" name="sourceUrl" value="" />
-        <div id="new-task-source-banner" class="hidden p-2.5 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-300 dark:border-sky-800 text-[11px] text-sky-900 dark:text-sky-200 space-y-1"></div>
+        <div id="new-task-source-banner" class="hidden p-2.5 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-300 dark:border-sky-800 text-[0.8125rem] text-sky-900 dark:text-sky-200 space-y-1"></div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <div class="flex flex-col gap-1">
-            <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">計畫 *</span>
+            <span class="text-[0.8125rem] font-medium text-stone-600 dark:text-stone-300">計畫 *</span>
             <select id="new-task-project" name="projectGroup" required class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950"></select>
           </div>
           <div class="flex flex-col gap-1">
-            <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">專業 *</span>
+            <span class="text-[0.8125rem] font-medium text-stone-600 dark:text-stone-300">專業 *</span>
             <select id="new-task-specialty" name="specialty" required class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950">
               <option value="機電">機電</option>
               <option value="交控">交控</option>
@@ -1283,31 +1292,31 @@
             </select>
           </div>
           <div class="flex flex-col gap-1">
-            <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">子系統（主管建置清單）</span>
+            <span class="text-[0.8125rem] font-medium text-stone-600 dark:text-stone-300">子系統（主管建置清單）</span>
             <select id="new-task-subsystem" name="subsystem" class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950"></select>
           </div>
         </div>
         <label class="flex flex-col gap-1">
-          <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">工作事項 *</span>
+          <span class="text-[0.8125rem] font-medium text-stone-600 dark:text-stone-300">工作事項 *</span>
           <input type="text" name="title" required placeholder="例：完成隧道照明迴路定期檢測報告審查" class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950" />
         </label>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div class="flex flex-col gap-1">
-            <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">承辦工程師（可留空待分派）</span>
+            <span class="text-[0.8125rem] font-medium text-stone-600 dark:text-stone-300">承辦工程師（可留空待分派）</span>
             <select id="new-task-assignee" name="assigneeSelect" class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950"></select>
           </div>
           <div class="flex flex-col gap-1">
-            <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">代理人（選填，同步接收逾期通知並可代送審）</span>
+            <span class="text-[0.8125rem] font-medium text-stone-600 dark:text-stone-300">代理人（選填，同步接收逾期通知並可代送審）</span>
             <select id="new-task-deputy" name="deputySelect" class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950"></select>
           </div>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <label class="flex flex-col gap-1">
-            <span id="new-task-due-label" class="text-[11px] font-medium text-stone-600 dark:text-stone-300">預計完成時間 *</span>
+            <span id="new-task-due-label" class="text-[0.8125rem] font-medium text-stone-600 dark:text-stone-300">預計完成時間 *</span>
             <input type="date" id="new-task-due-date" name="dueDate" required class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
           </label>
           <label class="flex flex-col gap-1">
-            <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">結案審核層級 *</span>
+            <span class="text-[0.8125rem] font-medium text-stone-600 dark:text-stone-300">結案審核層級 *</span>
             <select name="approvalLevel" class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950">
               <option value="pe">承辦 → 計畫工程師（結案）</option>
               <option value="pm">承辦 → 計畫工程師 → 計畫經理（結案）</option>
@@ -1316,7 +1325,7 @@
           </label>
         </div>
         <label class="flex flex-col gap-1">
-          <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">辦理情形（選填）</span>
+          <span class="text-[0.8125rem] font-medium text-stone-600 dark:text-stone-300">辦理情形（選填）</span>
           <textarea name="progressNote" rows="2" placeholder="填寫目前進度或交辦重點..." class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 resize-y"></textarea>
         </label>
         <div class="flex items-center justify-end gap-2 pt-2">
@@ -1331,52 +1340,52 @@
   <div id="modal-work-settings" class="hidden fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white dark:bg-stone-900 rounded-xl shadow-2xl w-full max-w-lg border border-stone-200 dark:border-stone-800 p-5 space-y-4">
       <div class="flex items-center justify-between border-b border-stone-200 dark:border-stone-800 pb-3">
-        <h3 class="text-sm font-bold text-stone-900 dark:text-stone-100">工作控管預警參數與 Microsoft Teams 推播設定</h3>
-        <button type="button" id="btn-close-work-settings" aria-label="關閉視窗" class="px-2 py-1 rounded-md text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800 text-sm">✕</button>
+        <h3 class="text-base font-bold text-stone-900 dark:text-stone-100">工作控管預警參數與 Microsoft Teams 推播設定</h3>
+        <button type="button" id="btn-close-work-settings" aria-label="關閉視窗" class="px-2 py-1 rounded-md text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 text-sm">✕</button>
       </div>
-      <form id="form-work-settings" class="space-y-3 text-xs">
+      <form id="form-work-settings" class="space-y-3 text-sm">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <label class="flex flex-col gap-1">
-            <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">Teams 通知模式</span>
+            <span class="text-[0.8125rem] font-medium text-stone-600 dark:text-stone-300">Teams 通知模式</span>
             <select name="teamsMode" class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950">
               <option value="dm">1 對 1 流程機器人私訊（推薦，不洗版）</option>
               <option value="channel">群組頻道廣播（舊模式）</option>
             </select>
           </label>
           <label class="flex flex-col gap-1">
-            <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">待指派逾時升級（工作天）</span>
+            <span class="text-[0.8125rem] font-medium text-stone-600 dark:text-stone-300">待指派逾時升級（工作天）</span>
             <input type="number" name="unassignedEscalateDays" min="1" max="14" value="1" class="w-full px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
           </label>
         </div>
         <div class="p-2.5 rounded-lg bg-stone-50 dark:bg-stone-800/40 border border-stone-200/80 dark:border-stone-700 space-y-2">
-          <div class="text-[11px] font-semibold text-stone-700 dark:text-stone-200">三階段預警天數設定（可自由調整）</div>
+          <div class="text-[0.8125rem] font-semibold text-stone-700 dark:text-stone-200">三階段預警天數設定（可自由調整）</div>
           <div class="grid grid-cols-3 gap-2">
             <label class="flex flex-col gap-0.5">
-              <span class="text-[10px] text-amber-700 dark:text-amber-300">階段 1（承辦＋代理）</span>
+              <span class="text-xs text-amber-700 dark:text-amber-300">階段 1（承辦＋代理）</span>
               <input type="number" name="stage1Days" min="1" max="60" value="7" class="px-2 py-1 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
             </label>
             <label class="flex flex-col gap-0.5">
-              <span class="text-[10px] text-orange-700 dark:text-orange-300">階段 2（＋計畫工程師）</span>
+              <span class="text-xs text-orange-700 dark:text-orange-300">階段 2（＋計畫工程師）</span>
               <input type="number" name="stage2Days" min="1" max="60" value="3" class="px-2 py-1 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
             </label>
             <label class="flex flex-col gap-0.5">
-              <span class="text-[10px] text-rose-700 dark:text-rose-300">階段 3（＋經理＋副理）</span>
+              <span class="text-xs text-rose-700 dark:text-rose-300">階段 3（＋經理＋副理）</span>
               <input type="number" name="stage3Days" min="0" max="60" value="1" class="px-2 py-1 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
             </label>
           </div>
-          <p class="text-[10px] text-stone-400">已逾期工作固定納入階段 3 通知全層級主管；清單橘燈門檻同步採階段 2 天數。</p>
+          <p class="text-xs text-stone-600 dark:text-stone-300">已逾期工作固定納入階段 3 通知全層級主管；清單橘燈門檻同步採階段 2 天數。</p>
         </div>
         <label class="flex items-center gap-2 cursor-pointer">
           <input type="checkbox" name="instantNotify" checked class="accent-brand-600 rounded" />
-          <span class="text-[11px] font-medium text-stone-700 dark:text-stone-200">啟用即時事件私訊（指派工作、待指派來文、送審、展延、核准／退回）</span>
+          <span class="text-[0.8125rem] font-medium text-stone-700 dark:text-stone-200">啟用即時事件私訊（指派工作、待指派來文、送審、展延、核准／退回）</span>
         </label>
         <div class="space-y-1">
           <label class="flex flex-col gap-1">
-            <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">Microsoft Teams Power Automate / Webhook 網址</span>
-            <input type="url" name="teamsWebhookUrl" placeholder="https://...logic.azure.com/... 或 https://...powerplatform.com/..." class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono text-[11px]" />
+            <span class="text-[0.8125rem] font-medium text-stone-600 dark:text-stone-300">Microsoft Teams Power Automate / Webhook 網址</span>
+            <input type="url" name="teamsWebhookUrl" placeholder="https://...logic.azure.com/... 或 https://...powerplatform.com/..." class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono text-[0.8125rem]" />
           </label>
-          <p id="work-teams-status-hint" class="text-[10px] text-stone-400">設定後，系統將於每日台灣時間 08:30 自動彙整私訊（配合同仁輪班）。</p>
-          <details class="rounded-md bg-stone-50 dark:bg-stone-800/40 border border-stone-200/70 dark:border-stone-700 px-2.5 py-1.5 text-[10px] text-stone-600 dark:text-stone-300">
+          <p id="work-teams-status-hint" class="text-xs text-stone-600 dark:text-stone-300">設定後，系統將於每日台灣時間 08:30 自動彙整私訊（配合同仁輪班）。</p>
+          <details class="rounded-md bg-stone-50 dark:bg-stone-800/40 border border-stone-200/70 dark:border-stone-700 px-2.5 py-1.5 text-xs text-stone-600 dark:text-stone-300">
             <summary class="cursor-pointer font-semibold text-brand-700 dark:text-brand-400">查看 Power Automate 1 對 1 私訊欄位公式</summary>
             <div class="pt-1.5 space-y-1 font-mono select-all">
               <div>Recipient：triggerBody()?['recipientEmail']</div>
@@ -1384,8 +1393,8 @@
             </div>
           </details>
           <div class="flex items-center gap-2 pt-1">
-            <button type="button" id="btn-test-teams-push" class="px-2.5 py-1 rounded-md bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 text-stone-700 dark:text-stone-200 text-[11px] font-medium">寄測試私訊給我</button>
-            <button type="button" id="btn-send-teams-now" class="px-2.5 py-1 rounded-md bg-amber-100 dark:bg-amber-900/50 hover:bg-amber-200 text-amber-900 dark:text-amber-200 text-[11px] font-semibold">立即推播今日預警</button>
+            <button type="button" id="btn-test-teams-push" class="px-2.5 py-1 rounded-md bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 text-stone-700 dark:text-stone-200 text-[0.8125rem] font-medium">寄測試私訊給我</button>
+            <button type="button" id="btn-send-teams-now" class="px-2.5 py-1 rounded-md bg-amber-100 dark:bg-amber-900/50 hover:bg-amber-200 text-amber-900 dark:text-amber-200 text-[0.8125rem] font-semibold">立即推播今日預警</button>
           </div>
         </div>
         <div class="flex items-center justify-end gap-2 pt-2">
@@ -1400,12 +1409,12 @@
   <div id="modal-work-subsystems" class="hidden fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white dark:bg-stone-900 rounded-xl shadow-2xl w-full max-w-lg border border-stone-200 dark:border-stone-800 p-5 space-y-4">
       <div class="flex items-center justify-between border-b border-stone-200 dark:border-stone-800 pb-3">
-        <h3 class="text-sm font-bold text-stone-900 dark:text-stone-100">子系統清單管理（計畫工程師以上主管專用）</h3>
-        <button type="button" id="btn-close-work-subsystems" aria-label="關閉視窗" class="px-2 py-1 rounded-md text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800 text-sm">✕</button>
+        <h3 class="text-base font-bold text-stone-900 dark:text-stone-100">子系統清單管理（計畫工程師以上主管專用）</h3>
+        <button type="button" id="btn-close-work-subsystems" aria-label="關閉視窗" class="px-2 py-1 rounded-md text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 text-sm">✕</button>
       </div>
-      <form id="form-add-work-subsystem" class="flex flex-wrap items-end gap-2 text-xs">
+      <form id="form-add-work-subsystem" class="flex flex-wrap items-end gap-2 text-sm">
         <label class="flex flex-col gap-1 w-28">
-          <span class="text-[11px] text-stone-500">專業</span>
+          <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">專業</span>
           <select id="manage-sub-specialty" name="specialty" class="px-2 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950">
             <option value="機電">機電</option>
             <option value="交控">交控</option>
@@ -1416,14 +1425,14 @@
           </select>
         </label>
         <label class="flex flex-col gap-1 flex-1 min-w-[160px]">
-          <span class="text-[11px] text-stone-500">新增子系統名稱</span>
+          <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">新增子系統名稱</span>
           <input type="text" name="name" required placeholder="例：排煙控制系統" class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950" />
         </label>
         <button type="submit" class="px-3.5 py-1.5 rounded-md bg-brand-600 hover:bg-brand-700 text-white font-semibold">新增</button>
       </form>
-      <div id="manage-subsystems-list" class="max-h-64 overflow-y-auto custom-scrollbar space-y-1.5 text-xs"></div>
+      <div id="manage-subsystems-list" class="max-h-64 overflow-y-auto custom-scrollbar space-y-1.5 text-sm"></div>
       <div class="flex justify-end pt-1">
-        <button type="button" id="btn-done-work-subsystems" class="px-3.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 text-xs text-stone-600 dark:text-stone-300">完成關閉</button>
+        <button type="button" id="btn-done-work-subsystems" class="px-3.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 text-sm text-stone-600 dark:text-stone-300">完成關閉</button>
       </div>
     </div>
   </div>
@@ -1432,32 +1441,32 @@
   <div id="modal-doc-sync" class="hidden fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white dark:bg-stone-900 rounded-xl shadow-2xl w-full max-w-lg border border-stone-200 dark:border-stone-800 p-5 space-y-4">
       <div class="flex items-center justify-between border-b border-stone-200 dark:border-stone-800 pb-3">
-        <h3 class="text-sm font-bold text-stone-900 dark:text-stone-100">內網來文單／洽公紀要一鍵建單書籤</h3>
-        <button type="button" id="btn-close-doc-sync" aria-label="關閉視窗" class="px-2 py-1 rounded-md text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800 text-sm">✕</button>
+        <h3 class="text-base font-bold text-stone-900 dark:text-stone-100">內網來文單／洽公紀要一鍵建單書籤</h3>
+        <button type="button" id="btn-close-doc-sync" aria-label="關閉視窗" class="px-2 py-1 rounded-md text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 text-sm">✕</button>
       </div>
-      <ol class="text-xs text-stone-600 dark:text-stone-300 list-decimal pl-5 space-y-1.5 leading-relaxed">
+      <ol class="text-sm text-stone-600 dark:text-stone-300 list-decimal pl-5 space-y-1.5 leading-relaxed">
         <li>將下方綠色按鈕<strong>拖曳至瀏覽器書籤列</strong>（或按「複製書籤程式碼」手動新增書籤網址）。</li>
         <li>在公司內網 <code>ona.ceci.com.tw</code> 開啟任一張<strong>「來文單」</strong>或<strong>「洽公／會議／電話紀要」</strong>。</li>
         <li>點擊書籤列上的按鈕，系統會自動擷取計畫編號、主旨、摘要結論、應結案時間、單號與原文連結，導回此頁預填建立工作，並自動通知該計畫<strong>計畫工程師</strong>分派。</li>
       </ol>
       <div class="flex items-center justify-center py-2">
-        <a id="doc-bookmarklet-link" href="#" class="px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-sm cursor-grab">📥 匯入來文／紀要</a>
+        <a id="doc-bookmarklet-link" href="#" class="px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold shadow-sm cursor-grab">📥 匯入來文／紀要</a>
       </div>
       <div class="space-y-1">
-        <div class="flex items-center justify-between text-[11px] text-stone-500">
+        <div class="flex items-center justify-between text-[0.8125rem] text-stone-600 dark:text-stone-300">
           <span>手動複製書籤程式碼（若拖曳被擋）</span>
           <button type="button" id="btn-copy-doc-bookmarklet" class="text-brand-700 dark:text-brand-400 hover:underline font-semibold">複製書籤程式碼</button>
         </div>
-        <textarea id="doc-bookmarklet-code" readonly rows="3" class="w-full p-2 rounded-md border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 font-mono text-[10px] text-stone-600 dark:text-stone-400 resize-none"></textarea>
+        <textarea id="doc-bookmarklet-code" readonly rows="3" class="w-full p-2 rounded-md border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 font-mono text-xs text-stone-600 dark:text-stone-300 resize-none"></textarea>
       </div>
       <div class="flex justify-end pt-1">
-        <button type="button" id="btn-close-doc-sync-footer" class="px-3.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 text-xs text-stone-600 dark:text-stone-300">關閉</button>
+        <button type="button" id="btn-close-doc-sync-footer" class="px-3.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 text-sm text-stone-600 dark:text-stone-300">關閉</button>
       </div>
     </div>
   </div>
 
   <!-- Global Toast Notification (Outside header backdrop-filter so fixed positioning anchors to viewport) -->
-  <div id="toast" role="status" aria-live="polite" class="hidden fixed bottom-5 right-5 z-50 max-w-[calc(100vw-2rem)] px-3.5 py-2 rounded-lg bg-stone-900 dark:bg-stone-100 text-stone-50 dark:text-stone-900 text-xs font-medium items-center gap-2 shadow-lg">
+  <div id="toast" role="status" aria-live="polite" class="hidden fixed bottom-5 right-5 z-50 max-w-[calc(100vw-2rem)] px-3.5 py-2 rounded-lg bg-stone-900 dark:bg-stone-100 text-stone-50 dark:text-stone-900 text-sm font-medium items-center gap-2 shadow-lg">
     <i class="ph-bold ph-check text-brand-400 dark:text-brand-600 shrink-0"></i>
     <span id="toast-msg">操作已就緒</span>
   </div>

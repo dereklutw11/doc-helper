@@ -28,7 +28,7 @@ export async function loadPermissionsDashboard() {
   await resolveCurrentUserIdentity();
   const listEl = document.getElementById('permissions-table-body');
   if (listEl) {
-    listEl.innerHTML = `<div class="p-8 text-center text-xs text-stone-400">正在載入人員權限設定...</div>`;
+    listEl.innerHTML = `<div class="p-8 text-center text-sm text-stone-600 dark:text-stone-300">正在載入人員權限設定...</div>`;
   }
 
   try {
@@ -46,7 +46,7 @@ export async function loadPermissionsDashboard() {
     const permData = await permRes.json();
     if (!permRes.ok) {
       if (listEl) {
-        listEl.innerHTML = `<div class="p-8 text-center text-xs text-rose-600">${escapeHtml(permData?.error || '無存取權限')}</div>`;
+        listEl.innerHTML = `<div class="p-8 text-center text-sm text-rose-600">${escapeHtml(permData?.error || '無存取權限')}</div>`;
       }
       return;
     }
@@ -66,7 +66,7 @@ export async function loadPermissionsDashboard() {
     renderPermissionsTable();
   } catch {
     if (listEl) {
-      listEl.innerHTML = `<div class="p-8 text-center text-xs text-rose-600">無法連線至權限資料庫</div>`;
+      listEl.innerHTML = `<div class="p-8 text-center text-sm text-rose-600">無法連線至權限資料庫</div>`;
     }
   }
 }
@@ -94,7 +94,7 @@ function renderAssignProjectCheckboxes(selected = []) {
   box.innerHTML = cachedAllProjectNos
     .map(
       no => `
-      <label class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-[11px] cursor-pointer">
+      <label class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-[0.8125rem] cursor-pointer">
         <input type="checkbox" name="assignedProjects" value="${escapeHtml(no)}" ${selSet.has(no) ? 'checked' : ''} class="accent-brand-600" />
         <span class="font-mono font-medium">${escapeHtml(no)}</span>
       </label>
@@ -141,7 +141,7 @@ function getSortedUsers(list) {
 function sortHeader(colKey, label) {
   const isActive = sortCol === colKey;
   const arrow = isActive ? (sortDir === 'asc' ? ' ▲' : ' ▼') : ' ⇅';
-  return `<button type="button" data-sort-perm="${colKey}" class="inline-flex items-center gap-0.5 hover:text-brand-700 dark:hover:text-brand-400 transition font-semibold">${escapeHtml(label)}<span class="text-[9px] opacity-70">${arrow}</span></button>`;
+  return `<button type="button" data-sort-perm="${colKey}" class="inline-flex items-center gap-0.5 hover:text-brand-700 dark:hover:text-brand-400 transition font-semibold">${escapeHtml(label)}<span class="text-xs opacity-70">${arrow}</span></button>`;
 }
 
 function renderPermissionsTable() {
@@ -160,7 +160,7 @@ function renderPermissionsTable() {
   });
 
   if (filtered.length === 0) {
-    container.innerHTML = `<div class="p-8 text-center text-xs text-stone-400">尚無符合條件的人員資料，請點擊上方「Chrome 一鍵同步通訊錄」或手動新增</div>`;
+    container.innerHTML = `<div class="p-8 text-center text-sm text-stone-600 dark:text-stone-300">尚無符合條件的人員資料，請點擊上方「Chrome 一鍵同步通訊錄」或手動新增</div>`;
     return;
   }
 
@@ -168,12 +168,12 @@ function renderPermissionsTable() {
 
   const roleBadge = role => {
     if (role === 'admin') {
-      return '<span class="px-2 py-0.5 rounded-md bg-brand-100 dark:bg-brand-900/60 text-brand-800 dark:text-brand-300 text-[10px] font-semibold">總控管理員</span>';
+      return '<span class="px-2 py-0.5 rounded-md bg-brand-100 dark:bg-brand-900/60 text-brand-800 dark:text-brand-300 text-xs font-semibold">總控管理員</span>';
     }
     if (role === 'pm') {
-      return '<span class="px-2 py-0.5 rounded-md bg-sky-100 dark:bg-sky-900/50 text-sky-800 dark:text-sky-300 text-[10px] font-semibold">計畫主辦</span>';
+      return '<span class="px-2 py-0.5 rounded-md bg-sky-100 dark:bg-sky-900/50 text-sky-800 dark:text-sky-300 text-xs font-semibold">計畫主辦</span>';
     }
-    return '<span class="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 text-[10px] font-medium">一般同仁</span>';
+    return '<span class="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 text-xs font-medium">一般同仁</span>';
   };
 
   const orgLevelBadge = lv => {
@@ -184,25 +184,25 @@ function renderPermissionsTable() {
       engineer: { label: '承辦工程師', cls: 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300' }
     };
     const m = map[lv] || map.engineer;
-    return `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${m.cls}">${m.label}</span>`;
+    return `<span class="px-1.5 py-0.5 rounded text-xs font-semibold ${m.cls}">${m.label}</span>`;
   };
 
   const rows = sorted
     .map(u => {
       const unitPill = u.isInUnit
-        ? '<span class="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 text-[10px] font-semibold">營運管理組</span>'
-        : `<div class="flex flex-wrap items-center gap-1"><span class="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 text-[10px] font-medium">其他組別（不計入人數）</span>${u.canAccessWork ? '<span class="px-1.5 py-0.5 rounded-md bg-sky-100 dark:bg-sky-900/50 text-sky-800 dark:text-sky-300 text-[10px] font-semibold">可用工作</span>' : ''}</div>`;
+        ? '<span class="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 text-xs font-semibold">營運管理組</span>'
+        : `<div class="flex flex-wrap items-center gap-1"><span class="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 text-xs font-medium">其他組別（不計入人數）</span>${u.canAccessWork ? '<span class="px-1.5 py-0.5 rounded-md bg-sky-100 dark:bg-sky-900/50 text-sky-800 dark:text-sky-300 text-xs font-semibold">可用工作</span>' : ''}</div>`;
       const projs =
         u.role === 'admin'
-          ? '<span class="text-[11px] text-brand-700 dark:text-brand-400 font-medium">全部控管計畫</span>'
+          ? '<span class="text-[0.8125rem] text-brand-700 dark:text-brand-400 font-medium">全部控管計畫</span>'
           : (u.assignedProjects || []).length > 0
             ? u.assignedProjects
                 .map(
                   p =>
-                    `<span class="inline-block px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 font-mono text-[10px] text-stone-700 dark:text-stone-200 mr-1">${escapeHtml(p)}</span>`
+                    `<span class="inline-block px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 font-mono text-xs text-stone-700 dark:text-stone-200 mr-1">${escapeHtml(p)}</span>`
                 )
                 .join('')
-            : '<span class="text-[11px] text-stone-400">-</span>';
+            : '<span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">-</span>';
       const workMeta = [
         ...(u.workProjectScope || []),
         ...(u.workSpecialty || [])
@@ -215,14 +215,14 @@ function renderPermissionsTable() {
 
       return `
         <tr data-edit-user="${escapeHtml(u.email)}" title="點擊帶入上方表單編輯或移除" class="${rowCls}">
-          <td class="py-2.5 px-3 text-xs font-mono font-semibold text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(u.empNo || '-')}</td>
-          <td class="py-2.5 px-2.5 text-xs font-mono text-stone-800 dark:text-stone-100">${escapeHtml(u.email)}</td>
-          <td class="py-2.5 px-2.5 text-xs text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(u.displayName || '-')}</td>
+          <td class="py-2.5 px-3 text-sm font-mono font-semibold text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(u.empNo || '-')}</td>
+          <td class="py-2.5 px-2.5 text-sm font-mono text-stone-800 dark:text-stone-100">${escapeHtml(u.email)}</td>
+          <td class="py-2.5 px-2.5 text-sm text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(u.displayName || '-')}</td>
           <td class="py-2.5 px-2.5 whitespace-nowrap">${unitPill}</td>
           <td class="py-2.5 px-2.5 whitespace-nowrap">${roleBadge(u.role)}</td>
           <td class="py-2.5 px-2.5 whitespace-nowrap">
             ${orgLevelBadge(u.orgLevel)}
-            ${workMeta ? `<div class="text-[10px] text-stone-400 mt-0.5">${escapeHtml(workMeta)}</div>` : ''}
+            ${workMeta ? `<div class="text-xs text-stone-600 dark:text-stone-300 mt-0.5">${escapeHtml(workMeta)}</div>` : ''}
           </td>
           <td class="py-2.5 px-3">${projs}</td>
         </tr>
@@ -231,13 +231,13 @@ function renderPermissionsTable() {
     .join('');
 
   container.innerHTML = `
-    <div class="px-3 py-1.5 bg-stone-50/40 dark:bg-stone-800/20 border-b border-stone-200/70 dark:border-stone-800 text-[11px] text-stone-500 dark:text-stone-400">
+    <div class="px-3 py-1.5 bg-stone-50/40 dark:bg-stone-800/20 border-b border-stone-200/70 dark:border-stone-800 text-[0.8125rem] text-stone-600 dark:text-stone-300">
       💡 直接點擊任一人員列，即可自動帶入上方表單進行編輯或移除；點各欄位名稱可排序
     </div>
     <div class="overflow-x-auto max-h-[68vh] overflow-y-auto custom-scrollbar">
       <table class="w-full text-left border-collapse">
         <thead>
-          <tr class="sticky top-0 z-10 border-b border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-[11px] text-stone-600 dark:text-stone-300">
+          <tr class="sticky top-0 z-10 border-b border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-[0.8125rem] text-stone-600 dark:text-stone-300">
             <th class="py-2.5 px-3">${sortHeader('empNo', '員工編號')}</th>
             <th class="py-2.5 px-2.5">${sortHeader('email', '帳號 Email')}</th>
             <th class="py-2.5 px-2.5">${sortHeader('displayName', '姓名')}</th>

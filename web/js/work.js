@@ -116,7 +116,7 @@ export async function loadWorkDashboard() {
   await resolveCurrentUserIdentity();
   const bodyEl = document.getElementById('work-table-body');
   if (bodyEl) {
-    bodyEl.innerHTML = `<div class="p-10 text-center text-xs text-stone-400">正在載入營運管理組工作清單...</div>`;
+    bodyEl.innerHTML = `<div class="p-10 text-center text-sm text-stone-600 dark:text-stone-300">正在載入營運管理組工作清單...</div>`;
   }
   try {
     const res = await fetch(`${PROXY_BASE_URL}/api/work`, {
@@ -126,7 +126,7 @@ export async function loadWorkDashboard() {
     const data = await res.json();
     if (!res.ok) {
       if (bodyEl) {
-        bodyEl.innerHTML = `<div class="p-8 text-center text-xs text-rose-600">${escapeHtml(data?.error || '無法載入工作資料')}</div>`;
+        bodyEl.innerHTML = `<div class="p-8 text-center text-sm text-rose-600">${escapeHtml(data?.error || '無法載入工作資料')}</div>`;
       }
       return;
     }
@@ -143,7 +143,7 @@ export async function loadWorkDashboard() {
     renderWorkDashboard();
   } catch {
     if (bodyEl) {
-      bodyEl.innerHTML = `<div class="p-8 text-center text-xs text-rose-600">連線異常，無法讀取雲端工作資料庫</div>`;
+      bodyEl.innerHTML = `<div class="p-8 text-center text-sm text-rose-600">連線異常，無法讀取雲端工作資料庫</div>`;
     }
   }
 }
@@ -168,14 +168,14 @@ function renderWorkDashboard() {
     if (overdueCnt > 0 || dueSoonCnt > 0 || myPendingReviewCnt > 0 || myPendingDueCnt > 0) {
       alertBanner.classList.remove('hidden');
       alertBanner.innerHTML = `
-        <div class="px-3.5 py-2.5 rounded-lg bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="px-3.5 py-2.5 rounded-lg bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/70 flex flex-wrap items-center justify-between gap-2 text-sm">
           <div class="flex flex-wrap items-center gap-3">
             ${overdueCnt > 0 ? `<span class="font-semibold text-rose-700 dark:text-rose-300">🔴 已逾期：${overdueCnt} 件</span>` : ''}
             ${dueSoonCnt > 0 ? `<span class="font-semibold text-amber-700 dark:text-amber-300">🟠 ${cachedWorkSettings.dueSoonDays} 天內到期：${dueSoonCnt} 件</span>` : ''}
             ${myPendingReviewCnt > 0 ? `<span class="font-semibold text-sky-700 dark:text-sky-300">🔵 待您審查結案：${myPendingReviewCnt} 件</span>` : ''}
             ${myPendingDueCnt > 0 ? `<span class="font-semibold text-purple-700 dark:text-purple-300">⏱ 待核准展延：${myPendingDueCnt} 件</span>` : ''}
           </div>
-          <span class="text-[11px] text-stone-500">預警門檻：到期前 ${cachedWorkSettings.dueSoonDays} 天${cachedWorkSettings.teamsWebhookConfigured ? ' ｜ Teams 推播已啟用' : ''}</span>
+          <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">預警門檻：到期前 ${cachedWorkSettings.dueSoonDays} 天${cachedWorkSettings.teamsWebhookConfigured ? ' ｜ Teams 推播已啟用' : ''}</span>
         </div>
       `;
     } else {
@@ -193,8 +193,8 @@ function renderWorkDashboard() {
     btn.className =
       (isHidden ? 'hidden ' : '') +
       (active
-        ? 'px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-300 dark:ring-1 dark:ring-brand-400/50 shadow-2xs transition'
-        : 'px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition');
+        ? 'px-3 py-1.5 rounded-md text-sm font-semibold whitespace-nowrap bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-300 dark:ring-1 dark:ring-brand-400/50 shadow-2xs transition'
+        : 'px-3 py-1.5 rounded-md text-sm font-medium whitespace-nowrap text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition');
   });
 
   // 手機版篩選數量徽章
@@ -229,8 +229,8 @@ function renderHierarchicalFilters() {
 
   const pillCls = active =>
     active
-      ? 'px-2.5 py-1 rounded-md text-[11px] font-semibold bg-brand-600 text-white transition cursor-pointer'
-      : 'px-2.5 py-1 rounded-md text-[11px] font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200/80 dark:hover:bg-stone-700 transition cursor-pointer';
+      ? 'px-2.5 py-1 rounded-md text-[0.8125rem] font-semibold bg-brand-600 text-white transition cursor-pointer'
+      : 'px-2.5 py-1 rounded-md text-[0.8125rem] font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200/80 dark:hover:bg-stone-700 transition cursor-pointer';
 
   if (projBox) {
     const allProjects = Array.from(new Set([...cachedProjectOptions, ...cachedTasks.map(t => t.projectGroup).filter(Boolean)]));
@@ -271,7 +271,7 @@ function renderHierarchicalFilters() {
           ? subs
               .map(s => `<button type="button" data-filter-sub="${escapeHtml(s)}" class="${pillCls(filterSubsystems.has(s))}">${escapeHtml(s)}</button>`)
               .join('')
-          : '<span class="text-[11px] text-stone-400">此專業尚未建置子系統（可由主管於「子系統管理」新增）</span>';
+          : '<span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">此專業尚未建置子系統（可由主管於「子系統管理」新增）</span>';
     }
   }
 }
@@ -339,11 +339,11 @@ function renderWorkTable() {
   const sortBtn = (col, label) => {
     const active = workSortCol === col;
     const arrow = active ? (workSortDir === 'asc' ? ' ▲' : ' ▼') : ' ⇅';
-    return `<button type="button" data-sort-work="${col}" class="inline-flex items-center gap-0.5 hover:text-brand-700 dark:hover:text-brand-400 font-semibold transition">${escapeHtml(label)}<span class="text-[9px] opacity-70">${arrow}</span></button>`;
+    return `<button type="button" data-sort-work="${col}" class="inline-flex items-center gap-0.5 hover:text-brand-700 dark:hover:text-brand-400 font-semibold transition">${escapeHtml(label)}<span class="text-xs opacity-70">${arrow}</span></button>`;
   };
 
   if (list.length === 0) {
-    bodyEl.innerHTML = `<div class="p-10 text-center text-xs text-stone-400">目前沒有符合篩選條件的工作事項，可點擊上方「+ 登錄／指派工作」建立！</div>`;
+    bodyEl.innerHTML = `<div class="p-10 text-center text-sm text-stone-600 dark:text-stone-300">目前沒有符合篩選條件的工作事項，可點擊上方「+ 登錄／指派工作」建立！</div>`;
     return;
   }
 
@@ -355,11 +355,11 @@ function renderWorkTable() {
       const st = getStatusMeta(t);
       const dueBadge =
         t.status === 'closed'
-          ? '<span class="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 text-[10px]">已結案</span>'
+          ? '<span class="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 text-xs">已結案</span>'
           : isOverdue
-            ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-200 text-[10px] font-semibold">逾期 ${Math.abs(d)} 天</span>`
+            ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-200 text-xs font-semibold">逾期 ${Math.abs(d)} 天</span>`
             : isDueSoon
-              ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 text-[10px] font-semibold">${d === 0 ? '今日到期' : `剩 ${d} 天`}</span>`
+              ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 text-xs font-semibold">${d === 0 ? '今日到期' : `剩 ${d} 天`}</span>`
               : '';
       const cardBg =
         selectedTaskId === t.id
@@ -372,28 +372,28 @@ function renderWorkTable() {
       return `
         <div data-open-task="${t.id}" class="${cardBg} p-3 space-y-1.5 cursor-pointer active:bg-stone-100 dark:active:bg-stone-800/60 transition">
           <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-1.5 min-w-0 text-[11px]">
-              <span class="font-mono font-semibold text-stone-500 dark:text-stone-400 shrink-0">#${t.id}</span>
+            <div class="flex items-center gap-1.5 min-w-0 text-[0.8125rem]">
+              <span class="font-mono font-semibold text-stone-600 dark:text-stone-300 shrink-0">#${t.id}</span>
               <span class="font-medium text-stone-800 dark:text-stone-100 truncate">${escapeHtml(formatShortProjectName(t.projectGroup))}</span>
-              <span class="text-stone-400 shrink-0">· ${escapeHtml(t.specialty)}${t.subsystem ? `/${escapeHtml(t.subsystem)}` : ''}</span>
+              <span class="text-stone-600 dark:text-stone-300 shrink-0">· ${escapeHtml(t.specialty)}${t.subsystem ? `/${escapeHtml(t.subsystem)}` : ''}</span>
             </div>
-            <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold shrink-0 ${st.cls}">${escapeHtml(st.label)}</span>
+            <span class="px-2 py-0.5 rounded-md text-xs font-semibold shrink-0 ${st.cls}">${escapeHtml(st.label)}</span>
           </div>
-          <div class="text-xs font-semibold text-stone-900 dark:text-stone-100 leading-snug line-clamp-2 flex items-start gap-1">
-            ${t.sourceSheetNo ? `<span class="px-1 py-0.2 rounded bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-sky-300 text-[9px] font-medium shrink-0 mt-0.5">${escapeHtml(t.sourceFormType || '來文')}</span>` : ''}
+          <div class="text-sm font-semibold text-stone-900 dark:text-stone-100 leading-snug line-clamp-2 flex items-start gap-1">
+            ${t.sourceSheetNo ? `<span class="px-1 py-0.2 rounded bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-sky-300 text-xs font-medium shrink-0 mt-0.5">${escapeHtml(t.sourceFormType || '來文')}</span>` : ''}
             <span>${escapeHtml(t.title)}</span>
           </div>
-          ${t.progressNote ? `<div class="text-[11px] text-stone-500 dark:text-stone-400 line-clamp-1">${escapeHtml(t.progressNote)}</div>` : ''}
-          <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
+          ${t.progressNote ? `<div class="text-[0.8125rem] text-stone-600 dark:text-stone-300 line-clamp-1">${escapeHtml(t.progressNote)}</div>` : ''}
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[0.8125rem]">
             <span class="text-stone-600 dark:text-stone-300">
-              ${t.assigneeEmail ? `承辦：${escapeHtml(t.assigneeName || '-')}` : '<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 text-[10px] font-semibold">待指派</span>'}
-              ${t.deputyName ? `<span class="text-[10px] text-stone-400 ml-1">（代：${escapeHtml(t.deputyName)}）</span>` : ''}
+              ${t.assigneeEmail ? `承辦：${escapeHtml(t.assigneeName || '-')}` : '<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 text-xs font-semibold">待指派</span>'}
+              ${t.deputyName ? `<span class="text-xs text-stone-600 dark:text-stone-300 ml-1">（代：${escapeHtml(t.deputyName)}）</span>` : ''}
             </span>
             <div class="flex items-center gap-1 font-mono">
               ${
                 t.dueDate
                   ? `<span class="${isOverdue ? 'text-rose-700 dark:text-rose-300 font-bold' : 'text-stone-600 dark:text-stone-300'}">${escapeHtml(t.dueDate)}</span>${dueBadge}`
-                  : '<span class="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400 text-[10px] font-medium">待分派設定</span>'
+                  : '<span class="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 text-xs font-medium">待分派設定</span>'
               }
             </div>
           </div>
@@ -410,15 +410,15 @@ function renderWorkTable() {
       const st = getStatusMeta(t);
       const dueBadge =
         t.status === 'closed'
-          ? '<span class="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 text-[10px]">已結案</span>'
+          ? '<span class="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 text-xs">已結案</span>'
           : isOverdue
-            ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-200 text-[10px] font-semibold">逾期 ${Math.abs(d)} 天</span>`
+            ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-200 text-xs font-semibold">逾期 ${Math.abs(d)} 天</span>`
             : isDueSoon
-              ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 text-[10px] font-semibold">${d === 0 ? '今日到期' : `剩 ${d} 天`}</span>`
+              ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 text-xs font-semibold">${d === 0 ? '今日到期' : `剩 ${d} 天`}</span>`
               : '';
       const extBadge =
         t.dueChangeStatus === 'pending'
-          ? `<div class="mt-0.5 text-[10px] text-purple-700 dark:text-purple-300 font-medium">⏱ 申請展延至 ${escapeHtml(t.pendingDueDate)}</div>`
+          ? `<div class="mt-0.5 text-xs text-purple-700 dark:text-purple-300 font-medium">⏱ 申請展延至 ${escapeHtml(t.pendingDueDate)}</div>`
           : '';
       const rowBg =
         selectedTaskId === t.id
@@ -432,34 +432,34 @@ function renderWorkTable() {
 
       return `
         <tr data-open-task="${t.id}" class="${rowBg} cursor-pointer transition">
-          <td class="py-2.5 px-3 font-mono text-xs font-semibold text-stone-600 dark:text-stone-300 whitespace-nowrap">#${t.id}</td>
-          <td class="py-2.5 px-2 text-xs font-medium text-stone-800 dark:text-stone-100 whitespace-nowrap" title="${escapeHtml(getFullProjectName(t.projectGroup))}">${escapeHtml(formatShortProjectName(t.projectGroup))}</td>
-          <td class="py-2.5 px-2 text-xs text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(t.specialty)}</td>
-          <td class="py-2.5 px-2 text-xs text-stone-600 dark:text-stone-300 whitespace-nowrap">${escapeHtml(t.subsystem || '-')}</td>
-          <td class="py-2.5 px-2 text-xs text-stone-900 dark:text-stone-100 max-w-[260px]">
+          <td class="py-2.5 px-3 font-mono text-sm font-semibold text-stone-600 dark:text-stone-300 whitespace-nowrap">#${t.id}</td>
+          <td class="py-2.5 px-2 text-sm font-medium text-stone-800 dark:text-stone-100 whitespace-nowrap" title="${escapeHtml(getFullProjectName(t.projectGroup))}">${escapeHtml(formatShortProjectName(t.projectGroup))}</td>
+          <td class="py-2.5 px-2 text-sm text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(t.specialty)}</td>
+          <td class="py-2.5 px-2 text-sm text-stone-600 dark:text-stone-300 whitespace-nowrap">${escapeHtml(t.subsystem || '-')}</td>
+          <td class="py-2.5 px-2 text-sm text-stone-900 dark:text-stone-100 max-w-[260px]">
             <div class="font-semibold line-clamp-1 flex items-center gap-1" title="${escapeHtml(t.title)}">
-              ${t.sourceSheetNo ? `<span class="px-1 py-0.2 rounded bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-sky-300 text-[9px] font-medium shrink-0">${escapeHtml(t.sourceFormType || '來文')}</span>` : ''}
+              ${t.sourceSheetNo ? `<span class="px-1 py-0.2 rounded bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-sky-300 text-xs font-medium shrink-0">${escapeHtml(t.sourceFormType || '來文')}</span>` : ''}
               <span class="truncate">${escapeHtml(t.title)}</span>
             </div>
-            ${t.progressNote ? `<div class="text-[11px] text-stone-500 dark:text-stone-400 line-clamp-1" title="${escapeHtml(t.progressNote)}">${escapeHtml(t.progressNote)}</div>` : ''}
+            ${t.progressNote ? `<div class="text-[0.8125rem] text-stone-600 dark:text-stone-300 line-clamp-1" title="${escapeHtml(t.progressNote)}">${escapeHtml(t.progressNote)}</div>` : ''}
           </td>
-          <td class="py-2.5 px-2 text-xs text-stone-700 dark:text-stone-200 whitespace-nowrap">
-            <div>${t.assigneeEmail ? escapeHtml(t.assigneeName || '-') : '<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 text-[10px] font-semibold">待指派</span>'}</div>
-            ${t.deputyName ? `<div class="text-[10px] text-stone-400">代：${escapeHtml(t.deputyName)}${myEmail && (t.deputyEmail || '').toLowerCase() === myEmail ? ' <span class="px-1 rounded bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-sky-300 font-semibold">我代理</span>' : ''}</div>` : ''}
+          <td class="py-2.5 px-2 text-sm text-stone-700 dark:text-stone-200 whitespace-nowrap">
+            <div>${t.assigneeEmail ? escapeHtml(t.assigneeName || '-') : '<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 text-xs font-semibold">待指派</span>'}</div>
+            ${t.deputyName ? `<div class="text-xs text-stone-600 dark:text-stone-300">代：${escapeHtml(t.deputyName)}${myEmail && (t.deputyEmail || '').toLowerCase() === myEmail ? ' <span class="px-1 rounded bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-sky-300 font-semibold">我代理</span>' : ''}</div>` : ''}
           </td>
           <td class="py-2.5 px-2 whitespace-nowrap">
-            <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold ${st.cls}">${escapeHtml(st.label)}</span>
+            <span class="px-2 py-0.5 rounded-md text-xs font-semibold ${st.cls}">${escapeHtml(st.label)}</span>
             <div class="w-20 h-1 rounded-full bg-stone-200 dark:bg-stone-700 mt-1 overflow-hidden">
               <div class="h-full bg-brand-600" style="width:${st.pct}%"></div>
             </div>
           </td>
-          <td class="py-2.5 px-2 font-mono text-[11px] text-stone-500 whitespace-nowrap">${escapeHtml(createdDate)}</td>
-          <td class="py-2.5 px-3 font-mono text-xs whitespace-nowrap">
+          <td class="py-2.5 px-2 font-mono text-[0.8125rem] text-stone-600 dark:text-stone-300 whitespace-nowrap">${escapeHtml(createdDate)}</td>
+          <td class="py-2.5 px-3 font-mono text-sm whitespace-nowrap">
             <div class="flex items-center gap-1.5">
               ${
                 t.dueDate
                   ? `<span class="${isOverdue ? 'text-rose-700 dark:text-rose-300 font-bold' : 'text-stone-700 dark:text-stone-200'}">${escapeHtml(t.dueDate)}</span>${dueBadge}`
-                  : '<span class="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400 text-[10px] font-medium">待分派設定</span>'
+                  : '<span class="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 text-xs font-medium">待分派設定</span>'
               }
             </div>
             ${extBadge}
@@ -470,7 +470,7 @@ function renderWorkTable() {
     .join('');
 
   bodyEl.innerHTML = `
-    <div class="px-3 py-1.5 bg-stone-50/40 dark:bg-stone-800/20 border-b border-stone-200/70 dark:border-stone-800 text-[11px] text-stone-500 flex items-center justify-between gap-2">
+    <div class="px-3 py-1.5 bg-stone-50/40 dark:bg-stone-800/20 border-b border-stone-200/70 dark:border-stone-800 text-[0.8125rem] text-stone-600 dark:text-stone-300 flex items-center justify-between gap-2">
       <span>💡 點擊任一工作即可展開編輯、提交審查、主管簽核或申請展延<span class="hidden md:inline">；點欄位名稱可排序</span></span>
       <span class="font-mono whitespace-nowrap shrink-0">共 ${list.length} 件</span>
     </div>
@@ -480,7 +480,7 @@ function renderWorkTable() {
     <div class="hidden md:block overflow-x-auto max-h-[68vh] overflow-y-auto custom-scrollbar">
       <table class="w-full text-left border-collapse">
         <thead>
-          <tr class="sticky top-0 z-10 border-b border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-[11px] text-stone-600 dark:text-stone-300">
+          <tr class="sticky top-0 z-10 border-b border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-[0.8125rem] text-stone-600 dark:text-stone-300">
             <th class="py-2.5 px-3">${sortBtn('id', '項次')}</th>
             <th class="py-2.5 px-2">${sortBtn('projectGroup', '計畫')}</th>
             <th class="py-2.5 px-2">${sortBtn('specialty', '專業')}</th>
@@ -555,8 +555,8 @@ async function renderWorkDetailPanel(task) {
         ? 'bg-brand-600 text-white'
         : cur
           ? 'bg-brand-100 dark:bg-brand-900/60 text-brand-800 dark:text-brand-200 ring-2 ring-brand-500 font-bold'
-          : 'bg-stone-100 dark:bg-stone-800 text-stone-400';
-      return `<span class="px-2.5 py-1 rounded-full text-[11px] ${cls}">${idx + 1}. ${escapeHtml(label)}</span>`;
+          : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300';
+      return `<span class="px-2.5 py-1 rounded-full text-[0.8125rem] ${cls}">${idx + 1}. ${escapeHtml(label)}</span>`;
     })
     .join('<span class="text-stone-300 dark:text-stone-600">→</span>');
 
@@ -565,11 +565,11 @@ async function renderWorkDetailPanel(task) {
       <div class="flex flex-wrap items-start justify-between gap-2 border-b border-stone-200 dark:border-stone-800 pb-3">
         <div>
           <div class="flex items-center gap-2 flex-wrap">
-            <span class="px-2 py-0.5 rounded bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 font-mono text-xs font-bold">#${task.id}</span>
+            <span class="px-2 py-0.5 rounded bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 font-mono text-sm font-bold">#${task.id}</span>
             <h3 class="font-bold text-sm text-stone-900 dark:text-stone-100">${escapeHtml(task.title)}</h3>
-            <span class="px-2 py-0.5 rounded text-[10px] font-semibold ${st.cls}">${escapeHtml(st.label)}</span>
+            <span class="px-2 py-0.5 rounded text-xs font-semibold ${st.cls}">${escapeHtml(st.label)}</span>
           </div>
-          <p class="text-[11px] text-stone-500 mt-1">
+          <p class="text-[0.8125rem] text-stone-600 dark:text-stone-300 mt-1">
             登錄人：${escapeHtml(task.createdByName || '-')} ｜ 登錄時間：${escapeHtml(task.createdAt ? new Date(task.createdAt).toLocaleString('zh-TW', { hour12: false }) : '-')} ｜ 累計展延：${task.extensionCount} 次
             ${
               task.sourceSheetNo
@@ -578,7 +578,7 @@ async function renderWorkDetailPanel(task) {
             }
           </p>
         </div>
-        <button type="button" id="btn-close-work-detail" class="px-2.5 py-1 rounded-md border border-stone-200 dark:border-stone-700 text-xs text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800">關閉明細</button>
+        <button type="button" id="btn-close-work-detail" class="px-2.5 py-1 rounded-md border border-stone-200 dark:border-stone-700 text-sm text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800">關閉明細</button>
       </div>
 
       <!-- Visual Approval Stepper -->
@@ -588,14 +588,14 @@ async function renderWorkDetailPanel(task) {
 
       ${
         task.lastReviewNote
-          ? `<div class="p-2.5 rounded-lg bg-sky-50/80 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800 text-xs text-sky-900 dark:text-sky-200">💬 最新審查／簽核意見：${escapeHtml(task.lastReviewNote)}</div>`
+          ? `<div class="p-2.5 rounded-lg bg-sky-50/80 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800 text-sm text-sky-900 dark:text-sky-200">💬 最新審查／簽核意見：${escapeHtml(task.lastReviewNote)}</div>`
           : ''
       }
 
       ${
         task.dueChangeStatus === 'pending'
           ? `
-        <div class="p-3 rounded-lg bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="p-3 rounded-lg bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800 flex flex-wrap items-center justify-between gap-2 text-sm">
           <div class="text-purple-900 dark:text-purple-200">
             <strong>⏱ 預計完成時間展延申請：</strong>由 <span class="font-mono">${escapeHtml(task.dueDate)}</span> 申請調整為 <span class="font-mono font-bold">${escapeHtml(task.pendingDueDate)}</span>（原因：${escapeHtml(task.dueChangeReason || '未填寫')}）
           </div>
@@ -603,11 +603,11 @@ async function renderWorkDetailPanel(task) {
             canExtAct
               ? `
             <div class="flex items-center gap-1.5">
-              <button type="button" id="btn-approve-due" class="px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold">核准展延</button>
-              <button type="button" id="btn-reject-due" class="px-3 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold">退回展延</button>
+              <button type="button" id="btn-approve-due" class="px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[0.8125rem] font-semibold">核准展延</button>
+              <button type="button" id="btn-reject-due" class="px-3 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[0.8125rem] font-semibold">退回展延</button>
             </div>
           `
-              : '<span class="text-[11px] text-purple-600">等待上一層主管核准中</span>'
+              : '<span class="text-[0.8125rem] text-purple-600">等待上一層主管核准中</span>'
           }
         </div>
       `
@@ -618,35 +618,35 @@ async function renderWorkDetailPanel(task) {
       <div class="flex flex-wrap items-center gap-2">
         ${
           task.status === 'in_progress'
-            ? `<button type="button" id="btn-submit-task-review" class="px-3.5 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center gap-1.5"><i class="ph-bold ph-paper-plane-tilt"></i><span>工作完成，提交主管審查</span></button>`
+            ? `<button type="button" id="btn-submit-task-review" class="px-3.5 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold flex items-center gap-1.5"><i class="ph-bold ph-paper-plane-tilt"></i><span>工作完成，提交主管審查</span></button>`
             : ''
         }
         ${
           canApprove
             ? `
-          <button type="button" id="btn-approve-task" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5"><i class="ph-bold ph-check-circle"></i><span>審查通過（核定／續送）</span></button>
-          <button type="button" id="btn-reject-task" class="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold flex items-center gap-1.5"><i class="ph-bold ph-arrow-u-up-left"></i><span>退回修正</span></button>
+          <button type="button" id="btn-approve-task" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold flex items-center gap-1.5"><i class="ph-bold ph-check-circle"></i><span>審查通過（核定／續送）</span></button>
+          <button type="button" id="btn-reject-task" class="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold flex items-center gap-1.5"><i class="ph-bold ph-arrow-u-up-left"></i><span>退回修正</span></button>
         `
             : ''
         }
       </div>
 
       <!-- Edit Form (single-field searchable comboboxes) -->
-      <form id="work-edit-form" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs pt-2 border-t border-stone-200/80 dark:border-stone-800">
+      <form id="work-edit-form" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-sm pt-2 border-t border-stone-200/80 dark:border-stone-800">
         <div class="flex flex-col gap-1">
-          <span class="text-[11px] text-stone-500">計畫</span>
+          <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">計畫</span>
           <select id="edit-task-project" name="projectGroup" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">${projOpts}</select>
         </div>
         <div class="flex flex-col gap-1">
-          <span class="text-[11px] text-stone-500">專業</span>
+          <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">專業</span>
           <select id="edit-task-specialty" name="specialty" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">${specOpts}</select>
         </div>
         <div class="flex flex-col gap-1">
-          <span class="text-[11px] text-stone-500">子系統</span>
+          <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">子系統</span>
           <select id="edit-task-subsystem" name="subsystem" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">${buildSubOpts(task.specialty, task.subsystem)}</select>
         </div>
         <label class="flex flex-col gap-1">
-          <span class="text-[11px] text-stone-500">結案審核層級</span>
+          <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">結案審核層級</span>
           <select name="approvalLevel" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">
             <option value="pe" ${task.approvalLevel === 'pe' ? 'selected' : ''}>承辦 → 計畫工程師（結案）</option>
             <option value="pm" ${task.approvalLevel === 'pm' ? 'selected' : ''}>承辦 → 計畫工程師 → 計畫經理（結案）</option>
@@ -654,33 +654,33 @@ async function renderWorkDetailPanel(task) {
           </select>
         </label>
         <label class="flex flex-col gap-1 sm:col-span-2">
-          <span class="text-[11px] text-stone-500">工作事項</span>
+          <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">工作事項</span>
           <input type="text" name="title" value="${escapeHtml(task.title)}" required class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950" />
         </label>
         <div class="flex flex-col gap-1">
-          <span class="text-[11px] text-stone-500">承辦工程師</span>
+          <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">承辦工程師</span>
           <select id="edit-task-assignee" name="assigneeSelect" ${!canAssignOthers ? 'disabled' : ''} class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 disabled:opacity-60">${memberOpts}</select>
         </div>
         <div class="flex flex-col gap-1">
-          <span class="text-[11px] text-stone-500">代理人（可代更新與送審）</span>
+          <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">代理人（可代更新與送審）</span>
           <select id="edit-task-deputy" name="deputySelect" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">${deputyOpts}</select>
         </div>
         <label class="flex flex-col gap-1">
-          <span id="edit-task-due-label" class="text-[11px] text-stone-500">${task.dueDate ? '預計完成時間（修改須主管同意）' : '預計完成時間（待分派時可選填，指派承辦人時必填）'}</span>
+          <span id="edit-task-due-label" class="text-[0.8125rem] text-stone-600 dark:text-stone-300">${task.dueDate ? '預計完成時間（修改須主管同意）' : '預計完成時間（待分派時可選填，指派承辦人時必填）'}</span>
           <input type="date" id="edit-task-due-date" name="dueDate" value="${escapeHtml(task.dueDate)}" ${task.dueDate || task.assigneeEmail ? 'required' : ''} class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
         </label>
         <label class="flex flex-col gap-1 col-span-2 sm:col-span-3">
-          <span class="text-[11px] text-stone-500">辦理情形（每次更新皆會留存歷次更新紀錄）</span>
+          <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">辦理情形（每次更新皆會留存歷次更新紀錄）</span>
           <textarea name="progressNote" rows="4" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 resize-y leading-relaxed">${escapeHtml(task.progressNote)}</textarea>
         </label>
         <div class="col-span-2 sm:col-span-4 flex items-center justify-between pt-1">
-          ${cachedWorkUser.isAdmin ? `<button type="button" id="btn-delete-work-task" class="px-2.5 py-1.5 rounded-md text-xs text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50">刪除此工作</button>` : '<span></span>'}
-          <button type="submit" class="px-4 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold">儲存修改</button>
+          ${cachedWorkUser.isAdmin ? `<button type="button" id="btn-delete-work-task" class="px-2.5 py-1.5 rounded-md text-sm text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50">刪除此工作</button>` : '<span></span>'}
+          <button type="submit" class="px-4 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold">儲存修改</button>
         </div>
       </form>
 
       <!-- Approval & Change Log -->
-      <div id="work-task-logs-box" class="pt-2 border-t border-stone-200/70 dark:border-stone-800 text-[11px] text-stone-500">正在載入簽核歷程...</div>
+      <div id="work-task-logs-box" class="pt-2 border-t border-stone-200/70 dark:border-stone-800 text-[0.8125rem] text-stone-600 dark:text-stone-300">正在載入簽核歷程...</div>
     </div>
   `;
 
@@ -854,10 +854,10 @@ async function renderWorkDetailPanel(task) {
                 const ts = new Date(l.created_at).toLocaleString('zh-TW', { hour12: false });
                 return `<div class="px-2.5 py-1.5 rounded-md bg-stone-50/90 dark:bg-stone-800/50 border border-stone-200/70 dark:border-stone-700/70 flex flex-col gap-0.5">
                   <div class="flex items-center justify-between gap-2">
-                    <span class="font-semibold text-stone-800 dark:text-stone-100">${escapeHtml(l.action)} <span class="font-normal text-stone-500">（${escapeHtml(l.actor_name || l.actor_email)}）</span></span>
-                    <span class="font-mono text-[10px] text-stone-400 shrink-0">${escapeHtml(ts)}</span>
+                    <span class="font-semibold text-stone-800 dark:text-stone-100">${escapeHtml(l.action)} <span class="font-normal text-stone-600 dark:text-stone-300">（${escapeHtml(l.actor_name || l.actor_email)}）</span></span>
+                    <span class="font-mono text-xs text-stone-600 dark:text-stone-300 shrink-0">${escapeHtml(ts)}</span>
                   </div>
-                  <div class="text-[11px] text-stone-600 dark:text-stone-300 leading-relaxed">${escapeHtml(l.detail)}</div>
+                  <div class="text-[0.8125rem] text-stone-600 dark:text-stone-300 leading-relaxed">${escapeHtml(l.detail)}</div>
                 </div>`;
               })
               .join('') +
@@ -931,7 +931,7 @@ function renderWorkAnalytics() {
 
   container.innerHTML = `
     <div class="space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
         <span class="text-stone-600 dark:text-stone-300">分析可視範圍：<strong class="text-brand-700 dark:text-brand-400">${escapeHtml(scopeLabel)}</strong></span>
         <div class="flex items-center gap-1 bg-stone-100 dark:bg-stone-800 p-1 rounded-lg">
           ${[
@@ -942,7 +942,7 @@ function renderWorkAnalytics() {
           ]
             .map(
               ([k, lbl]) =>
-                `<button type="button" data-analytics-period="${k}" class="px-2.5 py-1 rounded text-[11px] ${analyticsPeriod === k ? 'bg-white dark:bg-stone-700 font-semibold text-brand-700 dark:text-brand-400 shadow-2xs' : 'text-stone-500'}">${lbl}</button>`
+                `<button type="button" data-analytics-period="${k}" class="px-2.5 py-1 rounded text-[0.8125rem] ${analyticsPeriod === k ? 'bg-white dark:bg-stone-700 font-semibold text-brand-700 dark:text-brand-400 shadow-2xs' : 'text-stone-600'}">${lbl}</button>`
             )
             .join('')}
         </div>
@@ -950,26 +950,26 @@ function renderWorkAnalytics() {
 
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div class="surface-card p-3.5">
-          <div class="text-[11px] text-stone-500">目前辦理中工作</div>
+          <div class="text-[0.8125rem] text-stone-600 dark:text-stone-300">目前辦理中工作</div>
           <div class="text-xl font-bold font-mono text-stone-900 dark:text-stone-100 mt-1">${openList.length} 件</div>
         </div>
         <div class="surface-card p-3.5">
-          <div class="text-[11px] text-stone-500">即將逾期（${cachedWorkSettings.dueSoonDays} 天內）</div>
+          <div class="text-[0.8125rem] text-stone-600 dark:text-stone-300">即將逾期（${cachedWorkSettings.dueSoonDays} 天內）</div>
           <div class="text-xl font-bold font-mono text-amber-600 dark:text-amber-400 mt-1">${dueSoonOpen.length} 件</div>
         </div>
         <div class="surface-card p-3.5">
-          <div class="text-[11px] text-stone-500">目前逾期未結案</div>
+          <div class="text-[0.8125rem] text-stone-600 dark:text-stone-300">目前逾期未結案</div>
           <div class="text-xl font-bold font-mono text-rose-600 dark:text-rose-400 mt-1">${overdueOpen.length} 件</div>
         </div>
         <div class="surface-card p-3.5">
-          <div class="text-[11px] text-stone-500">期間累計已結案</div>
+          <div class="text-[0.8125rem] text-stone-600 dark:text-stone-300">期間累計已結案</div>
           <div class="text-xl font-bold font-mono text-emerald-700 dark:text-emerald-400 mt-1">${closedList.length} 件</div>
         </div>
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="surface-card p-4 space-y-2.5">
-          <div class="text-xs font-bold text-stone-800 dark:text-stone-100">同仁工作負荷分布（勞逸均衡分析）</div>
+          <div class="text-sm font-bold text-stone-800 dark:text-stone-100">同仁工作負荷分布（勞逸均衡分析）</div>
           ${
             personStats.length > 0
               ? personStats
@@ -978,10 +978,10 @@ function renderWorkAnalytics() {
                     const openW = Math.round((p.open / maxLoad) * 100);
                     const closedW = Math.round((p.closed / maxLoad) * 100);
                     return `
-                      <div class="space-y-1 text-xs">
+                      <div class="space-y-1 text-sm">
                         <div class="flex items-center justify-between">
                           <span class="font-medium text-stone-700 dark:text-stone-200">${escapeHtml(p.name)}</span>
-                          <span class="font-mono text-[11px] text-stone-500">辦理中 ${p.open} ｜ 已結案 ${p.closed}（共 ${total} 件）</span>
+                          <span class="font-mono text-[0.8125rem] text-stone-600 dark:text-stone-300">辦理中 ${p.open} ｜ 已結案 ${p.closed}（共 ${total} 件）</span>
                         </div>
                         <div class="w-full h-2.5 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden flex">
                           <div class="h-full bg-brand-600" style="width:${openW}%" title="辦理中 ${p.open} 件"></div>
@@ -991,16 +991,16 @@ function renderWorkAnalytics() {
                     `;
                   })
                   .join('')
-              : '<div class="text-xs text-stone-400 py-6 text-center">此期間尚無工作資料</div>'
+              : '<div class="text-sm text-stone-600 dark:text-stone-300 py-6 text-center">此期間尚無工作資料</div>'
           }
         </div>
 
         <div class="surface-card p-4 space-y-2.5">
-          <div class="text-xs font-bold text-stone-800 dark:text-stone-100">逾期件數、展延次數與準時率排行</div>
+          <div class="text-sm font-bold text-stone-800 dark:text-stone-100">逾期件數、展延次數與準時率排行</div>
           <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse text-xs">
+            <table class="w-full text-left border-collapse text-sm">
               <thead>
-                <tr class="border-b border-stone-200 dark:border-stone-800 text-[11px] text-stone-500">
+                <tr class="border-b border-stone-200 dark:border-stone-800 text-[0.8125rem] text-stone-600 dark:text-stone-300">
                   <th class="py-1.5 px-2">同仁</th>
                   <th class="py-1.5 px-2 text-right">總件數</th>
                   <th class="py-1.5 px-2 text-right">累計逾期</th>
@@ -1027,7 +1027,7 @@ function renderWorkAnalytics() {
                           `;
                         })
                         .join('')
-                    : '<tr><td colspan="5" class="py-6 text-center text-stone-400">尚無資料</td></tr>'
+                    : '<tr><td colspan="5" class="py-6 text-center text-stone-600 dark:text-stone-300">尚無資料</td></tr>'
                 }
               </tbody>
             </table>
@@ -1088,11 +1088,11 @@ function enhanceSearchableCombobox(selectId, placeholder = '點選或輸入搜�
     wrap.className = 'relative w-full';
     wrap.dataset.comboFor = selectId;
     wrap.innerHTML = `
-      <input type="text" autocomplete="off" data-combo-input placeholder="${escapeHtml(placeholder)}" class="w-full px-2.5 py-1.5 pr-7 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-xs text-stone-800 dark:text-stone-100 cursor-pointer focus:cursor-text focus:ring-1 focus:ring-brand-500 focus:border-brand-500 outline-none disabled:opacity-60 disabled:cursor-not-allowed" />
-      <button type="button" tabindex="-1" data-combo-toggle aria-label="展開選單" class="absolute right-0 top-0 bottom-0 px-2 flex items-center text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 disabled:opacity-40 disabled:cursor-not-allowed">
+      <input type="text" autocomplete="off" data-combo-input placeholder="${escapeHtml(placeholder)}" class="w-full px-2.5 py-1.5 pr-7 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-sm text-stone-800 dark:text-stone-100 cursor-pointer focus:cursor-text focus:ring-1 focus:ring-brand-500 focus:border-brand-500 outline-none disabled:opacity-60 disabled:cursor-not-allowed" />
+      <button type="button" tabindex="-1" data-combo-toggle aria-label="展開選單" class="absolute right-0 top-0 bottom-0 px-2 flex items-center text-stone-600 dark:text-stone-300 hover:text-stone-600 dark:hover:text-stone-200 disabled:opacity-40 disabled:cursor-not-allowed">
         <svg class="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>
       </button>
-      <div data-combo-menu class="hidden absolute left-0 right-0 top-full mt-1 z-50 max-h-56 overflow-y-auto rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 shadow-lg py-1 text-xs"></div>
+      <div data-combo-menu class="hidden absolute left-0 right-0 top-full mt-1 z-50 max-h-56 overflow-y-auto rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 shadow-lg py-1 text-sm"></div>
     `;
     sel.insertAdjacentElement('afterend', wrap);
 
@@ -1110,7 +1110,7 @@ function enhanceSearchableCombobox(selectId, placeholder = '點選或輸入搜�
         : pool;
       activeIdx = currentFiltered.findIndex(it => it.value === sel.value);
       if (currentFiltered.length === 0) {
-        menu.innerHTML = '<div class="px-3 py-2 text-[11px] text-stone-400 text-center">無符合項目</div>';
+        menu.innerHTML = '<div class="px-3 py-2 text-[0.8125rem] text-stone-600 dark:text-stone-300 text-center">無符合項目</div>';
         return;
       }
       menu.innerHTML = currentFiltered
@@ -1343,7 +1343,7 @@ function renderManageSubsystemsList() {
   if (!box) return;
   const list = cachedSubsystems.filter(s => s.specialty === spec);
   if (list.length === 0) {
-    box.innerHTML = `<div class="py-6 text-center text-stone-400">「${escapeHtml(spec)}」專業目前尚未建置任何子系統</div>`;
+    box.innerHTML = `<div class="py-6 text-center text-stone-600 dark:text-stone-300">「${escapeHtml(spec)}」專業目前尚未建置任何子系統</div>`;
     return;
   }
   box.innerHTML = list
@@ -1351,7 +1351,7 @@ function renderManageSubsystemsList() {
       s => `
       <div class="flex items-center justify-between px-2.5 py-1.5 rounded-md bg-stone-50 dark:bg-stone-800/60 border border-stone-200/80 dark:border-stone-700">
         <span class="font-medium text-stone-700 dark:text-stone-200">${escapeHtml(s.name)}</span>
-        <button type="button" data-del-subsystem="${s.id}" class="text-stone-400 hover:text-rose-600 text-xs px-1" title="移除子系統">✕</button>
+        <button type="button" data-del-subsystem="${s.id}" class="text-stone-600 dark:text-stone-300 hover:text-rose-600 text-sm px-1" title="移除子系統">✕</button>
       </div>`
     )
     .join('');
@@ -1490,19 +1490,19 @@ export async function handleIncomingDocSyncHash(b64Payload) {
   if (banner) {
     banner.classList.remove('hidden');
     if (dupTask) {
-      banner.className = 'p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 text-[11px] text-rose-900 dark:text-rose-200 space-y-1';
+      banner.className = 'p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 text-[0.8125rem] text-rose-900 dark:text-rose-200 space-y-1';
       banner.innerHTML = `
         <div class="font-bold">⚠️ 來源單號「${escapeHtml(sheetNo)}」先前已匯入為工作 #${dupTask.id}（${escapeHtml(dupTask.title)}）！</div>
         <div class="flex flex-wrap items-center gap-2">
           <button type="button" data-jump-existing-task="${dupTask.id}" class="px-2.5 py-0.5 rounded bg-rose-600 hover:bg-rose-700 text-white font-semibold">前往既有工作 #${dupTask.id}</button>
-          <span class="text-[10px] opacity-80">若仍要建立另一筆，按下「建立工作」時會再次請您確認。</span>
+          <span class="text-xs opacity-80">若仍要建立另一筆，按下「建立工作」時會再次請您確認。</span>
         </div>
       `;
     } else {
-      banner.className = 'p-2.5 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-300 dark:border-sky-800 text-[11px] text-sky-900 dark:text-sky-200 space-y-0.5';
+      banner.className = 'p-2.5 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-300 dark:border-sky-800 text-[0.8125rem] text-sky-900 dark:text-sky-200 space-y-0.5';
       banner.innerHTML = `
         <div class="font-semibold">📥 已自內網「${escapeHtml(formType)}」自動帶入欄位${sheetNo ? `（單號：${escapeHtml(sheetNo)}）` : ''}${docNo ? ` ｜ 文號：${escapeHtml(docNo)}` : ''}</div>
-        <div class="text-[10px] opacity-90">已預判計畫、專業／子系統與預計完成日；請確認後按「建立工作」，系統將自動私訊通知該計畫<strong>計畫工程師</strong>指派承辦人。</div>
+        <div class="text-xs opacity-90">已預判計畫、專業／子系統與預計完成日；請確認後按「建立工作」，系統將自動私訊通知該計畫<strong>計畫工程師</strong>指派承辦人。</div>
       `;
     }
   }
