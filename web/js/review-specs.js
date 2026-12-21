@@ -1,6 +1,10 @@
 /**
  * 技術文件「審查」專用模組：
  * 1. 標案招標文件／契約規範庫（Cloudflare D1 全組共用，純文字輕量化儲存）
+ *    - 支援「先搜尋選標案（預設最新 10 件）→ 再勾選該案規範」與跨標案加選
+ *    - 顯示版次、文件日期、上傳時間、上傳者中文姓名，並提供歷次版本紀錄檢視
+ *    - 上傳前自動偵測內容完全重複／疑似更舊版次（跳出對照警示，使用者仍可強制確認上傳）
+ *    - 支援拖曳上傳、ODF (.odt/.ods/.odp) 解析與內嵌圖片 AI OCR
  * 2. 50MB 以內掃描 PDF 直傳 Google Gemini Files API（8MB 分塊續傳，不佔 D1 空間）
  * 3. 制式《計畫審查意見表》互動表格與即時編輯（對應 formet/計畫審查意見表範本.doc）
  */
@@ -8,12 +12,25 @@
 import { PROXY_BASE_URL } from './config.js';
 import { appState } from './state.js';
 import { resolveCurrentUserIdentity } from './history.js';
-import { extractTextFromFileObj, validateDocFileSize } from './file-parser.js';
+import {
+  extractEmbeddedImagesFromOfficeFile,
+  extractTextFromFileObj,
+  ocrEmbeddedImages,
+  validateDocFileSize
+} from './file-parser.js';
 import { escapeHtml, showToast } from './ui-renderer.js';
+
+const LAST_SPEC_PROJECT_KEY = 'DOC_CHECKER_LAST_SPEC_PROJECT';
+const SPEC_FILE_ACCEPT_REGEX = /\.(pdf|docx|odt|ods|odp|txt)$/i;
+const OFFICE_IMAGE_OCR_EXTS = new Set(['odt', 'ods', 'odp', 'docx']);
 
 let cachedSpecs = [];
 let cachedRecentProjects = [];
+let cachedAllProjects = [];
+let activeSpecProjectTag = '';
 let selectedSpecFileName = '';
+let pendingEmbeddedImages = [];
+let pendingConflictPayload = null;
 const cachedSpecContents = new Map();
 
 function buildAuthHeaders(extra = {}) {
@@ -22,6 +39,74 @@ function buildAuthHeaders(extra = {}) {
     headers['X-User-Email'] = appState.currentUserEmail;
   }
   return headers;
+}
+
+function loadLastSpecProject() {
+  try {
+    return localStorage.getItem(LAST_SPEC_PROJECT_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function saveLastSpecProject(tag) {
+  try {
+    if (tag) localStorage.setItem(LAST_SPEC_PROJECT_KEY, tag);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function formatSpecTimestamp(iso) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleString('zh-TW', {
+    hour12: false,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
+
+function formatShortTimestamp(iso) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleString('zh-TW', {
+    hour12: false,
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
+
+function getOrderedProjectsForDropdown() {
+  const byTag = new Map();
+  for (const p of cachedAllProjects) {
+    if (p?.projectTag) byTag.set(p.projectTag, p);
+  }
+  if (byTag.size === 0) {
+    for (const sp of cachedSpecs) {
+      if (!sp.projectTag) continue;
+      if (!byTag.has(sp.projectTag)) {
+        byTag.set(sp.projectTag, { projectTag: sp.projectTag, count: 1, lastUpdatedAt: sp.updatedAt || sp.createdAt || '' });
+      } else {
+        byTag.get(sp.projectTag).count += 1;
+      }
+    }
+  }
+  const sorted = Array.from(byTag.values()).sort((a, b) =>
+    String(b.lastUpdatedAt).localeCompare(String(a.lastUpdatedAt))
+  );
+  const lastTag = loadLastSpecProject();
+  if (lastTag && byTag.has(lastTag)) {
+    const idx = sorted.findIndex(x => x.projectTag === lastTag);
+    if (idx > 0) {
+      const [picked] = sorted.splice(idx, 1);
+      sorted.unshift(picked);
+    }
+  }
+  return sorted;
 }
 
 export async function loadTenderSpecsList() {
@@ -35,6 +120,15 @@ export async function loadTenderSpecsList() {
     const data = await res.json();
     cachedSpecs = Array.isArray(data.specs) ? data.specs : [];
     cachedRecentProjects = Array.isArray(data.recentProjects) ? data.recentProjects : [];
+    cachedAllProjects = Array.isArray(data.allProjects) ? data.allProjects : [];
+
+    const ordered = getOrderedProjectsForDropdown();
+    const availableTags = new Set(ordered.map(p => p.projectTag));
+    if (!activeSpecProjectTag || !availableTags.has(activeSpecProjectTag)) {
+      const saved = loadLastSpecProject();
+      activeSpecProjectTag = saved && availableTags.has(saved) ? saved : ordered[0]?.projectTag || '';
+    }
+
     renderTenderSpecsSelector();
     populateSpecProjectDropdown();
   } catch {
@@ -42,46 +136,169 @@ export async function loadTenderSpecsList() {
   }
 }
 
+function renderSelectedSpecPills() {
+  const pillsEl = document.getElementById('tender-specs-selected-pills');
+  if (!pillsEl) return;
+  const selectedIds = appState.selectedSpecIds || [];
+  if (selectedIds.length === 0) {
+    pillsEl.classList.add('hidden');
+    pillsEl.innerHTML = '';
+    return;
+  }
+  const specById = new Map(cachedSpecs.map(s => [s.id, s]));
+  const items = selectedIds.map(id => specById.get(id)).filter(Boolean);
+  if (items.length === 0) {
+    pillsEl.classList.add('hidden');
+    pillsEl.innerHTML = '';
+    return;
+  }
+  pillsEl.classList.remove('hidden');
+  pillsEl.innerHTML = items
+    .map(sp => {
+      const ver = Math.max(1, Number(sp.version || 1));
+      return `
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand-100/80 dark:bg-brand-900/50 text-brand-900 dark:text-brand-200 text-[10px] font-medium max-w-full">
+          <span class="font-mono font-semibold shrink-0">${escapeHtml(sp.projectTag)}</span>
+          <span class="truncate max-w-[120px]" title="${escapeHtml(sp.title)}">${escapeHtml(sp.title)}</span>
+          <span class="font-mono opacity-80 shrink-0">v${ver}</span>
+          <button type="button" data-spec-unselect="${sp.id}" class="hover:text-rose-600 dark:hover:text-rose-400 font-bold ml-0.5 shrink-0" title="移除套用">×</button>
+        </span>
+      `;
+    })
+    .join('');
+}
+
+function syncProjectFilterInput() {
+  const inp = document.getElementById('spec-filter-project-input');
+  if (!inp) return;
+  const ordered = getOrderedProjectsForDropdown();
+  const cur = ordered.find(p => p.projectTag === activeSpecProjectTag);
+  inp.value = cur ? `${cur.projectTag}（${cur.count} 份）` : '';
+}
+
+function renderProjectFilterMenu(keyword = '') {
+  const menu = document.getElementById('spec-filter-project-menu');
+  if (!menu) return;
+  const ordered = getOrderedProjectsForDropdown();
+  const q = String(keyword || '').trim().toLowerCase();
+  const filtered = q
+    ? ordered.filter(p => p.projectTag.toLowerCase().includes(q))
+    : ordered.slice(0, 10);
+
+  if (filtered.length === 0) {
+    menu.innerHTML = `<div class="px-3 py-2 text-[11px] text-stone-400 text-center">${q ? '找不到符合的施工標案' : '尚無任何施工標案'}</div>`;
+    return;
+  }
+
+  const hint =
+    !q && ordered.length > 10
+      ? `<div class="px-2.5 py-1 text-[10px] text-stone-400 border-t border-stone-100 dark:border-stone-800">預設顯示最新 10 件（共 ${ordered.length} 件），輸入關鍵字可搜尋全部標案</div>`
+      : '';
+
+  menu.innerHTML =
+    filtered
+      .map(p => {
+        const isActive = p.projectTag === activeSpecProjectTag;
+        const cls = isActive
+          ? 'bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300 font-semibold'
+          : 'text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800';
+        return `
+          <div data-pick-spec-project="${escapeHtml(p.projectTag)}" class="px-2.5 py-1.5 cursor-pointer flex items-center justify-between gap-2 ${cls}">
+            <span class="truncate">${escapeHtml(p.projectTag)}</span>
+            <span class="text-[10px] font-mono text-stone-400 shrink-0">${p.count} 份</span>
+          </div>
+        `;
+      })
+      .join('') + hint;
+}
+
 export function renderTenderSpecsSelector() {
   const listEl = document.getElementById('tender-specs-list');
   const countEl = document.getElementById('tender-specs-count');
+  const headerEl = document.getElementById('tender-specs-current-header');
+  const headerTitle = document.getElementById('tender-specs-current-title');
+  const toggleAllBtn = document.getElementById('btn-toggle-all-project-specs');
+  const filterWrap = document.getElementById('spec-filter-project-wrap');
+
   if (countEl) {
     countEl.textContent =
       appState.selectedSpecIds.length > 0
         ? `已套用 ${appState.selectedSpecIds.length} 份`
         : `${cachedSpecs.length} 份可用`;
   }
+
+  renderSelectedSpecPills();
+  syncProjectFilterInput();
+
   if (!listEl) return;
 
   if (cachedSpecs.length === 0) {
-    listEl.innerHTML = `<div class="text-[11px] text-stone-400 py-2 text-center">尚無儲存的標案招標規範，點擊右上角「+ 上傳規範」建立後，全組皆可直接勾選套用。</div>`;
+    filterWrap?.classList.add('hidden');
+    headerEl?.classList.add('hidden');
+    listEl.innerHTML = `<div class="text-[11px] text-stone-400 py-2 text-center">尚無儲存的標案招標規範，點擊右上角「+ 上傳規範」建立後，全組皆可直接選取套用。</div>`;
+    return;
+  }
+
+  filterWrap?.classList.remove('hidden');
+  const projectSpecs = activeSpecProjectTag
+    ? cachedSpecs.filter(sp => sp.projectTag === activeSpecProjectTag)
+    : [];
+
+  if (headerEl && headerTitle && toggleAllBtn) {
+    if (activeSpecProjectTag && projectSpecs.length > 0) {
+      headerEl.classList.remove('hidden');
+      headerTitle.textContent = `${activeSpecProjectTag}（共 ${projectSpecs.length} 份）`;
+      const allSelected = projectSpecs.every(sp => appState.selectedSpecIds.includes(sp.id));
+      toggleAllBtn.textContent = allSelected ? '取消全選此標案' : '全選此標案';
+    } else {
+      headerEl.classList.add('hidden');
+    }
+  }
+
+  if (projectSpecs.length === 0) {
+    listEl.innerHTML = `<div class="text-[11px] text-stone-400 py-2 text-center">請先於上方選取施工標案，或點「+ 上傳規範」建立。</div>`;
     return;
   }
 
   const isAdmin = appState.projectAccess?.role === 'admin';
   const myEmail = (appState.currentUserEmail || '').toLowerCase();
 
-  listEl.innerHTML = cachedSpecs
+  listEl.innerHTML = projectSpecs
     .map(sp => {
       const checked = appState.selectedSpecIds.includes(sp.id) ? 'checked' : '';
       const canDel = isAdmin || (myEmail && sp.uploadedBy && sp.uploadedBy.toLowerCase() === myEmail);
       const kb = Math.max(1, Math.round((sp.charCount || 0) / 1000));
       const ver = Math.max(1, Number(sp.version || 1));
-      const ts = sp.updatedAt ? new Date(sp.updatedAt).toLocaleString('zh-TW', { hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+      const ts = formatShortTimestamp(sp.updatedAt);
+      const uploaderName = sp.uploadedByName || sp.uploadedBy || '未知';
+      const metaBits = [
+        sp.docVersionLabel ? `文件 ${sp.docVersionLabel}` : '',
+        sp.docDate ? `日期 ${sp.docDate}` : '',
+        `${uploaderName}`,
+        ts,
+        `${kb}K 字`
+      ].filter(Boolean);
+
       return `
-        <div class="flex items-center justify-between gap-2 px-2 py-1.5 rounded-md bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-700 text-[11px]">
-          <label class="flex items-center gap-1.5 min-w-0 flex-1 cursor-pointer">
-            <input type="checkbox" data-spec-toggle="${sp.id}" ${checked} class="accent-brand-600 rounded shrink-0" />
-            <span class="px-1.5 py-0.5 rounded bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 font-mono text-[10px] font-semibold shrink-0">${escapeHtml(sp.projectTag)}</span>
-            <span class="truncate text-stone-700 dark:text-stone-200 font-medium" title="${escapeHtml(sp.title)}">${escapeHtml(sp.title)}</span>
-            <span class="px-1 py-0.2 rounded bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 font-mono text-[9px] shrink-0">v${ver}</span>
-            <span class="text-[10px] text-stone-400 font-mono shrink-0" title="字數 ${kb}K，最後更新 ${ts}">${ts}</span>
+        <div class="flex items-start justify-between gap-2 px-2 py-1.5 rounded-md bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-700 text-[11px]">
+          <label class="flex items-start gap-1.5 min-w-0 flex-1 cursor-pointer">
+            <input type="checkbox" data-spec-toggle="${sp.id}" ${checked} class="accent-brand-600 rounded shrink-0 mt-0.5" />
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="truncate text-stone-800 dark:text-stone-100 font-medium" title="${escapeHtml(sp.fileName ? `${sp.title}（${sp.fileName}）` : sp.title)}">${escapeHtml(sp.title)}</span>
+                <button type="button" data-spec-history="${sp.id}" class="px-1 py-0.2 rounded bg-stone-100 dark:bg-stone-800 hover:bg-brand-100 dark:hover:bg-brand-900/50 text-stone-600 dark:text-stone-300 font-mono text-[9px] shrink-0 transition" title="查看版本歷史紀錄">v${ver}</button>
+              </div>
+              <div class="text-[10px] text-stone-400 truncate mt-0.5" title="${escapeHtml(metaBits.join(' ｜ '))}">${escapeHtml(metaBits.join(' ｜ '))}</div>
+            </div>
           </label>
-          ${
-            canDel
-              ? `<button type="button" data-spec-delete="${sp.id}" class="text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 px-1 shrink-0" title="刪除此規範">✕</button>`
-              : ''
-          }
+          <div class="flex items-center gap-0.5 shrink-0">
+            <button type="button" data-spec-history="${sp.id}" class="text-stone-400 hover:text-brand-600 dark:hover:text-brand-400 px-1 text-[10px]" title="版本歷史">歷史</button>
+            ${
+              canDel
+                ? `<button type="button" data-spec-delete="${sp.id}" class="text-stone-400 hover:text-rose-600 dark:hover:text-rose-400 px-1" title="刪除此規範">✕</button>`
+                : ''
+            }
+          </div>
         </div>
       `;
     })
@@ -365,7 +582,6 @@ function findSimilarProjectTags(input) {
     if (tClean === clean) return false;
     if (inputNum && tClean.includes(inputNum)) return true;
     if (tClean.includes(clean) || clean.includes(tClean)) return true;
-    // 2-gram overlap check for Chinese project names
     const grams = new Set();
     for (let i = 0; i < clean.length - 1; i++) grams.add(clean.slice(i, i + 2));
     let hit = 0;
@@ -392,15 +608,17 @@ function renderExistingProjectFiles(projectTag) {
     return;
   }
   box.innerHTML = `
-    <div class="text-[11px] font-semibold text-stone-700 dark:text-stone-200 mb-1">「${escapeHtml(tag)}」目前已上傳文件（共 ${files.length} 份，上傳同名將自動升版）：</div>
+    <div class="text-[11px] font-semibold text-stone-700 dark:text-stone-200 mb-1">「${escapeHtml(tag)}」目前已上傳文件（共 ${files.length} 份，重複或較舊版次將自動警示）：</div>
     <div class="space-y-1 max-h-28 overflow-y-auto custom-scrollbar">
       ${files
         .map(f => {
-          const ts = f.updatedAt ? new Date(f.updatedAt).toLocaleString('zh-TW', { hour12: false }) : '';
+          const ts = formatShortTimestamp(f.updatedAt);
+          const uploader = f.uploadedByName || f.uploadedBy || '未知';
+          const docTag = [f.docVersionLabel, f.docDate].filter(Boolean).join(' / ');
           return `<div class="flex items-center justify-between gap-2 text-[11px] bg-white dark:bg-stone-900 px-2 py-1 rounded border border-stone-200/70 dark:border-stone-700">
-            <span class="truncate text-stone-700 dark:text-stone-200">${escapeHtml(f.title)}</span>
+            <span class="truncate text-stone-700 dark:text-stone-200" title="${escapeHtml(f.fileName || f.title)}">${escapeHtml(f.title)}</span>
             <span class="shrink-0 font-mono text-[10px] text-stone-500">
-              <span class="px-1 py-0.2 rounded bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 font-semibold mr-1">v${Math.max(1, Number(f.version || 1))}</span>${escapeHtml(ts)}
+              <span class="px-1 py-0.2 rounded bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 font-semibold mr-1">v${Math.max(1, Number(f.version || 1))}</span>${docTag ? `<span class="mr-1">${escapeHtml(docTag)}</span>` : ''}${escapeHtml(uploader)} ｜ ${escapeHtml(ts)}
             </span>
           </div>`;
         })
@@ -413,17 +631,21 @@ function populateSpecProjectDropdown() {
   const sel = document.getElementById('spec-project-select');
   if (!sel) return;
   const prevVal = sel.value;
+  const ordered = getOrderedProjectsForDropdown();
+  const optionsList = ordered.length > 0 ? ordered.map(p => p.projectTag) : cachedRecentProjects;
   const options = [
     '<option value="__new__">＋ 新增標案名稱...</option>',
-    ...cachedRecentProjects.slice(0, 10).map(
+    ...optionsList.slice(0, 10).map(
       tag => `<option value="${escapeHtml(tag)}">${escapeHtml(tag)}</option>`
     )
   ];
   sel.innerHTML = options.join('');
-  if (prevVal && cachedRecentProjects.includes(prevVal)) {
+  if (prevVal && optionsList.includes(prevVal)) {
     sel.value = prevVal;
-  } else if (cachedRecentProjects.length > 0 && !prevVal) {
-    sel.value = cachedRecentProjects[0];
+  } else if (activeSpecProjectTag && optionsList.includes(activeSpecProjectTag)) {
+    sel.value = activeSpecProjectTag;
+  } else if (optionsList.length > 0 && !prevVal) {
+    sel.value = optionsList[0];
   }
   syncSpecProjectInputUI();
 }
@@ -445,7 +667,200 @@ function syncSpecProjectInputUI() {
   }
 }
 
+function hideSpecConflictBox() {
+  pendingConflictPayload = null;
+  const box = document.getElementById('spec-conflict-box');
+  if (box) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+  }
+}
+
+function renderSpecConflictBox(conflictData, basePayload) {
+  pendingConflictPayload = {
+    ...basePayload,
+    force: true,
+    targetSpecId: conflictData?.matchedSpec?.id || 0
+  };
+  const box = document.getElementById('spec-conflict-box');
+  if (!box) return;
+  const existing = conflictData.matchedSpec || {};
+  const incoming = conflictData.incoming || {};
+  const isDup = conflictData.conflictType === 'duplicate';
+  const heading = isDup ? '偵測到內容完全重複，不建議重複上傳' : '警告：本次檔案疑似為較舊版次，請確認避免誤蓋新版！';
+  const warningsHtml = (conflictData.warnings || [])
+    .map(w => `<div>• ${escapeHtml(w)}</div>`)
+    .join('');
+
+  box.classList.remove('hidden');
+  box.innerHTML = `
+    <div class="font-bold text-rose-800 dark:text-rose-200 flex items-center gap-1">
+      <i class="ph-fill ph-warning-circle text-sm"></i>
+      <span>${escapeHtml(heading)}</span>
+    </div>
+    <div class="space-y-0.5 text-rose-700 dark:text-rose-300">${warningsHtml}</div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+      <div class="p-2 rounded bg-white/80 dark:bg-stone-900 border border-rose-200 dark:border-rose-800/70 space-y-0.5">
+        <div class="font-semibold text-stone-700 dark:text-stone-200">雲端現有版本（v${Math.max(1, Number(existing.version || 1))}）</div>
+        <div>標題：${escapeHtml(existing.title || '-')}</div>
+        <div>檔名：${escapeHtml(existing.fileName || '-')}</div>
+        <div>文件版次／日期：${escapeHtml([existing.docVersionLabel, existing.docDate].filter(Boolean).join(' / ') || '未偵測')}</div>
+        <div>上傳者：${escapeHtml(existing.uploadedByName || existing.uploadedBy || '-')}</div>
+        <div>上傳時間：${escapeHtml(formatSpecTimestamp(existing.updatedAt))}</div>
+        <div>字數：${Number(existing.charCount || 0).toLocaleString('zh-TW')} 字</div>
+      </div>
+      <div class="p-2 rounded bg-white/80 dark:bg-stone-900 border border-amber-300 dark:border-amber-700/70 space-y-0.5">
+        <div class="font-semibold text-stone-700 dark:text-stone-200">本次上傳檔案</div>
+        <div>標題：${escapeHtml(incoming.title || basePayload.title)}</div>
+        <div>檔名：${escapeHtml(incoming.fileName || basePayload.fileName || '-')}</div>
+        <div>文件版次／日期：${escapeHtml([incoming.docVersionLabel, incoming.docDate].filter(Boolean).join(' / ') || '未偵測')}</div>
+        <div>字數：${Number(incoming.charCount || basePayload.contentText.length).toLocaleString('zh-TW')} 字</div>
+      </div>
+    </div>
+    <div class="flex items-center justify-end gap-2 pt-1">
+      <button type="button" id="btn-cancel-spec-conflict" class="px-3 py-1 rounded bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 font-semibold hover:bg-stone-50">取消（建議）</button>
+      <button type="button" id="btn-force-spec-upload" class="px-3 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white font-semibold">仍要強制確認上傳</button>
+    </div>
+  `;
+}
+
+async function openSpecRevisionsModal(specId) {
+  const modal = document.getElementById('modal-spec-revisions');
+  const titleEl = document.getElementById('spec-revisions-title');
+  const listEl = document.getElementById('spec-revisions-list');
+  if (!modal || !listEl) return;
+  const spec = cachedSpecs.find(s => s.id === specId);
+  if (titleEl) {
+    titleEl.textContent = spec ? `版本歷史：${spec.projectTag} — ${spec.title}` : '規範版本歷史紀錄';
+  }
+  listEl.innerHTML = '<div class="py-6 text-center text-stone-400">正在載入版本歷史...</div>';
+  modal.classList.remove('hidden');
+
+  try {
+    const res = await fetch(`${PROXY_BASE_URL}/api/specs/${specId}/revisions`, {
+      method: 'GET',
+      headers: buildAuthHeaders({ Accept: 'application/json' })
+    });
+    const data = await res.json();
+    const revisions = Array.isArray(data.revisions) ? data.revisions : [];
+    if (revisions.length === 0) {
+      listEl.innerHTML = `<div class="py-6 text-center text-stone-400">此規範目前尚無多版次歷史紀錄${spec ? `（目前 v${spec.version}，由 ${escapeHtml(spec.uploadedByName || spec.uploadedBy || '未知')} 於 ${escapeHtml(formatSpecTimestamp(spec.updatedAt))} 上傳）` : ''}</div>`;
+      return;
+    }
+    listEl.innerHTML = revisions
+      .map(r => {
+        const docTag = [r.docVersionLabel, r.docDate].filter(Boolean).join(' / ');
+        return `
+          <div class="p-2.5 rounded-lg bg-stone-50 dark:bg-stone-800/60 border border-stone-200/80 dark:border-stone-700 space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <span class="px-1.5 py-0.5 rounded bg-brand-100 dark:bg-brand-900/50 text-brand-800 dark:text-brand-200 font-mono text-[10px] font-bold">v${r.version}</span>
+                <span class="font-semibold text-stone-800 dark:text-stone-100">${escapeHtml(r.uploadedByName || r.uploadedBy || '未知')}</span>
+                ${r.note ? `<span class="text-[10px] text-amber-700 dark:text-amber-300">(${escapeHtml(r.note)})</span>` : ''}
+              </div>
+              <span class="font-mono text-[10px] text-stone-500">${escapeHtml(formatSpecTimestamp(r.createdAt))}</span>
+            </div>
+            <div class="text-[11px] text-stone-600 dark:text-stone-300 flex flex-wrap gap-x-3 gap-y-0.5">
+              <span>檔名：${escapeHtml(r.fileName || '-')}</span>
+              ${docTag ? `<span>文件標記：${escapeHtml(docTag)}</span>` : ''}
+              <span>字數：${Number(r.charCount || 0).toLocaleString('zh-TW')} 字</span>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  } catch {
+    listEl.innerHTML = '<div class="py-6 text-center text-rose-500">無法載入版本歷史，請稍後再試</div>';
+  }
+}
+
 export function bindTenderSpecsEvents() {
+  // Searchable施工標案 dropdown in Review tab
+  const filterInput = document.getElementById('spec-filter-project-input');
+  const filterToggle = document.getElementById('spec-filter-project-toggle');
+  const filterMenu = document.getElementById('spec-filter-project-menu');
+  const filterWrap = document.getElementById('spec-filter-project-wrap');
+
+  const openFilterMenu = (kw = '') => {
+    renderProjectFilterMenu(kw);
+    filterMenu?.classList.remove('hidden');
+  };
+  const closeFilterMenu = () => {
+    filterMenu?.classList.add('hidden');
+    syncProjectFilterInput();
+  };
+
+  filterInput?.addEventListener('focus', () => {
+    openFilterMenu('');
+    filterInput.select();
+  });
+  filterInput?.addEventListener('click', () => {
+    if (filterMenu?.classList.contains('hidden')) {
+      openFilterMenu('');
+      filterInput.select();
+    }
+  });
+  filterInput?.addEventListener('input', () => {
+    openFilterMenu(filterInput.value);
+  });
+  filterInput?.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      closeFilterMenu();
+      filterInput.blur();
+    }
+  });
+  filterInput?.addEventListener('blur', () => {
+    setTimeout(() => {
+      if (!filterWrap?.contains(document.activeElement)) closeFilterMenu();
+    }, 120);
+  });
+  filterToggle?.addEventListener('mousedown', e => {
+    e.preventDefault();
+    if (filterMenu?.classList.contains('hidden')) {
+      filterInput?.focus();
+      openFilterMenu('');
+      filterInput?.select();
+    } else {
+      closeFilterMenu();
+      filterInput?.blur();
+    }
+  });
+  filterMenu?.addEventListener('mousedown', e => {
+    const row = e.target.closest('[data-pick-spec-project]');
+    if (!row) return;
+    e.preventDefault();
+    activeSpecProjectTag = row.dataset.pickSpecProject || '';
+    saveLastSpecProject(activeSpecProjectTag);
+    closeFilterMenu();
+    renderTenderSpecsSelector();
+  });
+
+  // Unselect pill across projects
+  document.getElementById('tender-specs-selected-pills')?.addEventListener('click', e => {
+    const btn = e.target.closest('[data-spec-unselect]');
+    if (!btn) return;
+    const id = Number(btn.dataset.specUnselect);
+    appState.selectedSpecIds = appState.selectedSpecIds.filter(x => x !== id);
+    renderTenderSpecsSelector();
+  });
+
+  // Toggle all specs in active project
+  document.getElementById('btn-toggle-all-project-specs')?.addEventListener('click', () => {
+    if (!activeSpecProjectTag) return;
+    const ids = cachedSpecs.filter(sp => sp.projectTag === activeSpecProjectTag).map(sp => sp.id);
+    if (ids.length === 0) return;
+    const allSelected = ids.every(id => appState.selectedSpecIds.includes(id));
+    if (allSelected) {
+      const idSet = new Set(ids);
+      appState.selectedSpecIds = appState.selectedSpecIds.filter(x => !idSet.has(x));
+    } else {
+      for (const id of ids) {
+        if (!appState.selectedSpecIds.includes(id)) appState.selectedSpecIds.push(id);
+      }
+    }
+    renderTenderSpecsSelector();
+  });
+
   document.getElementById('tender-specs-list')?.addEventListener('change', e => {
     const cb = e.target.closest('[data-spec-toggle]');
     if (!cb) return;
@@ -459,6 +874,14 @@ export function bindTenderSpecsEvents() {
   });
 
   document.getElementById('tender-specs-list')?.addEventListener('click', async e => {
+    const histBtn = e.target.closest('[data-spec-history]');
+    if (histBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      await openSpecRevisionsModal(Number(histBtn.dataset.specHistory));
+      return;
+    }
+
     const delBtn = e.target.closest('[data-spec-delete]');
     if (!delBtn) return;
     const id = Number(delBtn.dataset.specDelete);
@@ -482,16 +905,36 @@ export function bindTenderSpecsEvents() {
     }
   });
 
+  // Revisions modal close
+  const revModal = document.getElementById('modal-spec-revisions');
+  const closeRevModal = () => revModal?.classList.add('hidden');
+  document.getElementById('btn-close-spec-revisions')?.addEventListener('click', closeRevModal);
+  document.getElementById('btn-close-spec-revisions-footer')?.addEventListener('click', closeRevModal);
+  revModal?.addEventListener('click', e => {
+    if (e.target === revModal) closeRevModal();
+  });
+
   const modal = document.getElementById('modal-add-spec');
   const specFileDropzone = document.getElementById('spec-file-dropzone');
   const specFileDropzoneLabel = document.getElementById('spec-file-dropzone-label');
-  const DEFAULT_DROPZONE_TEXT = '點擊或拖曳 PDF / Word (.docx) / 文字檔自動擷取條文（單檔上限 50MB）';
+  const specOcrBanner = document.getElementById('spec-ocr-banner');
+  const specOcrBannerText = document.getElementById('spec-ocr-banner-text');
+  const DEFAULT_DROPZONE_TEXT = '點擊或拖曳 PDF / Word (.docx) / ODF (.odt/.ods/.odp) / 文字檔自動擷取條文（單檔上限 50MB）';
   const DRAG_HIGHLIGHT_CLASSES = ['border-brand-600', 'bg-brand-100/60', 'dark:bg-brand-900/40', 'ring-2', 'ring-brand-500/40'];
+
+  const hideOcrBanner = () => {
+    pendingEmbeddedImages = [];
+    specOcrBanner?.classList.add('hidden');
+  };
+
   const resetSpecFileState = () => {
     selectedSpecFileName = '';
     if (specFileDropzoneLabel) specFileDropzoneLabel.textContent = DEFAULT_DROPZONE_TEXT;
     specFileDropzone?.classList.remove(...DRAG_HIGHLIGHT_CLASSES);
+    hideOcrBanner();
+    hideSpecConflictBox();
   };
+
   const closeModal = () => {
     resetSpecFileState();
     modal?.classList.add('hidden');
@@ -509,8 +952,12 @@ export function bindTenderSpecsEvents() {
     if (e.target === modal) closeModal();
   });
 
-  document.getElementById('spec-project-select')?.addEventListener('change', syncSpecProjectInputUI);
+  document.getElementById('spec-project-select')?.addEventListener('change', () => {
+    hideSpecConflictBox();
+    syncSpecProjectInputUI();
+  });
   document.getElementById('spec-project-custom-input')?.addEventListener('input', e => {
+    hideSpecConflictBox();
     const val = e.target.value.trim();
     renderExistingProjectFiles(val);
     const warnBox = document.getElementById('spec-similar-warning');
@@ -556,8 +1003,8 @@ export function bindTenderSpecsEvents() {
   const specFileInput = document.getElementById('spec-file-input');
   async function handleSpecFileSelection(file) {
     if (!file) return false;
-    if (!/\.(pdf|docx|txt)$/i.test(file.name)) {
-      showToast('僅支援 .pdf、.docx、.txt 檔案');
+    if (!SPEC_FILE_ACCEPT_REGEX.test(file.name)) {
+      showToast('僅支援 .pdf、.docx、.odt、.ods、.odp、.txt 檔案');
       return false;
     }
     const check = validateDocFileSize(file);
@@ -565,6 +1012,8 @@ export function bindTenderSpecsEvents() {
       showToast(check.message);
       return false;
     }
+    hideOcrBanner();
+    hideSpecConflictBox();
     selectedSpecFileName = file.name;
     if (specFileDropzoneLabel) {
       specFileDropzoneLabel.textContent = `已選取：${file.name}（解析中...）`;
@@ -582,6 +1031,23 @@ export function bindTenderSpecsEvents() {
         specFileDropzoneLabel.textContent = `已擷取：${file.name}（${text.length.toLocaleString('zh-TW')} 字）`;
       }
       showToast(`已擷取 ${text.length.toLocaleString('zh-TW')} 字，可按下儲存加入標案規範庫！`);
+
+      const ext = file.name.split('.').pop().toLowerCase();
+      if (OFFICE_IMAGE_OCR_EXTS.has(ext)) {
+        try {
+          const found = await extractEmbeddedImagesFromOfficeFile(file);
+          if (found.totalFound > 0) {
+            pendingEmbeddedImages = found.images;
+            if (specOcrBannerText) {
+              const capNote = found.totalFound > found.images.length ? `（單次上限辨識前 ${found.images.length} 張）` : '';
+              specOcrBannerText.textContent = `偵測到檔案內含 ${found.totalFound} 張圖片／截圖${capNote}，是否一併執行 AI OCR 辨識並併入內文？`;
+            }
+            specOcrBanner?.classList.remove('hidden');
+          }
+        } catch {
+          // ignore embedded image scan failure
+        }
+      }
       return true;
     } catch (err) {
       selectedSpecFileName = '';
@@ -590,6 +1056,36 @@ export function bindTenderSpecsEvents() {
       return false;
     }
   }
+
+  document.getElementById('btn-run-spec-ocr')?.addEventListener('click', async e => {
+    const btn = e.currentTarget;
+    if (pendingEmbeddedImages.length === 0) return;
+    btn.disabled = true;
+    btn.textContent = `辨識中 (0/${pendingEmbeddedImages.length})...`;
+    try {
+      const ocrBlock = await ocrEmbeddedImages(pendingEmbeddedImages, {
+        onProgress: (done, total) => {
+          btn.textContent = `辨識中 (${done}/${total})...`;
+        }
+      });
+      if (ocrBlock) {
+        const textInput = document.getElementById('spec-content-input');
+        if (textInput) {
+          textInput.value = `${textInput.value.trim()}${ocrBlock}`.trim();
+        }
+        showToast('已完成內嵌圖片 AI OCR 並併入招標規範內文！');
+      } else {
+        showToast('內嵌圖片未辨識出有效文字');
+      }
+      hideOcrBanner();
+    } catch (err) {
+      showToast(`OCR 辨識失敗：${err?.message || '請稍後再試'}`);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '執行 AI OCR';
+    }
+  });
+  document.getElementById('btn-skip-spec-ocr')?.addEventListener('click', hideOcrBanner);
 
   specFileInput?.addEventListener('change', async e => {
     const file = e.target.files?.[0];
@@ -634,6 +1130,56 @@ export function bindTenderSpecsEvents() {
     });
   }
 
+  async function submitSpecPayload(payload, formEl) {
+    try {
+      const res = await fetch(`${PROXY_BASE_URL}/api/specs`, {
+        method: 'POST',
+        headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (res.status === 409 && (data?.conflictType === 'duplicate' || data?.conflictType === 'older_version')) {
+        renderSpecConflictBox(data, payload);
+        showToast(data?.conflictType === 'duplicate' ? '偵測到重複規範，請確認警示訊息' : '警告：疑似較舊版次，請確認是否強制上傳');
+        return;
+      }
+      if (!res.ok) {
+        showToast(data?.error || '儲存規範失敗');
+        return;
+      }
+      formEl?.reset();
+      resetSpecFileState();
+      closeModal();
+      activeSpecProjectTag = payload.projectTag;
+      saveLastSpecProject(activeSpecProjectTag);
+      if (data?.spec?.id && !appState.selectedSpecIds.includes(data.spec.id)) {
+        appState.selectedSpecIds.push(data.spec.id);
+      }
+      cachedSpecContents.delete(data?.spec?.id);
+      showToast(
+        data?.isVersionUpdate
+          ? `已更新「${payload.projectTag} — ${payload.title}」至 v${data.spec.version} 並自動勾選套用！`
+          : `已新增標案規範「${payload.projectTag} — ${payload.title} (v1)」並自動勾選套用！`
+      );
+      await loadTenderSpecsList();
+    } catch {
+      showToast('儲存規範失敗，請檢查網路');
+    }
+  }
+
+  document.getElementById('spec-conflict-box')?.addEventListener('click', async e => {
+    if (e.target.closest('#btn-cancel-spec-conflict')) {
+      hideSpecConflictBox();
+      showToast('已取消本次上傳');
+      return;
+    }
+    if (e.target.closest('#btn-force-spec-upload') && pendingConflictPayload) {
+      const forced = pendingConflictPayload;
+      hideSpecConflictBox();
+      await submitSpecPayload(forced, document.getElementById('form-add-spec'));
+    }
+  });
+
   document.getElementById('form-add-spec')?.addEventListener('submit', async e => {
     e.preventDefault();
     const fd = new FormData(e.target);
@@ -649,32 +1195,6 @@ export function bindTenderSpecsEvents() {
       showToast('請完整填寫標案名稱／編號、規範標題與內容');
       return;
     }
-    try {
-      const res = await fetch(`${PROXY_BASE_URL}/api/specs`, {
-        method: 'POST',
-        headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ projectTag, title, fileName, contentText })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        showToast(data?.error || '儲存規範失敗');
-        return;
-      }
-      e.target.reset();
-      resetSpecFileState();
-      closeModal();
-      if (data?.spec?.id && !appState.selectedSpecIds.includes(data.spec.id)) {
-        appState.selectedSpecIds.push(data.spec.id);
-      }
-      cachedSpecContents.delete(data?.spec?.id);
-      showToast(
-        data?.isVersionUpdate
-          ? `已更新「${projectTag} — ${title}」至 v${data.spec.version} 並自動勾選套用！`
-          : `已新增標案規範「${projectTag} — ${title} (v1)」並自動勾選套用！`
-      );
-      await loadTenderSpecsList();
-    } catch {
-      showToast('儲存規範失敗，請檢查網路');
-    }
+    await submitSpecPayload({ projectTag, title, fileName, contentText }, e.target);
   });
 }

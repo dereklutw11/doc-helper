@@ -1,7 +1,11 @@
 /**
  * 檔案解析與圖片壓縮模組
- * 支援 .docx (Mammoth)、.pptx (JSZip)、.txt 與圖片 Canvas 壓縮（防 524 逾時）
+ * 支援 .pdf (pdf.js)、.docx (Mammoth)、.pptx (JSZip)、ODF (.odt / .ods / .odp)、.txt、
+ * 內嵌圖片偵測＋AI OCR 辨識，以及圖片 Canvas 高解析處理（防 524 逾時）
  */
+
+import { DEFAULT_MODEL, STORAGE_KEYS } from './config.js';
+import { requestCloudAiProxy } from './api-client.js';
 
 export const MAX_DOC_FILE_BYTES = 50 * 1024 * 1024; // 單檔上限 50MB
 
@@ -40,6 +44,103 @@ export async function extractPdfTextWithPages(file) {
   };
 }
 
+function getOdfNodeText(node) {
+  return String(node?.textContent || '').replace(/\s+/g, ' ').trim();
+}
+
+function extractOdfTableRows(tableEl, maxRepeat = 20) {
+  const rows = [];
+  const rowNodes = Array.from(tableEl.children || []).filter(
+    el => el.localName === 'table-row' || el.localName === 'table-header-rows'
+  );
+  const flatRows = [];
+  for (const node of rowNodes) {
+    if (node.localName === 'table-header-rows') {
+      flatRows.push(...Array.from(node.children || []).filter(c => c.localName === 'table-row'));
+    } else {
+      flatRows.push(node);
+    }
+  }
+  for (const rowEl of flatRows) {
+    const cells = [];
+    for (const child of Array.from(rowEl.children || [])) {
+      if (child.localName !== 'table-cell' && child.localName !== 'covered-table-cell') continue;
+      const repeatAttr = child.getAttribute('table:number-columns-repeated');
+      const repeat = repeatAttr ? Math.min(maxRepeat, Math.max(1, parseInt(repeatAttr, 10) || 1)) : 1;
+      const txt = getOdfNodeText(child);
+      if (txt) {
+        for (let i = 0; i < repeat; i++) cells.push(txt);
+      }
+    }
+    if (cells.length > 0) rows.push(cells.join(' | '));
+  }
+  return rows;
+}
+
+function collectOdtContainerLines(containerEl, lines) {
+  for (const child of Array.from(containerEl?.children || [])) {
+    const tag = child.localName;
+    if (tag === 'p' || tag === 'h') {
+      // 保留段落文字（含内嵌 text-box 內的文字）
+      const ownText = getOdfNodeText(child);
+      if (ownText) lines.push(ownText);
+    } else if (tag === 'table') {
+      lines.push(...extractOdfTableRows(child));
+    } else if (tag === 'list') {
+      for (const item of Array.from(child.children || [])) {
+        if (item.localName === 'list-item') collectOdtContainerLines(item, lines);
+      }
+    } else if (tag === 'section' || tag === 'frame' || tag === 'text-box' || tag === 'text') {
+      collectOdtContainerLines(child, lines);
+    }
+  }
+}
+
+async function extractOdfText(arrayBuffer, ext) {
+  const zip = await JSZip.loadAsync(arrayBuffer);
+  const contentEntry = zip.files['content.xml'];
+  if (!contentEntry) {
+    throw new Error('ODF 檔案缺少 content.xml，可能已損毀或格式不正確');
+  }
+  const xmlStr = await contentEntry.async('string');
+  const doc = new DOMParser().parseFromString(xmlStr, 'application/xml');
+  const parseErr = doc.getElementsByTagName('parsererror')[0];
+  if (parseErr) {
+    throw new Error('ODF XML 解析失敗，請確認檔案未損毀');
+  }
+
+  const lines = [];
+  if (ext === 'ods') {
+    const tables = Array.from(doc.getElementsByTagName('table:table'));
+    for (const tableEl of tables) {
+      const sheetName = tableEl.getAttribute('table:name') || '工作表';
+      const rows = extractOdfTableRows(tableEl);
+      if (rows.length > 0) {
+        lines.push(`【工作表：${sheetName}】`);
+        lines.push(...rows);
+      }
+    }
+    return lines.join('\n').trim();
+  }
+
+  if (ext === 'odp') {
+    const pages = Array.from(doc.getElementsByTagName('draw:page'));
+    pages.forEach((pageEl, idx) => {
+      const pageLines = [];
+      collectOdtContainerLines(pageEl, pageLines);
+      if (pageLines.length > 0) {
+        lines.push(`【第 ${idx + 1} 頁】${pageLines.join(' ')}`);
+      }
+    });
+    return lines.join('\n').trim();
+  }
+
+  // .odt 文字文件（含段落、標題、表格、清單與可編輯文字方塊）
+  const bodyText = doc.getElementsByTagName('office:text')[0] || doc.documentElement;
+  collectOdtContainerLines(bodyText, lines);
+  return lines.join('\n').trim();
+}
+
 export async function extractTextFromFileObj(file) {
   const fileName = file.name;
   const ext = fileName.split('.').pop().toLowerCase();
@@ -53,6 +154,11 @@ export async function extractTextFromFileObj(file) {
     const arrayBuffer = await file.arrayBuffer();
     const result = await mammoth.extractRawText({ arrayBuffer });
     return (result.value || '').trim();
+  }
+
+  if (ext === 'odt' || ext === 'ods' || ext === 'odp') {
+    const arrayBuffer = await file.arrayBuffer();
+    return extractOdfText(arrayBuffer, ext);
   }
 
   if (ext === 'pptx') {
@@ -79,6 +185,128 @@ export async function extractTextFromFileObj(file) {
 
   const text = await file.text();
   return text.trim();
+}
+
+function guessMimeFromExt(name) {
+  const lower = String(name || '').toLowerCase();
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.bmp')) return 'image/bmp';
+  return 'image/jpeg';
+}
+
+/**
+ * 偵測並擷取 ODF / Office 編輯檔內嵌的圖片或截圖（自動略過過小裝飾圖示）
+ */
+export async function extractEmbeddedImagesFromOfficeFile(file, { maxImages = 12, minBytes = 6000 } = {}) {
+  const ext = (file?.name || '').split('.').pop().toLowerCase();
+  let prefixRegex = null;
+  if (ext === 'odt' || ext === 'ods' || ext === 'odp') {
+    prefixRegex = /^Pictures\/.+\.(png|jpe?g|webp|bmp)$/i;
+  } else if (ext === 'docx') {
+    prefixRegex = /^word\/media\/.+\.(png|jpe?g|webp|bmp)$/i;
+  } else if (ext === 'pptx') {
+    prefixRegex = /^ppt\/media\/.+\.(png|jpe?g|webp|bmp)$/i;
+  } else {
+    return { totalFound: 0, images: [] };
+  }
+
+  const arrayBuffer = await file.arrayBuffer();
+  const zip = await JSZip.loadAsync(arrayBuffer);
+  const candidates = Object.keys(zip.files)
+    .filter(k => !zip.files[k].dir && prefixRegex.test(k))
+    .sort();
+
+  const valid = [];
+  for (const entryPath of candidates) {
+    const blob = await zip.files[entryPath].async('blob');
+    if (blob.size < minBytes) continue;
+    const baseName = entryPath.split('/').pop() || `image_${valid.length + 1}.png`;
+    const imgFile = new File([blob], baseName, { type: guessMimeFromExt(baseName) });
+    valid.push({ name: baseName, file: imgFile });
+  }
+
+  return {
+    totalFound: valid.length,
+    images: valid.slice(0, maxImages)
+  };
+}
+
+/**
+ * 批次將內嵌圖片送交 Gemini 執行繁體中文 OCR 辨識
+ */
+export async function ocrEmbeddedImages(images, { onProgress } = {}) {
+  if (!Array.isArray(images) || images.length === 0) return '';
+  const userApiKey = localStorage.getItem(STORAGE_KEYS.CUSTOM_API_KEY) || '';
+  const batchSize = 3;
+  const results = [];
+  let done = 0;
+
+  for (let i = 0; i < images.length; i += batchSize) {
+    const batch = images.slice(i, i + batchSize);
+    const optimized = await Promise.all(
+      batch.map((item, idx) => optimizeImageFile(item.file, item.name || `image_${i + idx + 1}.png`))
+    );
+
+    const parts = [
+      {
+        text: `請對以下 ${optimized.length} 張文件內嵌圖片執行高精度繁體中文 OCR 文字辨識：
+1. 若圖片為純裝飾圖示、Logo、印章或無意義背景，請回傳空字串 ""。
+2. 若包含條文、表格、數據、流程圖文字或掃描頁面，請忠實轉錄完整繁體中文文字與數字（保留表格欄位邏輯與換行）。
+3. 僅輸出 JSON 格式，items 陣列每筆包含 index（從 1 起算）與 text。`
+      }
+    ];
+    for (const img of optimized) {
+      parts.push({
+        inlineData: {
+          mimeType: img.mimeType || 'image/jpeg',
+          data: img.base64
+        }
+      });
+    }
+
+    const payload = {
+      contents: [{ role: 'user', parts }],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: 'OBJECT',
+          properties: {
+            items: {
+              type: 'ARRAY',
+              items: {
+                type: 'OBJECT',
+                properties: {
+                  index: { type: 'NUMBER' },
+                  text: { type: 'STRING' }
+                },
+                required: ['index', 'text']
+              }
+            }
+          },
+          required: ['items']
+        }
+      }
+    };
+
+    const { parsed } = await requestCloudAiProxy(DEFAULT_MODEL, payload, userApiKey);
+    const items = Array.isArray(parsed?.items) ? parsed.items : [];
+    batch.forEach((orig, bIdx) => {
+      const matched = items.find(x => Number(x.index) === bIdx + 1) || items[bIdx];
+      const txt = String(matched?.text || '').trim();
+      if (txt) {
+        results.push(`【內嵌圖片 ${i + bIdx + 1}：${orig.name}】\n${txt}`);
+      }
+    });
+
+    done += batch.length;
+    if (typeof onProgress === 'function') {
+      onProgress(done, images.length);
+    }
+  }
+
+  if (results.length === 0) return '';
+  return `\n\n【內嵌圖片 OCR 辨識內容】\n${results.join('\n\n')}`;
 }
 
 export function isImageFile(file) {

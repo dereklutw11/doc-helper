@@ -12,10 +12,12 @@ import {
 import { MODE_SPECS, normalizeModeKey } from './modes.js';
 import { appState } from './state.js';
 import {
+  extractEmbeddedImagesFromOfficeFile,
   extractPdfTextWithPages,
   extractTextFromFileObj,
   isImageFile,
   isPdfFile,
+  ocrEmbeddedImages,
   optimizeImageFile,
   validateDocFileSize
 } from './file-parser.js';
@@ -418,6 +420,30 @@ async function handleFileUpload(event) {
       document.getElementById('uploaded-doc-name').textContent = file.name;
       document.getElementById('doc-badge-container').classList.remove('hidden');
       updateUploadedFileRole(appState.uploadedFileRole);
+
+      const lowerExt = file.name.split('.').pop().toLowerCase();
+      if (['odt', 'ods', 'odp', 'docx', 'pptx'].includes(lowerExt)) {
+        try {
+          const found = await extractEmbeddedImagesFromOfficeFile(file);
+          if (found.totalFound > 0) {
+            const capNote = found.totalFound > found.images.length ? `（將辨識前 ${found.images.length} 張）` : '';
+            if (window.confirm(`偵測到「${file.name}」內含 ${found.totalFound} 張圖片／截圖${capNote}，是否一併執行 AI OCR 辨識並併入內文？`)) {
+              showToast(`正在執行內嵌圖片 OCR（0/${found.images.length}）...`);
+              const ocrBlock = await ocrEmbeddedImages(found.images, {
+                onProgress: (done, total) => showToast(`正在執行內嵌圖片 OCR（${done}/${total}）...`)
+              });
+              if (ocrBlock) {
+                appState.loadedDocumentText = `${appState.loadedDocumentText}${ocrBlock}`.trim();
+                showToast(`已完成內嵌圖片 OCR 並併入「${file.name}」內文！`);
+              } else {
+                showToast('內嵌圖片未辨識出有效文字');
+              }
+            }
+          }
+        } catch (ocrErr) {
+          console.warn('內嵌圖片 OCR 略過：', ocrErr);
+        }
+      }
       showToast(`已載入「${file.name}」`);
     }
   } catch (err) {
