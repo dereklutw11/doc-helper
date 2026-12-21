@@ -1,14 +1,16 @@
 /**
- * 營運管理組「工作」控管、多層級簽核、展延審核與 Teams 逾期推播 API (/api/work)
- * - 權限保護：預設 work_public_to_unit = 'false'（暫時僅管理員可見與測試），開放後限營運管理組 (is_in_unit = 1) 使用
- * - 多層級結案簽核：pe（承辦→計畫工程師）、pm（→計畫經理）、manager（→副理）
- * - 預計完成日展延保護：承辦修改期限會進入待上一層主管核准狀態，核准後才生效並計入展延次數
- * - Teams Webhook 推播：支援管理員手動測試／立即推播，及 Cloudflare Cron Trigger 每日自動提醒
+ * 營運管理組「工作」控管、多層級簽核、展延審核、Teams 1 對 1 私訊預警與內網公文來源追蹤 API (/api/work)
+ * - 三階段自由設定預警天數：預設 7 天（承辦＋代理）、3 天（＋計畫工程師）、1 天與已逾期（＋計畫經理＋副理）
+ * - 每日台灣時間 08:30 自動彙整 1 對 1 流程機器人私訊（配合同仁輪班），亦相容舊群組頻道 Webhook 模式
+ * - 即時事件私訊：指派新工作、待指派來文／紀要通知計畫工程師、提交審查、展延申請、核准／退回
+ * - 內網表單來源追蹤：記錄 source_form_type / source_sheet_no / source_doc_no / source_url，防重複並支援待指派逾時升級
  */
 
 const DEFAULT_ADMIN_EMAILS = ['derek.lu@ceci.com.tw'];
 const VALID_APPROVAL_LEVELS = ['pe', 'pm', 'manager'];
 const VALID_ORG_LEVELS = ['engineer', 'pe', 'pm', 'manager'];
+const TEAMS_WEBHOOK_REGEX = /^https:\/\/[a-z0-9.-]+\.(office\.com|logic\.azure\.com|powerplatform\.com)\//i;
+const APP_PUBLIC_URL = 'https://doc-checker-7el.pages.dev';
 
 function jsonResponse(data, status, corsHeaders) {
   return new Response(JSON.stringify(data), {
@@ -29,34 +31,86 @@ function parseJsonArr(raw) {
   }
 }
 
-function isAdminEmail(env, email) {
-  const em = (email || '').trim().toLowerCase();
+function getAdminSet(env) {
   const raw = env?.ADMIN_EMAILS || '';
   const list = raw
     .split(',')
     .map(s => s.trim().toLowerCase())
     .filter(Boolean);
-  const admins = new Set(list.length > 0 ? list : DEFAULT_ADMIN_EMAILS);
-  return admins.has(em);
+  return new Set(list.length > 0 ? list : DEFAULT_ADMIN_EMAILS);
+}
+
+function isAdminEmail(env, email) {
+  const em = (email || '').trim().toLowerCase();
+  return getAdminSet(env).has(em);
+}
+
+function escapeHtmlLite(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function isValidEmail(em) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(em || '').trim());
 }
 
 async function getWorkSettings(db) {
   const { results } = await db
     .prepare(
-      "SELECT key, value FROM unit_settings WHERE key IN ('work_due_soon_days', 'work_teams_webhook_url')"
+      `SELECT key, value FROM unit_settings WHERE key IN (
+        'work_due_soon_days', 'work_teams_webhook_url',
+        'work_teams_mode', 'work_stage1_days', 'work_stage2_days', 'work_stage3_days',
+        'work_unassigned_escalate_days', 'work_instant_notify'
+      )`
     )
     .all();
-  const map = {
-    work_due_soon_days: '3',
-    work_teams_webhook_url: ''
-  };
+  const map = new Map([
+    ['work_due_soon_days', '3'],
+    ['work_teams_webhook_url', ''],
+    ['work_teams_mode', 'dm'],
+    ['work_stage1_days', '7'],
+    ['work_stage2_days', '3'],
+    ['work_stage3_days', '1'],
+    ['work_unassigned_escalate_days', '1'],
+    ['work_instant_notify', 'true']
+  ]);
   for (const r of results || []) {
-    map[r.key] = r.value;
+    if (r.key) map.set(r.key, r.value);
   }
+  const s2Fallback = Number(map.get('work_due_soon_days')) || 3;
+  const stage3Days = Math.max(0, Math.min(60, Number(map.get('work_stage3_days') ?? 1) || 0));
+  const stage2Days = Math.max(stage3Days, Math.min(60, Number(map.get('work_stage2_days')) || s2Fallback));
+  const stage1Days = Math.max(stage2Days, Math.min(60, Number(map.get('work_stage1_days')) || 7));
+  const unassignedEscalateDays = Math.max(1, Math.min(14, Number(map.get('work_unassigned_escalate_days')) || 1));
+  const teamsMode = String(map.get('work_teams_mode') || 'dm').toLowerCase() === 'channel' ? 'channel' : 'dm';
+  const instantNotify = String(map.get('work_instant_notify') || 'true').toLowerCase() !== 'false';
+  const teamsWebhookUrl = String(map.get('work_teams_webhook_url') || '').trim();
+
   return {
-    dueSoonDays: Math.max(1, Math.min(30, Number(map.work_due_soon_days) || 3)),
-    teamsWebhookUrl: (map.work_teams_webhook_url || '').trim(),
-    teamsWebhookConfigured: Boolean((map.work_teams_webhook_url || '').trim())
+    dueSoonDays: stage2Days,
+    stage1Days,
+    stage2Days,
+    stage3Days,
+    unassignedEscalateDays,
+    teamsMode,
+    instantNotify,
+    teamsWebhookUrl,
+    teamsWebhookConfigured: Boolean(teamsWebhookUrl)
+  };
+}
+
+function serializePublicSettings(settings) {
+  return {
+    dueSoonDays: settings.dueSoonDays,
+    stage1Days: settings.stage1Days,
+    stage2Days: settings.stage2Days,
+    stage3Days: settings.stage3Days,
+    unassignedEscalateDays: settings.unassignedEscalateDays,
+    teamsMode: settings.teamsMode,
+    instantNotify: settings.instantNotify,
+    teamsWebhookConfigured: settings.teamsWebhookConfigured
   };
 }
 
@@ -94,6 +148,11 @@ function mapTaskRow(r) {
     lastReviewNote: r.last_review_note || '',
     submittedAt: r.submitted_at || '',
     closedAt: r.closed_at || '',
+    sourceFormType: r.source_form_type || '',
+    sourceSheetNo: r.source_sheet_no || '',
+    sourceDocNo: r.source_doc_no || '',
+    sourceUrl: r.source_url || '',
+    unassignedEscalatedAt: r.unassigned_escalated_at || '',
     createdAt: r.created_at || '',
     updatedAt: r.updated_at || ''
   };
@@ -145,10 +204,10 @@ async function insertLog(db, taskId, action, actor, detail, now) {
     .run();
 }
 
-function daysUntilDate(dueDateStr) {
+function daysUntilDate(dueDateStr, nowDate = new Date()) {
   if (!dueDateStr) return 999;
-  const now = new Date();
-  const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const twNow = new Date(nowDate.getTime() + 8 * 3600 * 1000);
+  const todayUtc = Date.UTC(twNow.getUTCFullYear(), twNow.getUTCMonth(), twNow.getUTCDate());
   const parts = String(dueDateStr).split('-').map(Number);
   if (parts.length !== 3 || parts.some(Number.isNaN)) return 999;
   const dueUtc = Date.UTC(parts[0], parts[1] - 1, parts[2]);
@@ -156,18 +215,331 @@ function daysUntilDate(dueDateStr) {
 }
 
 /**
- * 傳送即將逾期與已逾期工作清單至 Microsoft Teams（支援 Incoming Webhook 與 Power Automate Workflows URL）
+ * 計算剩餘天數所落入的預警階段：3（含已逾期）/ 2 / 1 / 0（尚未進入提醒期）
  */
-export async function sendTeamsDueReminder(env, { isTest = false } = {}) {
+export function computeTaskAlertStage(diffDays, settings = {}) {
+  const s3 = Number(settings.stage3Days ?? 1);
+  const s2 = Number(settings.stage2Days ?? 3);
+  const s1 = Number(settings.stage1Days ?? 7);
+  if (diffDays < 0 || diffDays <= s3) return 3;
+  if (diffDays <= s2) return 2;
+  if (diffDays <= s1) return 1;
+  return 0;
+}
+
+/**
+ * 以台灣時區（UTC+8）計算兩個時間之間經過的工作天數（排除週六、週日）
+ */
+export function countBusinessDaysBetween(fromIso, nowDate = new Date()) {
+  if (!fromIso) return 0;
+  const fromDate = new Date(fromIso);
+  if (Number.isNaN(fromDate.getTime())) return 0;
+  const twFrom = new Date(fromDate.getTime() + 8 * 3600 * 1000);
+  const twNow = new Date(nowDate.getTime() + 8 * 3600 * 1000);
+  const cur = new Date(Date.UTC(twFrom.getUTCFullYear(), twFrom.getUTCMonth(), twFrom.getUTCDate()));
+  const end = new Date(Date.UTC(twNow.getUTCFullYear(), twNow.getUTCMonth(), twNow.getUTCDate()));
+  if (end <= cur) return 0;
+  let days = 0;
+  while (cur < end) {
+    cur.setUTCDate(cur.getUTCDate() + 1);
+    const dow = cur.getUTCDay();
+    if (dow !== 0 && dow !== 6) days += 1;
+  }
+  return days;
+}
+
+function projectMatchesScope(scopeArr, projNo, projectGroup) {
+  if (!Array.isArray(scopeArr) || scopeArr.length === 0) return true;
+  return scopeArr.some(sc => {
+    const s = String(sc || '').trim();
+    if (!s) return false;
+    return (projNo && s.includes(projNo)) || (projectGroup && projectGroup.includes(s)) || (projectGroup && s.includes(projectGroup));
+  });
+}
+
+function specialtyMatchesScope(scopeArr, specialty) {
+  if (!Array.isArray(scopeArr) || scopeArr.length === 0) return true;
+  return scopeArr.some(sc => String(sc || '').trim() === specialty);
+}
+
+/**
+ * 依據計畫編號與專業，解析工作對應的三層主管（PE / PM / Manager）
+ */
+export function resolveSupervisorsForTask(members = [], task = {}, adminEmails = []) {
+  const projMatch = String(task.projectGroup || '').match(/^(\d+)/);
+  const projNo = projMatch ? projMatch[1] : '';
+  const specialty = String(task.specialty || '').trim();
+
+  const normalized = (members || [])
+    .map(m => ({
+      email: String(m.email || '').trim().toLowerCase(),
+      displayName: m.displayName || m.display_name || '',
+      orgLevel: m.orgLevel || m.org_level || 'engineer',
+      workProjectScope: Array.isArray(m.workProjectScope)
+        ? m.workProjectScope
+        : parseJsonArr(m.work_project_scope),
+      workSpecialty: Array.isArray(m.workSpecialty)
+        ? m.workSpecialty
+        : parseJsonArr(m.work_specialty)
+    }))
+    .filter(m => isValidEmail(m.email));
+
+  const projectPes = normalized.filter(
+    m => m.orgLevel === 'pe' && projectMatchesScope(m.workProjectScope, projNo, task.projectGroup)
+  );
+  const exactPes = projectPes.filter(m => specialtyMatchesScope(m.workSpecialty, specialty));
+  const pes = exactPes.length > 0 ? exactPes : projectPes;
+
+  const pms = normalized.filter(
+    m => m.orgLevel === 'pm' && projectMatchesScope(m.workProjectScope, projNo, task.projectGroup)
+  );
+
+  let managers = normalized.filter(m => m.orgLevel === 'manager');
+  if (managers.length === 0 && Array.isArray(adminEmails)) {
+    managers = adminEmails
+      .map(e => String(e || '').trim().toLowerCase())
+      .filter(isValidEmail)
+      .map(email => ({ email, displayName: email.split('@')[0], orgLevel: 'manager' }));
+  }
+
+  return { pes, pms, managers };
+}
+
+async function loadWorkMembersForNotify(db) {
+  const { results } = await db
+    .prepare(
+      "SELECT email, display_name, org_level, work_project_scope, work_specialty FROM user_permissions WHERE is_in_unit = 1 OR can_access_work = 1 OR role = 'admin'"
+    )
+    .all();
+  return results || [];
+}
+
+async function sendTeamsDirectMessage(webhookUrl, recipientEmail, subject, htmlMessage, plainText) {
+  const payload = {
+    recipientEmail: String(recipientEmail || '').trim().toLowerCase(),
+    subject,
+    message: htmlMessage,
+    text: plainText,
+    url: APP_PUBLIC_URL
+  };
+  const res = await fetch(webhookUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    return { ok: false, status: res.status, error: errText.slice(0, 160) };
+  }
+  return { ok: true };
+}
+
+function buildHtmlAndPlain(title, lines) {
+  const safeLines = lines.map(l => escapeHtmlLite(l));
+  const html = `<b>${escapeHtmlLite(title)}</b><br>${safeLines.join('<br>')}<br><br><a href="${APP_PUBLIC_URL}">前往公文小老師檢視</a>`;
+  const plain = `${title}\n${lines.join('\n')}\n\n前往系統檢視：${APP_PUBLIC_URL}`;
+  return { html, plain };
+}
+
+async function dispatchInstantNotice(env, ctx, recipientEmails, subject, lines) {
+  try {
+    const settings = await getWorkSettings(env.DB);
+    if (!settings.teamsWebhookConfigured || !TEAMS_WEBHOOK_REGEX.test(settings.teamsWebhookUrl)) return;
+    if (settings.teamsMode !== 'dm' || !settings.instantNotify) return;
+
+    const unique = Array.from(
+      new Set((recipientEmails || []).map(e => String(e || '').trim().toLowerCase()).filter(isValidEmail))
+    );
+    if (unique.length === 0) return;
+
+    const { html, plain } = buildHtmlAndPlain(subject, lines);
+    const job = Promise.allSettled(
+      unique.map(email => sendTeamsDirectMessage(settings.teamsWebhookUrl, email, subject, html, plain))
+    );
+    if (ctx && typeof ctx.waitUntil === 'function') {
+      ctx.waitUntil(job);
+    } else {
+      await job;
+    }
+  } catch {
+    // 通知失敗絕不阻斷主要工作存檔流程
+  }
+}
+
+/**
+ * 傳送即將逾期、已逾期與待指派升級通知至 Microsoft Teams
+ * - dm 模式：透過單一 Power Automate Flow 機器人發送 1 對 1 彙整私訊（不洗版群組）
+ * - channel 模式：相容原有群組頻道 Adaptive Card 廣播
+ */
+export async function sendTeamsDueReminder(env, { isTest = false, testRecipientEmail = '', nowDate = new Date() } = {}) {
   if (!env.DB) return { ok: false, error: 'D1 未設定' };
   const settings = await getWorkSettings(env.DB);
   if (!settings.teamsWebhookUrl) {
     return { ok: false, error: '尚未設定 Microsoft Teams Webhook 網址' };
   }
-  if (!/^https:\/\/[a-z0-9.-]+\.(office\.com|logic\.azure\.com|powerplatform\.com)\//i.test(settings.teamsWebhookUrl)) {
+  if (!TEAMS_WEBHOOK_REGEX.test(settings.teamsWebhookUrl)) {
     return { ok: false, error: 'Teams Webhook 網址必須為合法的 Microsoft Teams / Power Automate HTTPS 端點' };
   }
 
+  const adminList = Array.from(getAdminSet(env));
+
+  if (settings.teamsMode === 'dm') {
+    if (isTest) {
+      const target = isValidEmail(testRecipientEmail) ? testRecipientEmail.trim().toLowerCase() : adminList[0];
+      if (!target) {
+        return { ok: false, error: '找不到測試私訊接收者 Email' };
+      }
+      const { html, plain } = buildHtmlAndPlain('【公文小老師 — 1 對 1 私訊測試成功】', [
+        `接收帳號：${target}`,
+        `三階段預警天數：${settings.stage1Days} / ${settings.stage2Days} / ${settings.stage3Days} 天`,
+        `待指派升級天數：${settings.unassignedEscalateDays} 個工作天`,
+        `每日台灣時間 08:30 將自動彙整個人與旗下工作發送私訊。`
+      ]);
+      const r = await sendTeamsDirectMessage(settings.teamsWebhookUrl, target, '公文小老師私訊測試', html, plain);
+      if (!r.ok) {
+        return { ok: false, error: `Teams 回傳錯誤 (${r.status})：${r.error}` };
+      }
+      return { ok: true, mode: 'dm', sentCount: 1, recipientEmail: target };
+    }
+
+    const [{ results: taskRows }, members] = await Promise.all([
+      env.DB.prepare("SELECT * FROM work_tasks WHERE status != 'closed' ORDER BY due_date ASC").all(),
+      loadWorkMembersForNotify(env.DB)
+    ]);
+    const tasks = (taskRows || []).map(mapTaskRow);
+    const buckets = new Map();
+    const ensureBucket = email => {
+      const em = String(email || '').trim().toLowerCase();
+      if (!isValidEmail(em)) return null;
+      if (!buckets.has(em)) {
+        buckets.set(em, { overdue: [], stage3: [], stage2: [], stage1: [], unassigned: [], escalated: [] });
+      }
+      return buckets.get(em);
+    };
+    const pushUnique = (arr, item) => {
+      if (!arr.some(x => x.id === item.id)) arr.push(item);
+    };
+
+    let overdueCount = 0;
+    let dueSoonCount = 0;
+    let escalatedCount = 0;
+    const nowIso = nowDate.toISOString();
+
+    for (const t of tasks) {
+      const diff = daysUntilDate(t.dueDate, nowDate);
+      const item = { ...t, diffDays: diff };
+      const sups = resolveSupervisorsForTask(members, t, adminList);
+
+      // 尚未指派之來文／洽公紀要工作
+      if (!t.assigneeEmail) {
+        const bizDays = countBusinessDaysBetween(t.createdAt, nowDate);
+        for (const pe of sups.pes) {
+          const b = ensureBucket(pe.email);
+          if (b) pushUnique(b.unassigned, item);
+        }
+        if (bizDays >= settings.unassignedEscalateDays && !t.unassignedEscalatedAt) {
+          escalatedCount += 1;
+          for (const sup of [...sups.pms, ...sups.managers]) {
+            const b = ensureBucket(sup.email);
+            if (b) pushUnique(b.escalated, item);
+          }
+          await env.DB.prepare('UPDATE work_tasks SET unassigned_escalated_at = ? WHERE id = ?')
+            .bind(nowIso, t.id)
+            .run();
+          await insertLog(
+            env.DB,
+            t.id,
+            '待指派逾時升級通知',
+            { email: 'system@doc-checker', displayName: '系統排程' },
+            `已逾 ${bizDays} 個工作天未指派承辦人，自動升級通知上一層主管`,
+            nowIso
+          );
+        }
+      }
+
+      const stage = computeTaskAlertStage(diff, settings);
+      if (stage === 0) continue;
+      if (diff < 0) overdueCount += 1;
+      else dueSoonCount += 1;
+
+      const recipients = [];
+      if (t.assigneeEmail) recipients.push(t.assigneeEmail);
+      if (t.deputyEmail) recipients.push(t.deputyEmail);
+      if (stage >= 2) {
+        for (const pe of sups.pes) recipients.push(pe.email);
+      }
+      if (stage >= 3) {
+        for (const pm of sups.pms) recipients.push(pm.email);
+        for (const mg of sups.managers) recipients.push(mg.email);
+      }
+
+      const catKey = diff < 0 ? 'overdue' : stage === 3 ? 'stage3' : stage === 2 ? 'stage2' : 'stage1';
+      for (const em of new Set(recipients.map(e => String(e || '').trim().toLowerCase()).filter(Boolean))) {
+        const b = ensureBucket(em);
+        if (!b) continue;
+        if (catKey === 'overdue') pushUnique(b.overdue, item);
+        else if (catKey === 'stage3') pushUnique(b.stage3, item);
+        else if (catKey === 'stage2') pushUnique(b.stage2, item);
+        else pushUnique(b.stage1, item);
+      }
+    }
+
+    if (buckets.size === 0) {
+      return { ok: true, mode: 'dm', skipped: true, reason: '今日無須提醒或升級之工作' };
+    }
+
+    let sentCount = 0;
+    let failedCount = 0;
+    const fmtRow = x => {
+      const who = x.assigneeName ? `承辦：${x.assigneeName}${x.deputyName ? `／代理：${x.deputyName}` : ''}` : '尚未指派';
+      const dueTxt = x.diffDays < 0 ? `逾期 ${Math.abs(x.diffDays)} 天` : x.diffDays === 0 ? '今日到期' : `剩 ${x.diffDays} 天`;
+      return `• [#${x.id}] ${x.projectGroup}｜${x.specialty}｜${x.title}（${who}，${dueTxt}，期限 ${x.dueDate}）`;
+    };
+
+    for (const [email, b] of buckets.entries()) {
+      const lines = [];
+      if (b.escalated.length > 0) {
+        lines.push(`🚨 待指派逾時升級（${b.escalated.length} 件）：`);
+        b.escalated.slice(0, 10).forEach(x => lines.push(fmtRow(x)));
+      }
+      if (b.unassigned.length > 0) {
+        lines.push(`📥 待指派新工作（${b.unassigned.length} 件）：`);
+        b.unassigned.slice(0, 10).forEach(x => lines.push(fmtRow(x)));
+      }
+      if (b.overdue.length > 0) {
+        lines.push(`🔴 已逾期工作（${b.overdue.length} 件）：`);
+        b.overdue.slice(0, 10).forEach(x => lines.push(fmtRow(x)));
+      }
+      if (b.stage3.length > 0) {
+        lines.push(`⚠️ 階段三提醒（${settings.stage3Days} 天內到期，${b.stage3.length} 件）：`);
+        b.stage3.slice(0, 10).forEach(x => lines.push(fmtRow(x)));
+      }
+      if (b.stage2.length > 0) {
+        lines.push(`🟠 階段二提醒（${settings.stage2Days} 天內到期，${b.stage2.length} 件）：`);
+        b.stage2.slice(0, 10).forEach(x => lines.push(fmtRow(x)));
+      }
+      if (b.stage1.length > 0) {
+        lines.push(`🟡 階段一提醒（${settings.stage1Days} 天內到期，${b.stage1.length} 件）：`);
+        b.stage1.slice(0, 10).forEach(x => lines.push(fmtRow(x)));
+      }
+      const { html, plain } = buildHtmlAndPlain('【營運管理組工作控管 — 每日個人彙整提醒】', lines);
+      const r = await sendTeamsDirectMessage(settings.teamsWebhookUrl, email, '營運管理組每日工作提醒', html, plain);
+      if (r.ok) sentCount += 1;
+      else failedCount += 1;
+    }
+
+    return {
+      ok: sentCount > 0 || failedCount === 0,
+      mode: 'dm',
+      sentCount,
+      failedCount,
+      overdueCount,
+      dueSoonCount,
+      escalatedCount
+    };
+  }
+
+  // 群組頻道廣播模式（舊模式相容）
   const { results } = await env.DB.prepare(
     "SELECT * FROM work_tasks WHERE status != 'closed' ORDER BY due_date ASC"
   ).all();
@@ -175,18 +547,18 @@ export async function sendTeamsDueReminder(env, { isTest = false } = {}) {
   const overdue = [];
   const dueSoon = [];
   for (const t of tasks) {
-    const d = daysUntilDate(t.dueDate);
+    const d = daysUntilDate(t.dueDate, nowDate);
     if (d < 0) overdue.push({ ...t, diffDays: d });
-    else if (d <= settings.dueSoonDays) dueSoon.push({ ...t, diffDays: d });
+    else if (d <= settings.stage2Days) dueSoon.push({ ...t, diffDays: d });
   }
 
   if (!isTest && overdue.length === 0 && dueSoon.length === 0) {
-    return { ok: true, skipped: true, reason: '今日無即將逾期或已逾期工作' };
+    return { ok: true, mode: 'channel', skipped: true, reason: '今日無即將逾期或已逾期工作' };
   }
 
   const lines = [];
   lines.push(`**【營運管理組工作控管 — ${isTest ? '連線測試' : '每日逾期預警'}】**`);
-  lines.push(`紅燈已逾期：${overdue.length} 件 ｜ 橘燈 ${settings.dueSoonDays} 天內到期：${dueSoon.length} 件`);
+  lines.push(`紅燈已逾期：${overdue.length} 件 ｜ 橘燈 ${settings.stage2Days} 天內到期：${dueSoon.length} 件`);
   if (overdue.length > 0) {
     lines.push('\n🔴 **已逾期工作**：');
     overdue.slice(0, 15).forEach(t => {
@@ -195,7 +567,7 @@ export async function sendTeamsDueReminder(env, { isTest = false } = {}) {
     });
   }
   if (dueSoon.length > 0) {
-    lines.push(`\n🟠 **即將逾期（${settings.dueSoonDays} 天內）**：`);
+    lines.push(`\n🟠 **即將逾期（${settings.stage2Days} 天內）**：`);
     dueSoon.slice(0, 15).forEach(t => {
       const people = t.deputyName ? `${t.assigneeName || '未指派'}／代理：${t.deputyName}` : t.assigneeName || '未指派';
       lines.push(`- [#${t.id}] ${t.projectGroup}｜${t.specialty}｜${t.title}（承辦：${people}，${t.diffDays === 0 ? '今日到期' : `剩 ${t.diffDays} 天`}，期限 ${t.dueDate}）`);
@@ -204,10 +576,9 @@ export async function sendTeamsDueReminder(env, { isTest = false } = {}) {
   if (isTest && overdue.length === 0 && dueSoon.length === 0) {
     lines.push('\n✅ 測試連線成功！目前所有進行中工作皆未逾期。');
   }
-  lines.push('\n👉 前往系統檢視：https://doc-checker-7el.pages.dev');
+  lines.push(`\n👉 前往系統檢視：${APP_PUBLIC_URL}`);
 
   const textBody = lines.join('\n');
-  // 同時相容 Legacy Teams Incoming Webhook 與新版 Power Automate Workflows Adaptive Card
   const payload = {
     text: textBody,
     type: 'message',
@@ -234,10 +605,10 @@ export async function sendTeamsDueReminder(env, { isTest = false } = {}) {
     const errText = await res.text().catch(() => '');
     return { ok: false, error: `Teams 回傳錯誤 (${res.status})：${errText.slice(0, 160)}` };
   }
-  return { ok: true, overdueCount: overdue.length, dueSoonCount: dueSoon.length };
+  return { ok: true, mode: 'channel', overdueCount: overdue.length, dueSoonCount: dueSoon.length };
 }
 
-export async function handleWorkRequest(request, env, corsHeaders, user) {
+export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
   if (!env.DB) {
     return jsonResponse({ error: 'D1 database not configured' }, 503, corsHeaders);
   }
@@ -252,6 +623,19 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
 
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '');
+  const adminList = Array.from(getAdminSet(env));
+
+  // GET /api/work/by-source?sheetNo=XXX — 查詢來源表單是否已匯入過（防重複）
+  if (request.method === 'GET' && path === '/api/work/by-source') {
+    const sheetNo = String(url.searchParams.get('sheetNo') || '').trim().slice(0, 60);
+    if (!sheetNo) {
+      return jsonResponse({ existingTask: null }, 200, corsHeaders);
+    }
+    const row = await env.DB.prepare('SELECT * FROM work_tasks WHERE source_sheet_no = ? ORDER BY id DESC LIMIT 1')
+      .bind(sheetNo)
+      .first();
+    return jsonResponse({ existingTask: row ? mapTaskRow(row) : null }, 200, corsHeaders);
+  }
 
   // GET /api/work
   if (request.method === 'GET' && path === '/api/work') {
@@ -296,10 +680,7 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
     return jsonResponse(
       {
         tasks: (taskRows || []).map(mapTaskRow),
-        settings: {
-          dueSoonDays: settings.dueSoonDays,
-          teamsWebhookConfigured: settings.teamsWebhookConfigured
-        },
+        settings: serializePublicSettings(settings),
         currentUser: workUser,
         unitMembers: (memberRows || []).map(m => ({
           empNo: m.emp_no || '',
@@ -354,48 +735,68 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
     return jsonResponse({ subsystems: results || [] }, 200, corsHeaders);
   }
 
-  // PUT /api/work/settings — 僅管理員可設定即將逾期天數與 Teams Webhook
+  // PUT /api/work/settings — 僅管理員可設定三階段預警天數、待指派升級天數、Teams Webhook 與通知模式
   if (request.method === 'PUT' && path === '/api/work/settings') {
     if (!workUser.isAdmin) {
       return jsonResponse({ error: 'Forbidden: 僅管理員可修改工作控管參數' }, 403, corsHeaders);
     }
     const body = await request.json();
     const now = new Date().toISOString();
-    if (body.dueSoonDays !== undefined) {
-      const days = Math.max(1, Math.min(30, Math.round(Number(body.dueSoonDays) || 3)));
-      await upsertSetting(env.DB, 'work_due_soon_days', days, now);
+
+    let nextS3 = body.stage3Days !== undefined ? Math.max(0, Math.min(60, Math.round(Number(body.stage3Days)))) : settings.stage3Days;
+    let nextS2 = body.stage2Days !== undefined
+      ? Math.max(1, Math.min(60, Math.round(Number(body.stage2Days) || 3)))
+      : body.dueSoonDays !== undefined
+        ? Math.max(1, Math.min(60, Math.round(Number(body.dueSoonDays) || 3)))
+        : settings.stage2Days;
+    let nextS1 = body.stage1Days !== undefined ? Math.max(1, Math.min(60, Math.round(Number(body.stage1Days) || 7))) : settings.stage1Days;
+
+    if (Number.isNaN(nextS3)) nextS3 = settings.stage3Days;
+    if (nextS2 < nextS3) nextS2 = nextS3;
+    if (nextS1 < nextS2) nextS1 = nextS2;
+
+    if (body.stage1Days !== undefined || body.stage2Days !== undefined || body.stage3Days !== undefined || body.dueSoonDays !== undefined) {
+      await upsertSetting(env.DB, 'work_stage1_days', nextS1, now);
+      await upsertSetting(env.DB, 'work_stage2_days', nextS2, now);
+      await upsertSetting(env.DB, 'work_stage3_days', nextS3, now);
+      await upsertSetting(env.DB, 'work_due_soon_days', nextS2, now);
+    }
+    if (body.unassignedEscalateDays !== undefined) {
+      const esc = Math.max(1, Math.min(14, Math.round(Number(body.unassignedEscalateDays) || 1)));
+      await upsertSetting(env.DB, 'work_unassigned_escalate_days', esc, now);
+    }
+    if (body.teamsMode !== undefined) {
+      const mode = String(body.teamsMode).toLowerCase() === 'channel' ? 'channel' : 'dm';
+      await upsertSetting(env.DB, 'work_teams_mode', mode, now);
+    }
+    if (body.instantNotify !== undefined) {
+      await upsertSetting(env.DB, 'work_instant_notify', body.instantNotify ? 'true' : 'false', now);
     }
     if (body.teamsWebhookUrl !== undefined) {
       const webhook = String(body.teamsWebhookUrl || '').trim();
-      if (webhook && !/^https:\/\/[a-z0-9.-]+\.(office\.com|logic\.azure\.com|powerplatform\.com)\//i.test(webhook)) {
+      if (webhook && !TEAMS_WEBHOOK_REGEX.test(webhook)) {
         return jsonResponse({ error: 'Teams Webhook 網址格式不正確，須為 Microsoft Teams / Power Automate HTTPS 網址' }, 400, corsHeaders);
       }
       await upsertSetting(env.DB, 'work_teams_webhook_url', webhook, now);
     }
     const updated = await getWorkSettings(env.DB);
-    return jsonResponse(
-      {
-        settings: {
-          dueSoonDays: updated.dueSoonDays,
-          teamsWebhookConfigured: updated.teamsWebhookConfigured
-        }
-      },
-      200,
-      corsHeaders
-    );
+    return jsonResponse({ settings: serializePublicSettings(updated) }, 200, corsHeaders);
   }
 
-  // POST /api/work/notify-teams — 立即推播至 Teams（測試或今日預警）
+  // POST /api/work/notify-teams — 立即推播至 Teams（測試僅寄給操作者本人）
   if (request.method === 'POST' && path === '/api/work/notify-teams') {
     if (!workUser.isAdmin) {
       return jsonResponse({ error: 'Forbidden: 僅管理員可觸發 Teams 推播' }, 403, corsHeaders);
     }
     const body = await request.json().catch(() => ({}));
-    const result = await sendTeamsDueReminder(env, { isTest: Boolean(body.isTest) });
+    const result = await sendTeamsDueReminder(env, {
+      isTest: Boolean(body.isTest),
+      testRecipientEmail: workUser.email
+    });
     return jsonResponse(result, result.ok ? 200 : 400, corsHeaders);
   }
 
-  // POST /api/work — 登錄或指派新工作
+  // POST /api/work — 登錄、指派或從內網公文匯入待指派工作
   if (request.method === 'POST' && path === '/api/work') {
     const body = await request.json();
     const projectGroup = String(body.projectGroup || '').trim().slice(0, 60);
@@ -406,20 +807,48 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
     const dueDate = String(body.dueDate || '').trim().slice(0, 20);
     const approvalLevel = VALID_APPROVAL_LEVELS.includes(body.approvalLevel) ? body.approvalLevel : 'pe';
 
+    const sourceFormType = String(body.sourceFormType || '').trim().slice(0, 30);
+    const sourceSheetNo = String(body.sourceSheetNo || '').trim().slice(0, 60);
+    const sourceDocNo = String(body.sourceDocNo || '').trim().slice(0, 80);
+    const rawSourceUrl = String(body.sourceUrl || '').trim().slice(0, 500);
+    const sourceUrl = rawSourceUrl && rawSourceUrl.startsWith('https://ona.ceci.com.tw/') ? rawSourceUrl : '';
+    const allowUnassigned = Boolean(body.allowUnassigned) || Boolean(sourceSheetNo);
+    const forceDuplicateSource = Boolean(body.forceDuplicateSource);
+
     if (!projectGroup || !specialty || !title || !dueDate) {
       return jsonResponse({ error: '請完整填寫計畫、專業、工作事項與預計完成時間' }, 400, corsHeaders);
     }
 
-    // 承辦工程師僅能幫自己登錄；計畫工程師／計畫經理／副理可指派他人
+    if (sourceSheetNo && !forceDuplicateSource) {
+      const dup = await env.DB.prepare('SELECT * FROM work_tasks WHERE source_sheet_no = ? ORDER BY id DESC LIMIT 1')
+        .bind(sourceSheetNo)
+        .first();
+      if (dup) {
+        return jsonResponse(
+          {
+            error: `來源單號「${sourceSheetNo}」先前已匯入為工作 #${dup.id}，請確認是否仍要重複建立。`,
+            existingTask: mapTaskRow(dup)
+          },
+          409,
+          corsHeaders
+        );
+      }
+    }
+
+    // 承辦工程師僅能幫自己登錄（或匯入待指派來文／紀要）；計畫工程師以上可指派他人
     const canAssignOthers = workUser.isAdmin || workUser.orgLevel !== 'engineer';
-    const assigneeEmail =
-      canAssignOthers && body.assigneeEmail
-        ? String(body.assigneeEmail).trim().toLowerCase().slice(0, 100)
-        : workUser.email;
-    const assigneeName =
-      canAssignOthers && body.assigneeName
-        ? String(body.assigneeName).trim().slice(0, 50)
-        : workUser.displayName;
+    let assigneeEmail = '';
+    let assigneeName = '';
+    if (allowUnassigned && !String(body.assigneeEmail || '').trim()) {
+      assigneeEmail = '';
+      assigneeName = '';
+    } else if (canAssignOthers && body.assigneeEmail) {
+      assigneeEmail = String(body.assigneeEmail).trim().toLowerCase().slice(0, 100);
+      assigneeName = String(body.assigneeName || '').trim().slice(0, 50);
+    } else {
+      assigneeEmail = workUser.email;
+      assigneeName = workUser.displayName;
+    }
     const deputyEmail = String(body.deputyEmail || '').trim().toLowerCase().slice(0, 100);
     const deputyName = String(body.deputyName || '').trim().slice(0, 50);
 
@@ -429,8 +858,10 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
         project_group, specialty, subsystem, title, progress_note,
         assignee_email, assignee_name, deputy_email, deputy_name,
         created_by_email, created_by_name,
-        approval_level, status, due_date, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?)`
+        approval_level, status, due_date,
+        source_form_type, source_sheet_no, source_doc_no, source_url,
+        created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?, ?, ?, ?, ?)`
     )
       .bind(
         projectGroup,
@@ -446,23 +877,59 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
         workUser.displayName,
         approvalLevel,
         dueDate,
+        sourceFormType,
+        sourceSheetNo,
+        sourceDocNo,
+        sourceUrl,
         now,
         now
       )
       .run();
 
     const taskId = res?.meta?.last_row_id || 0;
+    const isUnassigned = !assigneeEmail;
+    const logAction = isUnassigned
+      ? '匯入待指派工作'
+      : assigneeEmail !== workUser.email
+        ? '指派工作'
+        : '登錄工作';
+    const srcNote = sourceSheetNo ? `（來源：${sourceFormType || '內網表單'} ${sourceSheetNo}）` : '';
     await insertLog(
       env.DB,
       taskId,
-      assigneeEmail !== workUser.email ? '指派工作' : '登錄工作',
+      logAction,
       workUser,
-      `承辦：${assigneeName}${deputyName ? `（代理：${deputyName}）` : ''}，預計完成：${dueDate}，結案層級：${approvalLevel}`,
+      `${isUnassigned ? '尚未指派承辦人，已通知計畫工程師分派' : `承辦：${assigneeName}${deputyName ? `（代理：${deputyName}）` : ''}`}，預計完成：${dueDate}，結案層級：${approvalLevel}${srcNote}`,
       now
     );
 
     const saved = await env.DB.prepare('SELECT * FROM work_tasks WHERE id = ?').bind(taskId).first();
-    return jsonResponse({ task: mapTaskRow(saved) }, 201, corsHeaders);
+    const taskObj = mapTaskRow(saved);
+
+    // 即時事件 Teams 1 對 1 私訊
+    if (isUnassigned) {
+      const members = await loadWorkMembersForNotify(env.DB);
+      const sups = resolveSupervisorsForTask(members, taskObj, adminList);
+      const peEmails = sups.pes.length > 0 ? sups.pes.map(p => p.email) : sups.pms.map(p => p.email);
+      await dispatchInstantNotice(env, ctx, peEmails, `🔔【待指派工作】#${taskId} ${projectGroup}`, [
+        `來源：${sourceFormType || '系統登錄'}${sourceSheetNo ? `（單號：${sourceSheetNo}）` : ''}`,
+        `專業／子系統：${specialty}${subsystem ? ` / ${subsystem}` : ''}`,
+        `工作事項：${title}`,
+        `預計完成日：${dueDate}`,
+        `建立人：${workUser.displayName}（請進系統指派承辦人，逾 ${settings.unassignedEscalateDays} 個工作天將自動通知上一層主管）`
+      ]);
+    } else if (assigneeEmail !== workUser.email) {
+      const targets = [assigneeEmail, deputyEmail].filter(Boolean);
+      await dispatchInstantNotice(env, ctx, targets, `📌【新工作指派】#${taskId} ${projectGroup}`, [
+        `工作事項：${title}`,
+        `專業／子系統：${specialty}${subsystem ? ` / ${subsystem}` : ''}`,
+        `承辦人：${assigneeName}${deputyName ? `（代理：${deputyName}）` : ''}`,
+        `預計完成日：${dueDate}`,
+        `指派人：${workUser.displayName}`
+      ]);
+    }
+
+    return jsonResponse({ task: taskObj }, 201, corsHeaders);
   }
 
   // GET /api/work/:id/logs
@@ -490,6 +957,9 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
     const action = String(body.action || '').trim();
     const note = String(body.note || '').trim().slice(0, 400);
     const now = new Date().toISOString();
+    const members = await loadWorkMembersForNotify(env.DB);
+    const sups = resolveSupervisorsForTask(members, mapTaskRow(existing), adminList);
+    const ownerTargets = [existing.assignee_email, existing.deputy_email].filter(Boolean);
 
     if (action === 'submit') {
       if (existing.status !== 'in_progress') {
@@ -514,6 +984,11 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
         note || (isDeputySubmit ? '由代理人代為提交主管審查' : '承辦已完成辦理，提交主管審查'),
         now
       );
+      await dispatchInstantNotice(env, ctx, sups.pes.map(p => p.email), `🔵【待審查結案】#${taskId} ${existing.project_group}`, [
+        `工作事項：${existing.title}`,
+        `提交人：${workUser.displayName}`,
+        note ? `備註：${note}` : '請進系統審查核定。'
+      ]);
     } else if (action === 'approve') {
       if (!['review_pe', 'review_pm', 'review_manager'].includes(existing.status)) {
         return jsonResponse({ error: '此案件目前不在待審核狀態' }, 400, corsHeaders);
@@ -542,6 +1017,26 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
         note || (nextStatus === 'closed' ? '同意結案' : `送至下一階段：${nextStatus}`),
         now
       );
+
+      if (nextStatus === 'review_pm') {
+        await dispatchInstantNotice(env, ctx, sups.pms.map(p => p.email), `🔵【待計畫經理審查】#${taskId} ${existing.project_group}`, [
+          `工作事項：${existing.title}`,
+          `前關審查：${workUser.displayName} 已通過`,
+          note ? `意見：${note}` : '請進系統續審。'
+        ]);
+      } else if (nextStatus === 'review_manager') {
+        await dispatchInstantNotice(env, ctx, sups.managers.map(p => p.email), `🔵【待副理核定結案】#${taskId} ${existing.project_group}`, [
+          `工作事項：${existing.title}`,
+          `前關審查：${workUser.displayName} 已通過`,
+          note ? `意見：${note}` : '請進系統核定結案。'
+        ]);
+      } else {
+        await dispatchInstantNotice(env, ctx, ownerTargets, `✅【已核定結案】#${taskId} ${existing.project_group}`, [
+          `工作事項：${existing.title}`,
+          `核定主管：${workUser.displayName}`,
+          note ? `意見：${note}` : '恭喜完成，案件已結案！'
+        ]);
+      }
     } else if (action === 'reject') {
       if (!['review_pe', 'review_pm', 'review_manager'].includes(existing.status)) {
         return jsonResponse({ error: '此案件目前不在待審核狀態' }, 400, corsHeaders);
@@ -555,6 +1050,11 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
         .bind(note || '請依主管意見修正後重新提交', now, taskId)
         .run();
       await insertLog(env.DB, taskId, '退回修正', workUser, note || '退回承辦修正', now);
+      await dispatchInstantNotice(env, ctx, ownerTargets, `↩️【審查退回修正】#${taskId} ${existing.project_group}`, [
+        `工作事項：${existing.title}`,
+        `退回主管：${workUser.displayName}`,
+        `意見：${note || '請依主管意見修正後重新提交'}`
+      ]);
     } else if (action === 'approve_due') {
       if (existing.due_change_status !== 'pending' || !existing.pending_due_date) {
         return jsonResponse({ error: '此案件目前無待審核的期限變更申請' }, 400, corsHeaders);
@@ -576,6 +1076,11 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
         `核准預計完成日由 ${existing.due_date} 展延至 ${existing.pending_due_date}（累計第 ${nextExtCount} 次）`,
         now
       );
+      await dispatchInstantNotice(env, ctx, ownerTargets, `✅【展延申請已核准】#${taskId} ${existing.project_group}`, [
+        `工作事項：${existing.title}`,
+        `新預計完成日：${existing.pending_due_date}（原 ${existing.due_date}）`,
+        `核准主管：${workUser.displayName}`
+      ]);
     } else if (action === 'reject_due') {
       if (existing.due_change_status !== 'pending') {
         return jsonResponse({ error: '此案件目前無待審核的期限變更申請' }, 400, corsHeaders);
@@ -589,6 +1094,12 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
         .bind(note || '展延申請未核准，維持原預計完成時間', now, taskId)
         .run();
       await insertLog(env.DB, taskId, '退回展延', workUser, note || '維持原期限', now);
+      await dispatchInstantNotice(env, ctx, ownerTargets, `↩️【展延申請未核准】#${taskId} ${existing.project_group}`, [
+        `工作事項：${existing.title}`,
+        `維持原期限：${existing.due_date}`,
+        `審核主管：${workUser.displayName}`,
+        note ? `意見：${note}` : ''
+      ].filter(Boolean));
     } else {
       return jsonResponse({ error: '不支援的操作類型' }, 400, corsHeaders);
     }
@@ -647,7 +1158,6 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
       if (workUser.isAdmin && body.forceDirectDueUpdate === true) {
         nextDueDate = requestedDue;
       } else {
-        // 依規定：修改預計完成時間須經上一層主管同意
         nextPendingDue = requestedDue;
         nextDueReason = String(body.dueChangeReason || '申請調整預計完成時間').trim().slice(0, 200);
         nextDueStatus = 'pending';
@@ -741,7 +1251,37 @@ export async function handleWorkRequest(request, env, corsHeaders, user) {
     }
 
     const updated = await env.DB.prepare('SELECT * FROM work_tasks WHERE id = ?').bind(taskId).first();
-    return jsonResponse({ task: mapTaskRow(updated), dueApprovalRequested }, 200, corsHeaders);
+    const updatedTask = mapTaskRow(updated);
+
+    // 即時通知：改派承辦人 / 申請展延
+    const assigneeChanged =
+      nextAssigneeEmail &&
+      nextAssigneeEmail !== String(existing.assignee_email || '').toLowerCase() &&
+      nextAssigneeEmail !== workUser.email;
+    if (assigneeChanged) {
+      await dispatchInstantNotice(env, ctx, [nextAssigneeEmail, nextDeputyEmail].filter(Boolean), `📌【工作指派通知】#${taskId} ${nextProject}`, [
+        `工作事項：${nextTitle}`,
+        `承辦人：${nextAssigneeName}${nextDeputyName ? `（代理：${nextDeputyName}）` : ''}`,
+        `預計完成日：${nextDueDate}`,
+        `指派主管：${workUser.displayName}`
+      ]);
+    }
+    if (dueApprovalRequested) {
+      const members = await loadWorkMembersForNotify(env.DB);
+      const sups = resolveSupervisorsForTask(members, updatedTask, adminList);
+      let dueTargets = sups.pes.map(p => p.email);
+      if (workUser.orgLevel === 'pe') dueTargets = sups.pms.map(p => p.email);
+      else if (workUser.orgLevel === 'pm') dueTargets = sups.managers.map(p => p.email);
+      if (dueTargets.length === 0) dueTargets = adminList;
+      await dispatchInstantNotice(env, ctx, dueTargets, `⏱【待核准展延申請】#${taskId} ${nextProject}`, [
+        `工作事項：${nextTitle}`,
+        `原期限：${existing.due_date} → 申請改為：${requestedDue}`,
+        `原因：${nextDueReason}`,
+        `申請人：${workUser.displayName}`
+      ]);
+    }
+
+    return jsonResponse({ task: updatedTask, dueApprovalRequested }, 200, corsHeaders);
   }
 
   // DELETE /api/work/:id

@@ -73,7 +73,7 @@ import {
   loadTenderSpecsList,
   uploadPdfToGeminiFilesApi
 } from './review-specs.js';
-import { bindWorkEvents, loadWorkDashboard } from './work.js';
+import { bindWorkEvents, handleIncomingDocSyncHash, loadWorkDashboard } from './work.js';
 
 let audioTranscribeAbortController = null;
 
@@ -1379,6 +1379,13 @@ window.addEventListener('DOMContentLoaded', async () => {
     if (access?.canViewProjects) {
       await handleIncomingProjectSyncHash(b64);
       openStandaloneSection('projects');
+    }
+  } else if (rawHash.startsWith('#sync_doc=')) {
+    const b64 = rawHash.slice('#sync_doc='.length);
+    window.history.replaceState(null, '', window.location.pathname);
+    if (access?.canViewWork) {
+      openStandaloneSection('work');
+      await handleIncomingDocSyncHash(b64);
     }
   } else if (access?.canViewWork) {
     // 具備「工作」分頁權限者，登入後預設第一個看到的就是最左邊的「工作」分頁

@@ -15,7 +15,16 @@ const SPECIALTY_OPTIONS = ['機電', '交控', '防災', '交管', '行政', '�
 
 let cachedTasks = [];
 let cachedSubsystems = [];
-let cachedWorkSettings = { dueSoonDays: 3, teamsWebhookConfigured: false };
+let cachedWorkSettings = {
+  dueSoonDays: 3,
+  stage1Days: 7,
+  stage2Days: 3,
+  stage3Days: 1,
+  unassignedEscalateDays: 1,
+  teamsMode: 'dm',
+  instantNotify: true,
+  teamsWebhookConfigured: false
+};
 let cachedWorkUser = { email: '', displayName: '', isAdmin: false, orgLevel: 'engineer', workProjectScope: [], workSpecialty: [] };
 let cachedUnitMembers = [];
 let cachedProjectOptions = ['14124 蘇花', '13120 南迴', '組務／其他'];
@@ -365,11 +374,14 @@ function renderWorkTable() {
           <td class="py-2.5 px-2 text-xs text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(t.specialty)}</td>
           <td class="py-2.5 px-2 text-xs text-stone-600 dark:text-stone-300 whitespace-nowrap">${escapeHtml(t.subsystem || '-')}</td>
           <td class="py-2.5 px-2 text-xs text-stone-900 dark:text-stone-100 max-w-[260px]">
-            <div class="font-semibold line-clamp-1" title="${escapeHtml(t.title)}">${escapeHtml(t.title)}</div>
+            <div class="font-semibold line-clamp-1 flex items-center gap-1" title="${escapeHtml(t.title)}">
+              ${t.sourceSheetNo ? `<span class="px-1 py-0.2 rounded bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-sky-300 text-[9px] font-medium shrink-0">${escapeHtml(t.sourceFormType || '來文')}</span>` : ''}
+              <span class="truncate">${escapeHtml(t.title)}</span>
+            </div>
             ${t.progressNote ? `<div class="text-[11px] text-stone-500 dark:text-stone-400 line-clamp-1" title="${escapeHtml(t.progressNote)}">${escapeHtml(t.progressNote)}</div>` : ''}
           </td>
           <td class="py-2.5 px-2 text-xs text-stone-700 dark:text-stone-200 whitespace-nowrap">
-            <div>${escapeHtml(t.assigneeName || '-')}</div>
+            <div>${t.assigneeEmail ? escapeHtml(t.assigneeName || '-') : '<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 text-[10px] font-semibold">待指派</span>'}</div>
             ${t.deputyName ? `<div class="text-[10px] text-stone-400">代：${escapeHtml(t.deputyName)}${myEmail && (t.deputyEmail || '').toLowerCase() === myEmail ? ' <span class="px-1 rounded bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-sky-300 font-semibold">我代理</span>' : ''}</div>` : ''}
           </td>
           <td class="py-2.5 px-2 whitespace-nowrap">
@@ -490,6 +502,11 @@ async function renderWorkDetailPanel(task) {
           </div>
           <p class="text-[11px] text-stone-500 mt-1">
             登錄人：${escapeHtml(task.createdByName || '-')} ｜ 登錄時間：${escapeHtml(task.createdAt ? new Date(task.createdAt).toLocaleString('zh-TW', { hour12: false }) : '-')} ｜ 累計展延：${task.extensionCount} 次
+            ${
+              task.sourceSheetNo
+                ? ` ｜ 來源：${escapeHtml(task.sourceFormType || '內網表單')} <span class="font-mono">${escapeHtml(task.sourceSheetNo)}</span>${task.sourceDocNo ? ` (${escapeHtml(task.sourceDocNo)})` : ''}${task.sourceUrl && task.sourceUrl.startsWith('https://ona.ceci.com.tw/') ? ` <a href="${escapeHtml(task.sourceUrl)}" target="_blank" rel="noopener noreferrer" class="text-brand-700 dark:text-brand-400 hover:underline font-medium">開啟原表單↗</a>` : ''}`
+                : ''
+            }
           </p>
         </div>
         <button type="button" id="btn-close-work-detail" class="px-2.5 py-1 rounded-md border border-stone-200 dark:border-stone-700 text-xs text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800">關閉明細</button>
@@ -1180,13 +1197,16 @@ function populateNewTaskModalSelects() {
 
   const canAssignOthers = cachedWorkUser.isAdmin || cachedWorkUser.orgLevel !== 'engineer';
   const assigneeSel = document.getElementById('new-task-assignee');
-  if (assigneeSel) assigneeSel.disabled = !canAssignOthers;
+  if (assigneeSel) assigneeSel.disabled = false;
   const memberItems = cachedUnitMembers.map(m => ({
     value: `${m.displayName}||${m.email}`,
     label: `${m.displayName}${m.empNo ? ` (${m.empNo})` : ''}`
   }));
   const myItem = memberItems.find(x => x.value.toLowerCase().endsWith(`||${(cachedWorkUser.email || '').toLowerCase()}`));
-  setSearchableSelectOptions('new-task-assignee', memberItems, myItem ? myItem.value : memberItems[0]?.value || '');
+  const assigneePool = canAssignOthers
+    ? [{ value: '', label: '-- 尚未指派（通知計畫工程師分派） --' }, ...memberItems]
+    : [{ value: '', label: '-- 尚未指派（通知計畫工程師分派） --' }, ...(myItem ? [myItem] : [])];
+  setSearchableSelectOptions('new-task-assignee', assigneePool, myItem ? myItem.value : memberItems[0]?.value || '');
   const deputyPool = [{ value: '', label: '-- 無代理人 --' }, ...memberItems];
   const defDeputy = saved.deputySelect && deputyPool.some(x => x.value === saved.deputySelect) ? saved.deputySelect : '';
   setSearchableSelectOptions('new-task-deputy', deputyPool, defDeputy);
@@ -1223,6 +1243,159 @@ function renderManageSubsystemsList() {
       </div>`
     )
     .join('');
+}
+
+function convertRocDateToIso(raw) {
+  const s = String(raw || '').trim();
+  const m = s.match(/(1[0-4]\d)[-/.年](\d{1,2})[-/.月](\d{1,2})/);
+  if (m) {
+    const y = Number(m[1]) + 1911;
+    const mo = String(Number(m[2])).padStart(2, '0');
+    const d = String(Number(m[3])).padStart(2, '0');
+    return `${y}-${mo}-${d}`;
+  }
+  const w = s.match(/(20\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})/);
+  if (w) {
+    return `${w[1]}-${String(Number(w[2])).padStart(2, '0')}-${String(Number(w[3])).padStart(2, '0')}`;
+  }
+  const fallback = new Date(Date.now() + 7 * 86400000);
+  return `${fallback.getFullYear()}-${String(fallback.getMonth() + 1).padStart(2, '0')}-${String(fallback.getDate()).padStart(2, '0')}`;
+}
+
+function predictSpecialtyFromText(text) {
+  const s = String(text || '');
+  if (/(交控|CCTV|CMS|AVI|VD|資訊可變標誌|號誌|監控|系統整合|軟體|網路)/i.test(s)) return '交控';
+  if (/(防災|消防|排煙|水霧|偵煙|避難|逃生|火警|廣播|緊急照明)/i.test(s)) return '防災';
+  if (/(交管|交通維持|交維|改道|封閉|車道|管制|施工標誌)/i.test(s)) return '交管';
+  if (/(機電|照明|電力|變電|高壓|發電機|通風|隧道|泵浦|給排水|空調)/i.test(s)) return '機電';
+  if (/(行政|契約|請款|估驗|公文|會議|簡報|督導|查核|考核|報價|預算)/i.test(s)) return '行政';
+  return '綜合';
+}
+
+function predictSubsystemFromText(specialty, text) {
+  const s = String(text || '').toLowerCase();
+  const list = cachedSubsystems.filter(x => x.specialty === specialty);
+  const hit = list.find(x => x.name && s.includes(x.name.toLowerCase()));
+  return hit ? hit.name : '';
+}
+
+function buildIntranetDocBookmarklet() {
+  const appOrigin = window.location.origin;
+  const script = `(async()=>{if(!location.hostname.includes('ona.ceci.com.tw')){alert('請先在公司內網 ona.ceci.com.tw 開啟「來文單」或「洽公／會議／電話紀要」表單頁，再點此書籤！');return;}const docs=[document];document.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)docs.push(f.contentDocument);}catch(e){}});const q=new URLSearchParams(location.search);const formId=q.get('FormID')||'';const sheetNo=q.get('SheetNo')||'';const isMeeting=formId==='Meeting'||location.pathname.includes('/Meeting/');const formType=isMeeting?'洽公紀要':'來文單';const getVal=el=>el?(el.value||el.textContent||'').replace(/\\s+/g,' ').trim():'';const findByLabel=kws=>{for(const d of docs){const cells=[...d.querySelectorAll('td,th,label,span')];for(const c of cells){const lbl=(c.textContent||'').replace(/[\\s*：:]/g,'');if(!lbl||lbl.length>14)continue;if(kws.some(k=>lbl===k||lbl.includes(k))){const next=c.nextElementSibling;if(next){const ctrl=next.querySelector('input,textarea,select');const v=ctrl?(ctrl.tagName==='SELECT'?ctrl.options[ctrl.selectedIndex]?.text:ctrl.value):getVal(next);if(v&&v.length<1500)return v.trim();}}}}return '';};const fullText=docs.map(d=>(d.body?.innerText||'')).join('\\n');const docNo=isMeeting?findByLabel(['單位文號']):(findByLabel(['總收文號','來文字號']));const subject=findByLabel(['主旨']);const dueRaw=findByLabel(['應結案時間']);const summary=isMeeting?(findByLabel(['摘要/結論','摘要結論','摘要','結論'])||findByLabel(['擬辦'])):(findByLabel(['簽/核意見','附件內容說明','備註'])||'');let projNo='';const projRaw=findByLabel(['計畫']);const pm=projRaw.match(/\\b(\\d{4,6})\\b/)||fullText.match(/計畫\\s*[:：]?\\s*(\\d{4,6})/);if(pm)projNo=pm[1];const payload={formType,sheetNo:sheetNo||(fullText.match(/單號\\s*[:：]?\\s*([A-Z0-9]{8,12})/)||[])[1]||'',docNo,subject,dueRaw,summary,projNo,sourceUrl:location.href};const b64=btoa(unescape(encodeURIComponent(JSON.stringify(payload))));window.open('${appOrigin}/#sync_doc='+encodeURIComponent(b64),'_blank');})();`;
+  return `javascript:${encodeURIComponent(script)}`;
+}
+
+export async function handleIncomingDocSyncHash(b64Payload) {
+  let payload = null;
+  try {
+    const jsonStr = decodeURIComponent(escape(atob(decodeURIComponent(b64Payload))));
+    payload = JSON.parse(jsonStr);
+  } catch {
+    showToast('無法解析內網書籤傳回的表單資料');
+    return;
+  }
+
+  await loadWorkDashboard();
+  populateNewTaskModalSelects();
+
+  const form = document.getElementById('form-new-work-task');
+  const modal = document.getElementById('modal-work-task');
+  const banner = document.getElementById('new-task-source-banner');
+  if (!form || !modal) return;
+
+  const formType = String(payload.formType || '來文單').trim();
+  const sheetNo = String(payload.sheetNo || '').trim();
+  const docNo = String(payload.docNo || '').trim();
+  const sourceUrl = String(payload.sourceUrl || '').trim();
+  const subject = String(payload.subject || '').trim();
+  const summary = String(payload.summary || '').trim();
+  const projNo = String(payload.projNo || '').trim();
+  const dueIso = convertRocDateToIso(payload.dueRaw);
+
+  form.elements.sourceFormType.value = formType;
+  form.elements.sourceSheetNo.value = sheetNo;
+  form.elements.sourceDocNo.value = docNo;
+  form.elements.sourceUrl.value = sourceUrl.startsWith('https://ona.ceci.com.tw/') ? sourceUrl : '';
+  form.elements.title.value = subject;
+  form.elements.progressNote.value = summary;
+  form.elements.dueDate.value = dueIso;
+
+  // 計畫自動比對
+  if (projNo) {
+    const matchedProj = cachedProjectOptions.find(p => p.startsWith(projNo) || p.includes(projNo));
+    if (matchedProj) {
+      const projSel = document.getElementById('new-task-project');
+      if (projSel) {
+        projSel.value = matchedProj;
+        syncComboboxDisplay('new-task-project');
+      }
+    }
+  }
+
+  // 專業與子系統自動預判（仍供秘書於視窗內調整）
+  const combinedText = `${subject} ${summary}`;
+  const predSpec = predictSpecialtyFromText(combinedText);
+  const specSel = document.getElementById('new-task-specialty');
+  if (specSel) {
+    specSel.value = predSpec;
+    syncComboboxDisplay('new-task-specialty');
+    refreshNewTaskSubsystemOptions();
+  }
+  const predSub = predictSubsystemFromText(predSpec, combinedText);
+  if (predSub) {
+    const subSel = document.getElementById('new-task-subsystem');
+    if (subSel && [...subSel.options].some(o => o.value === predSub)) {
+      subSel.value = predSub;
+      syncComboboxDisplay('new-task-subsystem');
+    }
+  }
+
+  // 預設設為「尚未指派」，存檔後自動通知該計畫計畫工程師分派
+  const assigneeSel = document.getElementById('new-task-assignee');
+  if (assigneeSel) {
+    assigneeSel.value = '';
+    syncComboboxDisplay('new-task-assignee');
+  }
+
+  // 檢查是否已匯入過（防重複）
+  let dupTask = sheetNo ? cachedTasks.find(t => t.sourceSheetNo === sheetNo) : null;
+  if (!dupTask && sheetNo) {
+    try {
+      const res = await fetch(`${PROXY_BASE_URL}/api/work/by-source?sheetNo=${encodeURIComponent(sheetNo)}`, {
+        method: 'GET',
+        headers: buildAuthHeaders({ Accept: 'application/json' })
+      });
+      if (res.ok) {
+        const d = await res.json();
+        if (d?.existingTask) dupTask = d.existingTask;
+      }
+    } catch {
+      // ignore check error
+    }
+  }
+
+  if (banner) {
+    banner.classList.remove('hidden');
+    if (dupTask) {
+      banner.className = 'p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 text-[11px] text-rose-900 dark:text-rose-200 space-y-1';
+      banner.innerHTML = `
+        <div class="font-bold">⚠️ 來源單號「${escapeHtml(sheetNo)}」先前已匯入為工作 #${dupTask.id}（${escapeHtml(dupTask.title)}）！</div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" data-jump-existing-task="${dupTask.id}" class="px-2.5 py-0.5 rounded bg-rose-600 hover:bg-rose-700 text-white font-semibold">前往既有工作 #${dupTask.id}</button>
+          <span class="text-[10px] opacity-80">若仍要建立另一筆，按下「建立工作」時會再次請您確認。</span>
+        </div>
+      `;
+    } else {
+      banner.className = 'p-2.5 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-300 dark:border-sky-800 text-[11px] text-sky-900 dark:text-sky-200 space-y-0.5';
+      banner.innerHTML = `
+        <div class="font-semibold">📥 已自內網「${escapeHtml(formType)}」自動帶入欄位${sheetNo ? `（單號：${escapeHtml(sheetNo)}）` : ''}${docNo ? ` ｜ 文號：${escapeHtml(docNo)}` : ''}</div>
+        <div class="text-[10px] opacity-90">已預判計畫、專業／子系統與預計完成日；請確認後按「建立工作」，系統將自動私訊通知該計畫<strong>計畫工程師</strong>指派承辦人。</div>
+      `;
+    }
+  }
+
+  modal.classList.remove('hidden');
+  showToast(`已從內網「${formType}」預填工作表單！`);
 }
 
 export function bindWorkEvents() {
@@ -1320,15 +1493,64 @@ export function bindWorkEvents() {
 
   // New Task Modal
   const taskModal = document.getElementById('modal-work-task');
-  const closeTaskModal = () => taskModal?.classList.add('hidden');
+  const clearSourceBanner = () => {
+    const form = document.getElementById('form-new-work-task');
+    if (form?.elements?.sourceFormType) form.elements.sourceFormType.value = '';
+    if (form?.elements?.sourceSheetNo) form.elements.sourceSheetNo.value = '';
+    if (form?.elements?.sourceDocNo) form.elements.sourceDocNo.value = '';
+    if (form?.elements?.sourceUrl) form.elements.sourceUrl.value = '';
+    const banner = document.getElementById('new-task-source-banner');
+    if (banner) {
+      banner.classList.add('hidden');
+      banner.innerHTML = '';
+    }
+  };
+  const closeTaskModal = () => {
+    clearSourceBanner();
+    taskModal?.classList.add('hidden');
+  };
   document.getElementById('btn-open-new-task')?.addEventListener('click', () => {
+    clearSourceBanner();
     populateNewTaskModalSelects();
     taskModal?.classList.remove('hidden');
+  });
+  document.getElementById('new-task-source-banner')?.addEventListener('click', e => {
+    const jumpBtn = e.target.closest('[data-jump-existing-task]');
+    if (!jumpBtn) return;
+    const tid = Number(jumpBtn.dataset.jumpExistingTask);
+    closeTaskModal();
+    activeWorkView = 'all';
+    selectedTaskId = tid;
+    renderWorkDashboard();
+    document.getElementById('work-detail-panel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   });
   document.getElementById('btn-close-new-task')?.addEventListener('click', closeTaskModal);
   document.getElementById('btn-cancel-new-task')?.addEventListener('click', closeTaskModal);
   taskModal?.addEventListener('click', e => {
     if (e.target === taskModal) closeTaskModal();
+  });
+
+  // Intranet Incoming Doc Bookmarklet Modal
+  const docSyncModal = document.getElementById('modal-doc-sync');
+  const closeDocSyncModal = () => docSyncModal?.classList.add('hidden');
+  document.getElementById('btn-open-doc-sync')?.addEventListener('click', () => {
+    const code = buildIntranetDocBookmarklet();
+    const link = document.getElementById('doc-bookmarklet-link');
+    const codeBox = document.getElementById('doc-bookmarklet-code');
+    if (link) link.href = code;
+    if (codeBox) codeBox.value = code;
+    docSyncModal?.classList.remove('hidden');
+  });
+  document.getElementById('btn-close-doc-sync')?.addEventListener('click', closeDocSyncModal);
+  document.getElementById('btn-close-doc-sync-footer')?.addEventListener('click', closeDocSyncModal);
+  docSyncModal?.addEventListener('click', e => {
+    if (e.target === docSyncModal) closeDocSyncModal();
+  });
+  document.getElementById('btn-copy-doc-bookmarklet')?.addEventListener('click', async () => {
+    const code = document.getElementById('doc-bookmarklet-code')?.value || '';
+    if (!code) return;
+    await navigator.clipboard.writeText(code).catch(() => {});
+    showToast('已複製內網來文／紀要同步書籤程式碼！');
   });
 
   document.getElementById('new-task-specialty')?.addEventListener('change', refreshNewTaskSubsystemOptions);
@@ -1337,7 +1559,7 @@ export function bindWorkEvents() {
     e.preventDefault();
     const fd = new FormData(e.target);
     const selAssignee = String(fd.get('assigneeSelect') || '');
-    const [aName = cachedWorkUser.displayName, aEmail = cachedWorkUser.email] = selAssignee ? selAssignee.split('||') : [];
+    const [aName = '', aEmail = ''] = selAssignee ? selAssignee.split('||') : ['', ''];
     const selDeputy = String(fd.get('deputySelect') || '');
     const [dName = '', dEmail = ''] = selDeputy ? selDeputy.split('||') : ['', ''];
     const payload = {
@@ -1351,19 +1573,34 @@ export function bindWorkEvents() {
       assigneeName: aName,
       assigneeEmail: aEmail,
       deputyName: dName,
-      deputyEmail: dEmail
+      deputyEmail: dEmail,
+      allowUnassigned: !aEmail,
+      sourceFormType: String(fd.get('sourceFormType') || '').trim(),
+      sourceSheetNo: String(fd.get('sourceSheetNo') || '').trim(),
+      sourceDocNo: String(fd.get('sourceDocNo') || '').trim(),
+      sourceUrl: String(fd.get('sourceUrl') || '').trim()
     };
-    const res = await fetch(`${PROXY_BASE_URL}/api/work`, {
+    let res = await fetch(`${PROXY_BASE_URL}/api/work`, {
       method: 'POST',
       headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload)
     });
-    const d = await res.json();
+    let d = await res.json();
+    if (res.status === 409 && d?.existingTask) {
+      if (!window.confirm(`${d.error}\n\n按「確定」仍強制建立重複工作，按「取消」返回。`)) {
+        return;
+      }
+      res = await fetch(`${PROXY_BASE_URL}/api/work`, {
+        method: 'POST',
+        headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ ...payload, forceDuplicateSource: true })
+      });
+      d = await res.json();
+    }
     if (!res.ok) {
       showToast(d?.error || '新增工作失敗');
       return;
     }
-    // 記住此登入者前次輸入的常用欄位，下次登錄免重選
     saveUserTaskDefaults({
       projectGroup: payload.projectGroup,
       specialty: payload.specialty,
@@ -1373,7 +1610,7 @@ export function bindWorkEvents() {
     });
     e.target.reset();
     closeTaskModal();
-    showToast(`已登錄工作 #${d.task.id}！`);
+    showToast(aEmail ? `已登錄工作 #${d.task.id}！` : `已建立待指派工作 #${d.task.id}，並通知計畫工程師分派！`);
     await loadWorkDashboard();
   });
 
@@ -1430,18 +1667,23 @@ export function bindWorkEvents() {
     }
   });
 
-  // Admin Work Settings Modal (Due-soon days + Teams Webhook)
+  // Admin Work Settings Modal (3-stage alerts + unassigned escalate days + Teams DM/Channel mode)
   const setModal = document.getElementById('modal-work-settings');
   const closeSetModal = () => setModal?.classList.add('hidden');
   document.getElementById('btn-open-work-settings')?.addEventListener('click', () => {
     const form = document.getElementById('form-work-settings');
     if (form) {
-      form.elements.dueSoonDays.value = String(cachedWorkSettings.dueSoonDays || 3);
+      if (form.elements.teamsMode) form.elements.teamsMode.value = cachedWorkSettings.teamsMode || 'dm';
+      if (form.elements.stage1Days) form.elements.stage1Days.value = String(cachedWorkSettings.stage1Days ?? 7);
+      if (form.elements.stage2Days) form.elements.stage2Days.value = String(cachedWorkSettings.stage2Days ?? 3);
+      if (form.elements.stage3Days) form.elements.stage3Days.value = String(cachedWorkSettings.stage3Days ?? 1);
+      if (form.elements.unassignedEscalateDays) form.elements.unassignedEscalateDays.value = String(cachedWorkSettings.unassignedEscalateDays ?? 1);
+      if (form.elements.instantNotify) form.elements.instantNotify.checked = cachedWorkSettings.instantNotify !== false;
     }
     const statusEl = document.getElementById('work-teams-status-hint');
     if (statusEl) {
       statusEl.textContent = cachedWorkSettings.teamsWebhookConfigured
-        ? '目前狀態：已設定 Teams Webhook（留空不變更，輸入新網址將覆蓋）'
+        ? '目前狀態：已設定 Teams Webhook（留空不變更，輸入新網址將覆蓋）；每日台灣時間 08:30 自動彙整推播。'
         : '目前狀態：尚未設定 Teams Webhook';
     }
     setModal?.classList.remove('hidden');
@@ -1457,7 +1699,12 @@ export function bindWorkEvents() {
     const fd = new FormData(e.target);
     const webhookVal = String(fd.get('teamsWebhookUrl') || '').trim();
     const payload = {
-      dueSoonDays: Number(fd.get('dueSoonDays') || 3)
+      teamsMode: String(fd.get('teamsMode') || 'dm'),
+      stage1Days: Number(fd.get('stage1Days') || 7),
+      stage2Days: Number(fd.get('stage2Days') || 3),
+      stage3Days: Number(fd.get('stage3Days') ?? 1),
+      unassignedEscalateDays: Number(fd.get('unassignedEscalateDays') || 1),
+      instantNotify: Boolean(e.target.elements.instantNotify?.checked)
     };
     if (webhookVal) payload.teamsWebhookUrl = webhookVal;
     const res = await fetch(`${PROXY_BASE_URL}/api/work/settings`, {
@@ -1472,12 +1719,12 @@ export function bindWorkEvents() {
     }
     if (d.settings) cachedWorkSettings = d.settings;
     closeSetModal();
-    showToast('已更新工作控管參數！');
+    showToast('已更新三階段預警與 Teams 通知參數！');
     renderWorkDashboard();
   });
 
   const triggerTeams = async isTest => {
-    showToast(isTest ? '正在發送 Teams 測試推播...' : '正在發送今日逾期預警至 Teams...');
+    showToast(isTest ? '正在發送 Teams 測試私訊...' : '正在發送今日彙整預警至 Teams...');
     const res = await fetch(`${PROXY_BASE_URL}/api/work/notify-teams`, {
       method: 'POST',
       headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
@@ -1488,11 +1735,15 @@ export function bindWorkEvents() {
       showToast(d?.error || 'Teams 推播失敗');
       return;
     }
-    showToast(
-      d.skipped
-        ? '今日無即將逾期或已逾期工作，略過推播'
-        : `Teams 推播成功！（已逾期 ${d.overdueCount || 0} 件、即將逾期 ${d.dueSoonCount || 0} 件）`
-    );
+    if (d.skipped) {
+      showToast('今日無須提醒或升級之工作，略過推播');
+    } else if (d.mode === 'dm' && isTest) {
+      showToast(`已發送測試私訊給 ${d.recipientEmail}！請至 Teams 流程機器人查看。`);
+    } else if (d.mode === 'dm') {
+      showToast(`Teams 私訊發送完成！共 ${d.sentCount || 0} 人（逾期 ${d.overdueCount || 0}、預警 ${d.dueSoonCount || 0}、升級 ${d.escalatedCount || 0}）`);
+    } else {
+      showToast(`Teams 推播成功！（已逾期 ${d.overdueCount || 0} 件、即將逾期 ${d.dueSoonCount || 0} 件）`);
+    }
   };
   document.getElementById('btn-test-teams-push')?.addEventListener('click', () => triggerTeams(true));
   document.getElementById('btn-send-teams-now')?.addEventListener('click', () => triggerTeams(false));

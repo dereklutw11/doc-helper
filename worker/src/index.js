@@ -250,7 +250,7 @@ async function handleGeminiProxy(request, env, corsHeaders) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const allowedOrigins = getAllowedOrigins(env);
     const origin = request.headers.get('Origin') || '';
     const { isAllowed, headers: corsHeaders } = buildCorsHeaders(origin, allowedOrigins);
@@ -310,7 +310,7 @@ export default {
       }
 
       if (pathname === '/api/work' || pathname.startsWith('/api/work/')) {
-        return await handleWorkRequest(request, env, corsHeaders, auth.user);
+        return await handleWorkRequest(request, env, corsHeaders, auth.user, ctx);
       }
 
       if (pathname === '/') {

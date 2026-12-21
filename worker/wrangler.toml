@@ -3,8 +3,8 @@ main = "src/index.js"
 compatibility_date = "2026-01-01"
 
 [triggers]
-# 週一至週五台灣時間 08:30 (UTC 00:30) 自動檢查即將逾期／已逾期工作並推播至 Microsoft Teams
-crons = ["30 0 * * 1-5"]
+# 每日台灣時間 08:30 (UTC 00:30) 自動檢查即將逾期／已逾期與待指派逾時工作並推播至 Microsoft Teams（配合同仁輪班）
+crons = ["30 0 * * *"]
 
 [vars]
 # 允許存取的前端來源白名單（半形逗號分隔，含公司內網 MIS 網域供本機書籤同步）

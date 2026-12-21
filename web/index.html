@@ -703,6 +703,10 @@
           <i class="ph-bold ph-plus"></i>
           <span>登錄／指派工作</span>
         </button>
+        <button type="button" id="btn-open-doc-sync" class="px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-brand-600 text-stone-700 dark:text-stone-200 text-xs font-medium flex items-center gap-1 transition">
+          <i class="ph ph-bookmark-simple"></i>
+          <span>內網公文書籤</span>
+        </button>
         <button type="button" id="btn-open-work-subsystems" class="hidden px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-brand-600 text-stone-700 dark:text-stone-200 text-xs font-medium flex items-center gap-1 transition">
           <i class="ph ph-tree-structure"></i>
           <span>子系統管理</span>
@@ -1249,6 +1253,11 @@
         <button type="button" id="btn-close-new-task" class="px-2 py-1 rounded-md text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800 text-sm">✕</button>
       </div>
       <form id="form-new-work-task" class="space-y-3 text-xs">
+        <input type="hidden" name="sourceFormType" value="" />
+        <input type="hidden" name="sourceSheetNo" value="" />
+        <input type="hidden" name="sourceDocNo" value="" />
+        <input type="hidden" name="sourceUrl" value="" />
+        <div id="new-task-source-banner" class="hidden p-2.5 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-300 dark:border-sky-800 text-[11px] text-sky-900 dark:text-sky-200 space-y-1"></div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <div class="flex flex-col gap-1">
             <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">計畫 *</span>
@@ -1276,7 +1285,7 @@
         </label>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div class="flex flex-col gap-1">
-            <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">承辦工程師 *</span>
+            <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">承辦工程師（可留空待分派）</span>
             <select id="new-task-assignee" name="assigneeSelect" class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950"></select>
           </div>
           <div class="flex flex-col gap-1">
@@ -1318,18 +1327,56 @@
         <button type="button" id="btn-close-work-settings" class="px-2 py-1 rounded-md text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800 text-sm">✕</button>
       </div>
       <form id="form-work-settings" class="space-y-3 text-xs">
-        <label class="flex flex-col gap-1">
-          <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">即將逾期提醒門檻（到期前幾天亮橘燈）</span>
-          <input type="number" name="dueSoonDays" min="1" max="30" value="3" class="w-32 px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <label class="flex flex-col gap-1">
+            <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">Teams 通知模式</span>
+            <select name="teamsMode" class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950">
+              <option value="dm">1 對 1 流程機器人私訊（推薦，不洗版）</option>
+              <option value="channel">群組頻道廣播（舊模式）</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">待指派逾時升級（工作天）</span>
+            <input type="number" name="unassignedEscalateDays" min="1" max="14" value="1" class="w-full px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+          </label>
+        </div>
+        <div class="p-2.5 rounded-lg bg-stone-50 dark:bg-stone-800/40 border border-stone-200/80 dark:border-stone-700 space-y-2">
+          <div class="text-[11px] font-semibold text-stone-700 dark:text-stone-200">三階段預警天數設定（可自由調整）</div>
+          <div class="grid grid-cols-3 gap-2">
+            <label class="flex flex-col gap-0.5">
+              <span class="text-[10px] text-amber-700 dark:text-amber-300">階段 1（承辦＋代理）</span>
+              <input type="number" name="stage1Days" min="1" max="60" value="7" class="px-2 py-1 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+            </label>
+            <label class="flex flex-col gap-0.5">
+              <span class="text-[10px] text-orange-700 dark:text-orange-300">階段 2（＋計畫工程師）</span>
+              <input type="number" name="stage2Days" min="1" max="60" value="3" class="px-2 py-1 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+            </label>
+            <label class="flex flex-col gap-0.5">
+              <span class="text-[10px] text-rose-700 dark:text-rose-300">階段 3（＋經理＋副理）</span>
+              <input type="number" name="stage3Days" min="0" max="60" value="1" class="px-2 py-1 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+            </label>
+          </div>
+          <p class="text-[10px] text-stone-400">已逾期工作固定納入階段 3 通知全層級主管；清單橘燈門檻同步採階段 2 天數。</p>
+        </div>
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" name="instantNotify" checked class="accent-brand-600 rounded" />
+          <span class="text-[11px] font-medium text-stone-700 dark:text-stone-200">啟用即時事件私訊（指派工作、待指派來文、送審、展延、核准／退回）</span>
         </label>
         <div class="space-y-1">
           <label class="flex flex-col gap-1">
-            <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">Microsoft Teams Incoming Webhook / Power Automate 網址</span>
-            <input type="url" name="teamsWebhookUrl" placeholder="https://...office.com/... 或 https://...logic.azure.com/..." class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono text-[11px]" />
+            <span class="text-[11px] font-medium text-stone-600 dark:text-stone-300">Microsoft Teams Power Automate / Webhook 網址</span>
+            <input type="url" name="teamsWebhookUrl" placeholder="https://...logic.azure.com/... 或 https://...powerplatform.com/..." class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono text-[11px]" />
           </label>
-          <p id="work-teams-status-hint" class="text-[10px] text-stone-400">設定後，系統將於每週一至五 08:30 自動推播即將逾期與已逾期工作至 Teams 頻道。</p>
+          <p id="work-teams-status-hint" class="text-[10px] text-stone-400">設定後，系統將於每日台灣時間 08:30 自動彙整私訊（配合同仁輪班）。</p>
+          <details class="rounded-md bg-stone-50 dark:bg-stone-800/40 border border-stone-200/70 dark:border-stone-700 px-2.5 py-1.5 text-[10px] text-stone-600 dark:text-stone-300">
+            <summary class="cursor-pointer font-semibold text-brand-700 dark:text-brand-400">查看 Power Automate 1 對 1 私訊欄位公式</summary>
+            <div class="pt-1.5 space-y-1 font-mono select-all">
+              <div>Recipient：triggerBody()?['recipientEmail']</div>
+              <div>訊息：triggerBody()?['message']</div>
+            </div>
+          </details>
           <div class="flex items-center gap-2 pt-1">
-            <button type="button" id="btn-test-teams-push" class="px-2.5 py-1 rounded-md bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 text-stone-700 dark:text-stone-200 text-[11px] font-medium">測試 Teams 連線</button>
+            <button type="button" id="btn-test-teams-push" class="px-2.5 py-1 rounded-md bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 text-stone-700 dark:text-stone-200 text-[11px] font-medium">寄測試私訊給我</button>
             <button type="button" id="btn-send-teams-now" class="px-2.5 py-1 rounded-md bg-amber-100 dark:bg-amber-900/50 hover:bg-amber-200 text-amber-900 dark:text-amber-200 text-[11px] font-semibold">立即推播今日預警</button>
           </div>
         </div>
@@ -1369,6 +1416,34 @@
       <div id="manage-subsystems-list" class="max-h-64 overflow-y-auto custom-scrollbar space-y-1.5 text-xs"></div>
       <div class="flex justify-end pt-1">
         <button type="button" id="btn-done-work-subsystems" class="px-3.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 text-xs text-stone-600 dark:text-stone-300">完成關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Intranet Incoming Doc / Meeting Memo Bookmarklet Sync Modal -->
+  <div id="modal-doc-sync" class="hidden fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-stone-900 rounded-xl shadow-2xl w-full max-w-lg border border-stone-200 dark:border-stone-800 p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-stone-200 dark:border-stone-800 pb-3">
+        <h3 class="text-sm font-bold text-stone-900 dark:text-stone-100">內網來文單／洽公紀要一鍵建單書籤</h3>
+        <button type="button" id="btn-close-doc-sync" class="px-2 py-1 rounded-md text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800 text-sm">✕</button>
+      </div>
+      <ol class="text-xs text-stone-600 dark:text-stone-300 list-decimal pl-5 space-y-1.5 leading-relaxed">
+        <li>將下方綠色按鈕<strong>拖曳至瀏覽器書籤列</strong>（或按「複製書籤程式碼」手動新增書籤網址）。</li>
+        <li>在公司內網 <code>ona.ceci.com.tw</code> 開啟任一張<strong>「來文單」</strong>或<strong>「洽公／會議／電話紀要」</strong>。</li>
+        <li>點擊書籤列上的按鈕，系統會自動擷取計畫編號、主旨、摘要結論、應結案時間、單號與原文連結，導回此頁預填建立工作，並自動通知該計畫<strong>計畫工程師</strong>分派。</li>
+      </ol>
+      <div class="flex items-center justify-center py-2">
+        <a id="doc-bookmarklet-link" href="#" class="px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-sm cursor-grab">📥 匯入來文／紀要</a>
+      </div>
+      <div class="space-y-1">
+        <div class="flex items-center justify-between text-[11px] text-stone-500">
+          <span>手動複製書籤程式碼（若拖曳被擋）</span>
+          <button type="button" id="btn-copy-doc-bookmarklet" class="text-brand-700 dark:text-brand-400 hover:underline font-semibold">複製書籤程式碼</button>
+        </div>
+        <textarea id="doc-bookmarklet-code" readonly rows="3" class="w-full p-2 rounded-md border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 font-mono text-[10px] text-stone-600 dark:text-stone-400 resize-none"></textarea>
+      </div>
+      <div class="flex justify-end pt-1">
+        <button type="button" id="btn-close-doc-sync-footer" class="px-3.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 text-xs text-stone-600 dark:text-stone-300">關閉</button>
       </div>
     </div>
   </div>
