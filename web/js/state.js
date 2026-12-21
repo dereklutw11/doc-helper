@@ -15,7 +15,9 @@ export function createEmptyModeWorkspace() {
 
 export const appState = {
   currentMode: 'official',     // 'official' (公文) | 'review' (審查) | 'minutes' (紀錄)
-  officialSubType: 'auto',     // 'auto' | 'letter' | 'memo'
+  officialSubType: 'auto',     // 'auto' | 'letter' | 'memo' | 'memorandum' | 'meeting_notice'
+  minutesFormat: 'formal',     // 'formal' (正式會議紀錄) | 'company_memo' (公司洽公／會議／電話紀要)
+  exportIncludeInternalNote: false, // 匯出 Word/PDF 時是否附印內部「簽稿說明」
   reviewDocType: 'auto',       // 'auto' | 'construction' | 'quality' | 'catalog' | 'safety' | 'general'
   activeResultTab: 'improved', // 'improved' | 'typos' | 'issues' | 'transcript'
   minutesInputMode: 'text',    // 'text' | 'audio'（紀錄模式專用雙來源切換，預設左側「貼上文字／檔案」）

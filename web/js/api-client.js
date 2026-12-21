@@ -22,6 +22,7 @@ export function parseMultipleUrls(rawStr) {
 export function buildInspectionPayload({
   currentMode,
   officialSubType = 'auto',
+  minutesFormat = 'formal',
   reviewDocType = 'auto',
   currentSpec,
   combinedMainText,
@@ -73,45 +74,81 @@ export function buildInspectionPayload({
 5. 於 \`improvedText\` 輸出整理後的純文字版審查意見總表摘要（方便複製貼上）。`;
   } else if (currentMode === 'official') {
     const priorDocRule =
-      hasAnyImage && combinedMainText
-        ? `\n4. 【前案截圖參照＋變更說明生稿規則】：使用者同時提供了「先前已核定公文／簽辦／計畫組織表單截圖」與「本次變更說明文字」。請務必先高精度讀取圖片中的原核定文號、原核定日期、原計畫名稱、原受文者／組織名單與體例，再將文字欄位的本次變更／新增事項自然整合，直接撰擬一份可直接發出的新版正式公文（主動帶入前次核定文號作為依據）！`
+      (hasAnyImage || hasAnyPdf || /原核定|變更項目|沿用|前案/.test(combinedMainText)) && combinedMainText
+        ? `\n4. 【以舊檔變更生稿與差異對照規則】：若使用者提供了「先前已核定公文／表單截圖或檔案」與「本次變更說明」，請務必先高精度讀取原核定文號、日期、計畫名稱與名單，整合成新版完整表單，並務必於 \`revisionDiff\` 陣列列出每一欄位的「原案內容 (\`previousVal\`) vs 新版內容 (\`updatedVal\`)」與 \`changeType\`（沿用／異動／新增／刪除）。`
         : '';
 
+    const commonOcrRule = `抓出所有錯別字、語境同音字（含圖片 OCR 二次複核：陳請核示≠陳請核心、擬辦≠擬版、鈞長≠均長、私事待辦≠私事代辦、計畫≠計晝、請查照、請鑒核），逐一列入 typos 與 issues 陣列。省道路線維持「台」字；圖片國安審查（國旗放行、攔截中共殲-10/20鴨翼與基地標示）。`;
+
     if (officialSubType === 'letter') {
-      modeSpecificPrompt = `【功能：公文 — 對外函稿】
-請依照行政院《文書處理手冊》正式對外函稿格式進行檢核或生成：
-1. 抓出所有錯別字、語境同音字（含圖片 OCR 二次複核：結語必為「請查照」「請鑒核」「陳請核示」，常見誤讀必校對：陳請核示≠陳請核心、擬辦≠擬版、鈞長≠均長、私事待辦≠私事代辦、計畫≠計晝）、上下行稱謂與期望語錯誤，逐一列入 typos 與 issues 陣列。
-2. 於 improvedText 產出完整正式函稿，【務必使用 \\n 明確分段換行】：
-受文者：...
-主旨：...
-
-說明：
-一、...
-二、...
-
-正本：...
-副本：...
-3. 省道路線維持「台」字（台9線）；圖片國安審查（國旗放行、攔截中共殲-10/20鴨翼與基地標示）。${priorDocRule}`;
+      modeSpecificPrompt = `【功能：公文 — 公司「函(書函)稿」】
+1. ${commonOcrRule}
+2. 務必完整填寫 \`companyForm\`（\`formType: "letter"\`, \`formTitle: "函(書函)稿"\`），省略公司系統自動帶入欄位（發文日期、發文字號、聯絡電話／地址），\`fields\` 依序包含：
+   - \`{ key: "internalNote", label: "簽稿說明", isInternal: true }\`（自動代擬簡要內部呈核說明，明確標註供內部簽核用）
+   - \`{ key: "docType", label: "文別", isInternal: false }\`（填「函」或「書函」）
+   - \`{ key: "attachments", label: "發文附件", isInternal: false }\`
+   - \`{ key: "to", label: "正本", isInternal: false }\`
+   - \`{ key: "cc", label: "副本", isInternal: false }\`
+   - \`{ key: "subject", label: "主旨", isInternal: false }\`
+   - \`{ key: "body", label: "說明", isInternal: false }\`（條列使用 \\n 換行）
+3. 同步於 \`improvedText\` 輸出對應純文字版（含清楚換行）。${priorDocRule}`;
     } else if (officialSubType === 'memo') {
-      modeSpecificPrompt = `【功能：公文 — 內部簽辦】
-請依照行政院《文書處理手冊》機關內部三段式簽稿體例進行檢核或生成：
-1. 抓出所有錯別字、語境同音字（含圖片 OCR 二次複核：結語必為「陳請核示」「陳請鑒核」「敬陳核奪」，絕不可誤植為「陳請核心」）、公文語病（如誤用「簽呈」、「層報」）與法規依據缺漏，逐一列入 typos 與 issues 陣列。
-2. 於 improvedText 產出標準三段式簽稿，【務必使用 \\n 明確分段換行】：
-主旨：...
-
-說明：
-一、...
-二、...
-
-擬辦：...
-3. 省道路線維持「台」字（台9線）；圖片國安審查（國旗放行、攔截中共殲-10/20鴨翼與基地標示）。${priorDocRule}`;
+      modeSpecificPrompt = `【功能：公文 — 公司「簽辦單」】
+1. ${commonOcrRule}
+2. 務必完整填寫 \`companyForm\`（\`formType: "memo"\`, \`formTitle: "簽辦單"\`），\`fields\` 依序包含：
+   - \`{ key: "subject", label: "主旨", isInternal: false }\`
+   - \`{ key: "body", label: "說明", isInternal: false }\`（條列使用 \\n 換行）
+   - \`{ key: "action", label: "擬辦", isInternal: false }\`（結語如「陳請核示」「陳請鑒核」）
+3. 同步於 \`improvedText\` 輸出對應純文字版（含清楚換行）。${priorDocRule}`;
+    } else if (officialSubType === 'memorandum') {
+      modeSpecificPrompt = `【功能：公文 — 公司「備忘錄稿」】
+1. ${commonOcrRule}
+2. 務必完整填寫 \`companyForm\`（\`formType: "memorandum"\`, \`formTitle: "備忘錄稿"\`），\`fields\` 依序包含：
+   - \`{ key: "internalNote", label: "簽稿說明", isInternal: true }\`（必填：自動代擬內部呈核說明）
+   - \`{ key: "replyRequired", label: "需受文者回覆", isInternal: false }\`（填「是」或「否」，視需求註明期限）
+   - \`{ key: "to", label: "正本", isInternal: false }\`
+   - \`{ key: "cc", label: "副本", isInternal: false }\`
+   - \`{ key: "attachments", label: "發文附件", isInternal: false }\`
+   - \`{ key: "subject", label: "主旨", isInternal: false }\`
+   - \`{ key: "body", label: "說明", isInternal: false }\`（條列使用 \\n 換行）
+3. 同步於 \`improvedText\` 輸出對應純文字版（含清楚換行）。${priorDocRule}`;
+    } else if (officialSubType === 'meeting_notice') {
+      modeSpecificPrompt = `【功能：公文 — 公司「開會通知單稿」】
+1. ${commonOcrRule}
+2. 務必完整填寫 \`companyForm\`（\`formType: "meeting_notice"\`, \`formTitle: "開會通知單稿"\`），\`fields\` 依序包含：
+   - \`{ key: "internalNote", label: "簽稿說明", isInternal: true }\`（自動代擬內部呈核說明）
+   - \`{ key: "externalSend", label: "對外發文", isInternal: false }\`（填「是」或「否」）
+   - \`{ key: "meetingTitle", label: "會議主題", isInternal: false }\`
+   - \`{ key: "meetingTime", label: "開會時間", isInternal: false }\`
+   - \`{ key: "meetingPlace", label: "開會地點", isInternal: false }\`
+   - \`{ key: "host", label: "主持人", isInternal: false }\`
+   - \`{ key: "attendees", label: "出列席人員", isInternal: false }\`
+   - \`{ key: "notes", label: "備註", isInternal: false }\`
+3. 同步於 \`improvedText\` 輸出對應純文字版（含清楚換行）。${priorDocRule}`;
     } else {
-      modeSpecificPrompt = `【功能：公文 — 自動判斷（對外函稿／內部簽辦）】
-請先自動判別使用者需求屬於「對外函稿」（有受文機關／廠商、請查照、檢送、正副本等）或「內部簽辦」（陳請核示、內部簽核、請長官核准、主旨／說明／擬辦三段式）：
-1. 抓出所有錯別字、語境同音字（含圖片 OCR 二次複核：結語必為「陳請核示」「陳請鑒核」「請查照」，絕不可誤植為「陳請核心」）、稱謂與法規依據缺漏，逐一列入 typos 與 issues 陣列。
-2. 於 improvedText 產出對應體例之完整正式公文（對外函稿含受文者、主旨、說明、正副本；內部簽辦含主旨、說明、擬辦），【務必使用 \\n 明確分段換行】，並在 summary 開頭註明本次判別體例（【對外函稿】或【內部簽辦】）。
-3. 省道路線維持「台」字（台9線）；圖片國安審查（國旗放行、攔截中共殲-10/20鴨翼與基地標示）。${priorDocRule}`;
+      modeSpecificPrompt = `【功能：公文 — 自動判斷公司 4 種創稿表單（函(書函)稿／簽辦單／備忘錄稿／開會通知單稿）】
+請先自動判別屬於哪一種公司表單：
+- 有對外受文者／檢送／請查照 → \`letter\`（函(書函)稿：含內部簽稿說明、文別、發文附件、正本、副本、主旨、說明）
+- 內部陳請核示／簽核 → \`memo\`（簽辦單：主旨、說明、擬辦）
+- 公司內部或特定對象備忘聯繫 → \`memorandum\`（備忘錄稿：含內部簽稿說明、需受文者回覆、正本、副本、發文附件、主旨、說明）
+- 召開會議通知 → \`meeting_notice\`（開會通知單稿：含內部簽稿說明、對外發文、會議主題、開會時間、開會地點、主持人、出列席人員、備註）
+1. ${commonOcrRule}
+2. 務必完整填寫 \`companyForm\`（含對應 \`formType\`、\`formTitle\` 與 \`fields\` 陣列；含「簽稿說明」者務必標記 \`isInternal: true\` 並自動代擬簡要呈核說明），並於 \`summary\` 開頭註明判別表單類型。
+3. 同步於 \`improvedText\` 輸出對應純文字版（含清楚換行）。${priorDocRule}`;
     }
+  } else if (minutesFormat === 'company_memo') {
+    modeSpecificPrompt = `【功能：紀錄 — 公司「洽公／會議／電話紀要」】
+1. 抓出原稿與圖片中所有錯別字、語境同音字（列入 typos 與 issues）。
+2. 務必完整填寫 \`companyForm\`（\`formType: "company_memo"\`, \`formTitle: "洽公／會議／電話紀要"\`），\`fields\` 依序包含：
+   - \`{ key: "memoType", label: "種類", isInternal: false }\`（填「洽公」「會議」或「電話」）
+   - \`{ key: "subject", label: "主旨", isInternal: false }\`
+   - \`{ key: "time", label: "時間", isInternal: false }\`
+   - \`{ key: "place", label: "地點", isInternal: false }\`
+   - \`{ key: "host", label: "主持人", isInternal: false }\`
+   - \`{ key: "participants", label: "人員", isInternal: false }\`
+   - \`{ key: "summary", label: "摘要／結論", isInternal: false }\`（清楚條列並標註權責單位與期限）
+   - \`{ key: "action", label: "擬辦", isInternal: false }\`
+3. 同步於 \`improvedText\` 輸出對應純文字版（含清楚換行）。省道路線維持「台」字；圖片國安審查。`;
   } else {
     modeSpecificPrompt = `【功能：會議紀錄（${currentSpec.tag}）】
 請依照行政院《文書處理手冊》標準會議紀錄格式進行整理與檢核：
@@ -289,6 +326,41 @@ ${combinedMainText || (hasAnyPdf ? '（已夾帶 PDF 技術文件，請完整閱
               }
             }
           },
+          companyForm: {
+            type: 'OBJECT',
+            description: '公司創稿表單與洽公紀要專用之結構化欄位資料（供分欄編輯與一鍵複製）',
+            properties: {
+              formType: { type: 'STRING' },
+              formTitle: { type: 'STRING' },
+              fields: {
+                type: 'ARRAY',
+                items: {
+                  type: 'OBJECT',
+                  properties: {
+                    key: { type: 'STRING' },
+                    label: { type: 'STRING' },
+                    value: { type: 'STRING' },
+                    isInternal: { type: 'BOOLEAN' }
+                  },
+                  required: ['key', 'label', 'value', 'isInternal']
+                }
+              }
+            }
+          },
+          revisionDiff: {
+            type: 'ARRAY',
+            description: '以舊檔變更生稿時之原案沿用 vs 本次異動欄位對照表',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                field: { type: 'STRING' },
+                previousVal: { type: 'STRING' },
+                updatedVal: { type: 'STRING' },
+                changeType: { type: 'STRING' }
+              },
+              required: ['field', 'previousVal', 'updatedVal', 'changeType']
+            }
+          },
           procurementNote: { type: 'STRING' }
         },
         required: [
@@ -308,24 +380,60 @@ ${combinedMainText || (hasAnyPdf ? '（已夾帶 PDF 技術文件，請完整閱
   };
 }
 
-export function buildRefinementPayload({ currentMode, currentSpec, currentText, instruction, historyMessages = [] }) {
+export function buildRefinementPayload({ currentMode, currentSpec, currentText, instruction, historyMessages = [], companyForm = null }) {
   const modeLabel = currentMode === 'official' ? '正式公文' : currentMode === 'review' ? '計畫審查意見表' : '會議紀錄';
   const recentTurns = historyMessages
     .slice(-6)
     .map(m => `${m.role === 'user' ? '使用者指示' : '修訂摘要'}：${m.text}`)
     .join('\n');
+  const formBlock = companyForm?.fields?.length
+    ? `\n【目前結構化表單欄位 JSON（請同步更新對應欄位值並回傳完整 companyForm）】：\n${JSON.stringify(companyForm)}\n`
+    : '';
 
   const prompt = `請依據使用者的修訂指示，調整目前的【${modeLabel}】內容。
 【嚴格要求】：
 1. 保留標準公文體例與清晰分段換行（\\n），絕不可將主旨、說明、擬辦擠在同一行。
 2. 省道路線維持「台」字（如台9線），符合台灣公務用語與法律統一用字。
-3. 僅輸出 JSON，包含修正後的完整文稿 improvedText 與本次修訂簡要說明 summaryNote。
+3. 僅輸出 JSON，包含修正後的完整文稿 improvedText、本次修訂簡要說明 summaryNote${companyForm?.fields?.length ? '，以及同步更新後的 companyForm' : ''}。
 
 ${recentTurns ? `【先前修訂紀錄】：\n${recentTurns}\n\n` : ''}【目前文稿】：
 ${currentText}
-
+${formBlock}
 【本次使用者修訂指示】：
 ${instruction}`;
+
+  const schemaProps = {
+    improvedText: {
+      type: 'STRING',
+      description: '修訂後的完整公文內容，必須使用換行字元(\\n)清楚分段與條列。'
+    },
+    summaryNote: {
+      type: 'STRING',
+      description: '簡要說明本次依據指示調整的重點（30字內）。'
+    }
+  };
+  if (companyForm?.fields?.length) {
+    schemaProps.companyForm = {
+      type: 'OBJECT',
+      properties: {
+        formType: { type: 'STRING' },
+        formTitle: { type: 'STRING' },
+        fields: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              key: { type: 'STRING' },
+              label: { type: 'STRING' },
+              value: { type: 'STRING' },
+              isInternal: { type: 'BOOLEAN' }
+            },
+            required: ['key', 'label', 'value', 'isInternal']
+          }
+        }
+      }
+    };
+  }
 
   return {
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
@@ -334,16 +442,7 @@ ${instruction}`;
       responseMimeType: 'application/json',
       responseSchema: {
         type: 'OBJECT',
-        properties: {
-          improvedText: {
-            type: 'STRING',
-            description: '修訂後的完整公文內容，必須使用換行字元(\\n)清楚分段與條列。'
-          },
-          summaryNote: {
-            type: 'STRING',
-            description: '簡要說明本次依據指示調整的重點（30字內）。'
-          }
-        },
+        properties: schemaProps,
         required: ['improvedText', 'summaryNote']
       }
     }

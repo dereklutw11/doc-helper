@@ -24,6 +24,92 @@ const MIME_TYPES = new Map([
   ['.woff2', 'font/woff2']
 ]);
 
+function assert(cond, msg) {
+  if (!cond) {
+    throw new Error(`E2E assertion failed: ${msg}`);
+  }
+}
+
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) {
+    c ^= buf[i];
+    for (let k = 0; k < 8; k++) {
+      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+/**
+ * Pure-Node ZIP (STORE) builder to synthesize a real minimal .xlsx workbook in memory for E2E testing.
+ */
+function buildStoredZip(entries) {
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+  for (const [name, content] of entries) {
+    const nameBuf = Buffer.from(name, 'utf8');
+    const dataBuf = Buffer.isBuffer(content) ? content : Buffer.from(content, 'utf8');
+    const crc = crc32(dataBuf);
+
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0, 6);
+    local.writeUInt16LE(0, 8);
+    local.writeUInt16LE(0, 10);
+    local.writeUInt16LE(0, 12);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(dataBuf.length, 18);
+    local.writeUInt32LE(dataBuf.length, 22);
+    local.writeUInt16LE(nameBuf.length, 26);
+    local.writeUInt16LE(0, 28);
+    localParts.push(local, nameBuf, dataBuf);
+
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(0, 8);
+    central.writeUInt16LE(0, 10);
+    central.writeUInt16LE(0, 12);
+    central.writeUInt16LE(0, 14);
+    central.writeUInt32LE(crc, 16);
+    central.writeUInt32LE(dataBuf.length, 20);
+    central.writeUInt32LE(dataBuf.length, 24);
+    central.writeUInt16LE(nameBuf.length, 28);
+    central.writeUInt16LE(0, 30);
+    central.writeUInt16LE(0, 32);
+    central.writeUInt16LE(0, 34);
+    central.writeUInt16LE(0, 36);
+    central.writeUInt32LE(0, 38);
+    central.writeUInt32LE(offset, 42);
+    centralParts.push(central, nameBuf);
+
+    offset += local.length + nameBuf.length + dataBuf.length;
+  }
+  const cdSize = centralParts.reduce((acc, b) => acc + b.length, 0);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(0, 4);
+  eocd.writeUInt16LE(0, 6);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(cdSize, 12);
+  eocd.writeUInt32LE(offset, 16);
+  eocd.writeUInt16LE(0, 20);
+  return Buffer.concat([...localParts, ...centralParts, eocd]);
+}
+
+function buildMinimalXlsxBuffer() {
+  return buildStoredZip([
+    ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8"?><workbook><sheets><sheet name="停電組別" sheetId="1"/></sheets></workbook>'],
+    ['xl/sharedStrings.xml', '<?xml version="1.0" encoding="UTF-8"?><sst><si><t>測試輪流停電組別A</t></si><si><t>A組</t></si></sst>'],
+    ['xl/worksheets/sheet1.xml', '<?xml version="1.0" encoding="UTF-8"?><worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row></sheetData></worksheet>']
+  ]);
+}
+
 function parseCloudflareHeaders(headersPath) {
   const result = {};
   if (!fs.existsSync(headersPath)) return result;
@@ -53,8 +139,8 @@ function startStaticServer(headers) {
       let relPath = decodeURIComponent(reqUrl.pathname);
       if (relPath === '/') relPath = '/index.html';
       if (relPath.startsWith('/cdn-cgi/')) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end('{}');
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ email: 'e2e@example.com' }));
         return;
       }
       const filePath = path.resolve(WEB_DIR, `.${relPath}`);
@@ -87,13 +173,24 @@ async function main() {
       ? createRequire(path.join(process.env.PLAYWRIGHT_DIR, 'package.json'))('playwright')
       : await import('playwright');
     const { chromium } = pw;
-    browser = await chromium.launch({ headless: true });
+
+    const launchOpts = { headless: true };
+    const macChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+    if (process.env.CHROME_PATH && fs.existsSync(process.env.CHROME_PATH)) {
+      launchOpts.executablePath = process.env.CHROME_PATH;
+    } else if (!process.env.CI && fs.existsSync(macChrome)) {
+      launchOpts.executablePath = macChrome;
+    }
+
+    browser = await chromium.launch(launchOpts);
     const context = await browser.newContext();
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
     const page = await context.newPage();
 
     const cspViolations = [];
     const pageErrors = [];
     const failedAssets = [];
+    let lastAiRequestBody = null;
 
     await page.addInitScript(() => {
       window.__cspViolations = [];
@@ -130,20 +227,200 @@ async function main() {
       }
     });
 
-    await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 });
-    await page.waitForTimeout(1500);
+    // Mock Worker API endpoints so E2E runs cleanly without real auth/AI secrets
+    await page.route('https://doc-ai-proxy.derek-lutw11.workers.dev/**', async route => {
+      const reqUrl = route.request().url();
+      const method = route.request().method();
 
+      if (reqUrl.includes('/api/projects/me')) {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ role: 'engineer', canViewWork: false, canViewProjects: false, canManagePermissions: false })
+        });
+      }
+      if (reqUrl.includes('/api/history') && method === 'GET') {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ items: [], storage: 'd1' })
+        });
+      }
+      if (reqUrl.includes('/api/history') && method === 'POST') {
+        return route.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: JSON.stringify({ id: 'mock-hist-1' })
+        });
+      }
+      if (reqUrl.includes('/api/specs') && method === 'GET') {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            specs: [
+              { id: 101, projectTag: '測試標案A', title: '技術規範第一章', fileName: 'specA1.pdf', charCount: 2400, version: 1, uploadedBy: 'e2e@example.com', uploadedByName: '測試員', updatedAt: '2026-12-20T01:00:00.000Z' },
+              { id: 102, projectTag: '測試標案A', title: '技術規範第二章', fileName: 'specA2.pdf', charCount: 3100, version: 2, uploadedBy: 'e2e@example.com', uploadedByName: '測試員', updatedAt: '2026-12-21T01:00:00.000Z' },
+              { id: 201, projectTag: '測試標案B', title: '施工規範', fileName: 'specB1.pdf', charCount: 1500, version: 1, uploadedBy: 'e2e@example.com', uploadedByName: '測試員', updatedAt: '2026-12-19T01:00:00.000Z' }
+            ],
+            recentProjects: ['測試標案A', '測試標案B'],
+            allProjects: [
+              { projectTag: '測試標案A', count: 2, lastUpdatedAt: '2026-12-21T01:00:00.000Z' },
+              { projectTag: '測試標案B', count: 1, lastUpdatedAt: '2026-12-19T01:00:00.000Z' }
+            ]
+          })
+        });
+      }
+      if (method === 'POST' && /workers\.dev\/?$/.test(reqUrl)) {
+        lastAiRequestBody = JSON.parse(route.request().postData() || '{}');
+        const mockParsed = {
+          score: 96,
+          status: '合規通過',
+          openingGreeting: '已完成 E2E 模擬檢核',
+          summary: '【函(書函)稿】已完成公司表單欄位產出與舊案差異比對。',
+          securityAlerts: [],
+          imageAnomalies: [],
+          metrics: { structure: '完整', tone: '合宜', typosCount: '0 處', privacy: '無風險' },
+          issues: [],
+          typos: [],
+          improvedText: '主旨：檢送修正後測試計畫書\n\n說明：\n一、依原核定文號續辦。',
+          companyForm: {
+            formType: 'letter',
+            formTitle: '函(書函)稿',
+            fields: [
+              { key: 'internalNote', label: '簽稿說明', value: '本案係依前案核定函辦理變更，呈請核閱。', isInternal: true },
+              { key: 'docType', label: '文別', value: '函', isInternal: false },
+              { key: 'to', label: '正本', value: '測試機關', isInternal: false },
+              { key: 'subject', label: '主旨', value: '檢送修正後測試計畫書，請查照。', isInternal: false },
+              { key: 'body', label: '說明', value: '一、依原核定文號續辦。\n二、調整承辦聯絡窗口如附件。', isInternal: false }
+            ]
+          },
+          revisionDiff: [
+            { field: '原核定文號', previousVal: '字第1150001號', updatedVal: '字第1150001號', changeType: '沿用' },
+            { field: '預計完成日', previousVal: '115年12月31日', updatedVal: '116年3月31日', changeType: '異動' }
+          ],
+          procurementNote: ''
+        };
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            candidates: [{ content: { parts: [{ text: JSON.stringify(mockParsed) }] } }]
+          })
+        });
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    });
+
+    await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 });
+    await page.waitForTimeout(1000);
+
+    // ─── Scenario 1: Multi-file upload + .xlsx parsing + role <select> + dashed dropzones ───
+    const xlsxBuf = buildMinimalXlsxBuffer();
+    await page.setInputFiles('#file-upload-input', [
+      { name: '輪流停電測試.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: xlsxBuf },
+      { name: '補充說明.txt', mimeType: 'text/plain', buffer: Buffer.from('補充文字內容測試', 'utf8') }
+    ]);
+    await page.waitForSelector('[data-upload-role-select]', { timeout: 10000 });
+    const roleSelects = await page.locator('[data-upload-role-select]').count();
+    assert(roleSelects === 2, `Expected 2 uploaded file role selects, got ${roleSelects}`);
+
+    // Switch first file role from source -> basis using explicit <select>
+    const firstRoleSel = page.locator('[data-upload-role-select]').first();
+    await firstRoleSel.selectOption('basis');
+    await page.waitForTimeout(200);
+    const updatedRole = await page.locator('[data-upload-role-select]').first().inputValue();
+    assert(updatedRole === 'basis', `Expected role select to persist as 'basis', got '${updatedRole}'`);
+
+    // Verify dashed dropzones exist for both basis & attachments and accept uploads
+    assert((await page.locator('#basis-dropzone').count()) === 1, 'Missing #basis-dropzone');
+    assert((await page.locator('#attachment-dropzone').count()) === 1, 'Missing #attachment-dropzone');
+    await page.setInputFiles('#basis-files-input', [
+      { name: '法規依據.txt', mimeType: 'text/plain', buffer: Buffer.from('測試法規第1條', 'utf8') }
+    ]);
+    await page.setInputFiles('#attachment-file-input', [
+      { name: '附件一.txt', mimeType: 'text/plain', buffer: Buffer.from('測試附件內容', 'utf8') }
+    ]);
+    await page.waitForTimeout(300);
+    assert((await page.locator('#basis-files-list-container').textContent()).includes('法規依據.txt'), 'Basis upload failed');
+    assert((await page.locator('#attachment-list-container').textContent()).includes('附件一.txt'), 'Attachment upload failed');
+    console.log('PASS [1/5]: Multi-file upload, .xlsx parsing, role <select> switch & dashed dropzones');
+
+    // ─── Scenario 2: Official tab — 5 company forms + revision template + inline cards + diff table ───
+    const subtypeCount = await page.locator('[data-official-subtype]').count();
+    assert(subtypeCount === 5, `Expected 5 official subtype buttons, got ${subtypeCount}`);
+    await page.click('#btn-load-revision-template');
+    const tplText = await page.inputValue('#document-text');
+    assert(tplText.includes('以舊檔變更生稿'), 'Revision template did not load');
+
+    await page.click('#run-audit-btn');
+    await page.waitForSelector('#company-form-editor-container textarea', { timeout: 10000 });
+
+    // Confirm .xlsx was parsed as structured Chinese cells (not raw binary PK)
+    const sentPrompt = JSON.stringify(lastAiRequestBody || {});
+    assert(sentPrompt.includes('測試輪流停電組別A'), 'Expected parsed .xlsx cell text in AI request payload');
+    assert(!sentPrompt.includes('PK\\u0003\\u0004'), 'Raw ZIP binary leaked into AI request payload');
+
+    // Confirm letter defaults exportIncludeInternalNote unchecked
+    const includeInternalChecked = await page.isChecked('#chk-export-include-internal');
+    assert(includeInternalChecked === false, 'Expected #chk-export-include-internal unchecked by default for letter');
+
+    // Inline edit a field card and trigger per-field copy button
+    const subjectField = page.locator('[data-company-field-idx]').nth(3);
+    await subjectField.fill('檢送修正後測試計畫書（E2E已編輯），請查照。');
+    assert((await subjectField.inputValue()).includes('E2E已編輯'), 'Inline field edit failed');
+    await page.locator('[data-copy-form-field="3"]').click();
+    await page.waitForTimeout(200);
+
+    // Switch to Issues tab and verify Revision Diff Table renders
+    await page.click('#tab-btn-issues');
+    await page.waitForSelector('#revision-diff-card table', { timeout: 5000 });
+    const diffText = await page.textContent('#revision-diff-card');
+    assert(diffText.includes('沿用') && diffText.includes('異動'), 'Revision diff badges missing');
+    console.log('PASS [2/5]: Official 5 forms, .xlsx AI payload check, inline field editing & revision diff table');
+
+    // ─── Scenario 3: Review tab — Tender specs default auto-apply + collapse/expand + select/clear all ───
+    await page.click('#mode-btn-review');
+    await page.evaluate(() => {
+      const d = document.getElementById('tender-specs-box');
+      if (d) d.open = true;
+    });
+    await page.waitForSelector('#tender-specs-current-title', { timeout: 10000 });
+    await page.waitForTimeout(300);
+    const titleAfterLoad = await page.textContent('#tender-specs-current-title');
+    assert(titleAfterLoad.includes('已套用 2 / 2 份'), `Expected default auto-apply '2 / 2', got '${titleAfterLoad}'`);
+    assert(await page.locator('#tender-specs-list').evaluate(el => el.classList.contains('hidden')), 'Expected spec list collapsed by default');
+
+    await page.click('#btn-toggle-spec-list-expand');
+    assert(!(await page.locator('#tender-specs-list').evaluate(el => el.classList.contains('hidden'))), 'Expected spec list visible after expand');
+    await page.click('#btn-clear-all-project-specs');
+    assert((await page.textContent('#tender-specs-current-title')).includes('已套用 0 / 2 份'), 'Expected 0 / 2 after clear all');
+    await page.click('#btn-select-all-project-specs');
+    assert((await page.textContent('#tender-specs-current-title')).includes('已套用 2 / 2 份'), 'Expected 2 / 2 after select all');
+    console.log('PASS [3/5]: Tender specs default auto-apply, collapsed list & select-all/clear-all toolbar');
+
+    // ─── Scenario 4: Minutes tab — dual format switcher ───
+    await page.click('#mode-btn-minutes');
+    await page.waitForSelector('#minutes-format-tabs:not(.hidden)', { timeout: 5000 });
+    const formalCls = await page.getAttribute('[data-minutes-format="formal"]', 'class');
+    assert(formalCls.includes('font-semibold'), 'Expected formal minutes format selected by default');
+    await page.click('[data-minutes-format="company_memo"]');
+    const memoCls = await page.getAttribute('[data-minutes-format="company_memo"]', 'class');
+    assert(memoCls.includes('font-semibold'), 'Expected company_memo format active after click');
+    console.log('PASS [4/5]: Minutes dual format switcher');
+
+    // ─── Scenario 5: Clean CSP, runtime errors & assets ───
     const domViolations = await page.evaluate(() => window.__cspViolations || []);
     for (const v of domViolations) cspViolations.push(v);
 
     if (cspViolations.length > 0 || pageErrors.length > 0 || failedAssets.length > 0) {
-      console.error('Frontend CSP / runtime smoke check FAILED:');
+      console.error('PASS [5/5] FAILED — CSP / runtime / asset issues detected:');
       if (cspViolations.length > 0) console.error('CSP violations:', JSON.stringify(cspViolations, null, 2));
       if (pageErrors.length > 0) console.error('Page errors:', JSON.stringify(pageErrors, null, 2));
       if (failedAssets.length > 0) console.error('Failed assets:', JSON.stringify(failedAssets, null, 2));
       process.exitCode = 1;
     } else {
-      console.log('PASS: No CSP violations, uncaught JS errors, or failed CSS/JS/font assets detected.');
+      console.log('PASS [5/5]: No CSP violations, uncaught JS errors, or failed CSS/JS/font assets detected.');
     }
   } finally {
     if (browser) await browser.close();
@@ -152,6 +429,6 @@ async function main() {
 }
 
 main().catch(err => {
-  console.error('Smoke check crashed:', err);
+  console.error('E2E smoke check failed:', err);
   process.exit(1);
 });

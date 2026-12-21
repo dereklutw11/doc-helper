@@ -29,7 +29,7 @@ import {
 import { escapeHtml, showToast } from './ui-renderer.js';
 
 const LAST_SPEC_PROJECT_KEY = 'DOC_CHECKER_LAST_SPEC_PROJECT';
-const SPEC_FILE_ACCEPT_REGEX = /\.(pdf|docx|pptx|odt|ods|odp|txt|png|jpe?g|webp|bmp)$/i;
+const SPEC_FILE_ACCEPT_REGEX = /\.(pdf|docx|xlsx|pptx|odt|ods|odp|txt|png|jpe?g|webp|bmp)$/i;
 
 let cachedSpecs = [];
 let cachedRecentProjects = [];
@@ -980,7 +980,7 @@ export function bindTenderSpecsEvents() {
   const specOcrBanner = document.getElementById('spec-ocr-banner');
   const specOcrBannerText = document.getElementById('spec-ocr-banner-text');
   const specSkippedList = document.getElementById('spec-skipped-images-list');
-  const DEFAULT_DROPZONE_TEXT = '點擊或拖曳 PDF（含掃描 OCR）/ Word / ODF / 簡報 / 圖片 / 文字檔（單檔上限 50MB）';
+  const DEFAULT_DROPZONE_TEXT = '點擊或拖曳 PDF（含掃描 OCR）/ Word / Excel (.xlsx) / ODF / 簡報 / 圖片 / 文字檔（單檔上限 50MB）';
   const DRAG_HIGHLIGHT_CLASSES = ['border-brand-600', 'bg-brand-100/60', 'dark:bg-brand-900/40', 'ring-2', 'ring-brand-500/40'];
 
   const renderSpecSkippedBanner = (ocrCount = 0) => {
@@ -1106,7 +1106,7 @@ export function bindTenderSpecsEvents() {
   async function handleSpecFileSelection(file) {
     if (!file) return false;
     if (!SPEC_FILE_ACCEPT_REGEX.test(file.name)) {
-      showToast('僅支援 .pdf、.docx、.pptx、.odt、.ods、.odp、.txt 與圖片檔');
+      showToast('僅支援 .pdf、.docx、.xlsx、.pptx、.odt、.ods、.odp、.txt 與圖片檔');
       return false;
     }
     const check = validateDocFileSize(file);

@@ -200,6 +200,160 @@ function setExportButtonsEnabled(enabled) {
   });
 }
 
+export function composeTextFromCompanyForm(companyForm, { includeInternal = true } = {}) {
+  if (!companyForm || !Array.isArray(companyForm.fields)) return '';
+  const blocks = [];
+  for (const field of companyForm.fields) {
+    if (!field) continue;
+    if (!includeInternal && field.isInternal) continue;
+    const val = String(field.value || '').trim();
+    if (!val) continue;
+    const tag = field.isInternal ? `${field.label}（內部簽核用，不發送受文者）` : field.label;
+    if (val.includes('\n') || val.length > 36) {
+      blocks.push(`${tag}：\n${val}`);
+    } else {
+      blocks.push(`${tag}：${val}`);
+    }
+  }
+  return blocks.join('\n\n').trim();
+}
+
+export function renderCompanyFormEditor(companyForm) {
+  const box = document.getElementById('company-form-editor-container');
+  const improvedBox = document.getElementById('improved-text-box');
+  if (!box) return false;
+
+  const isEligibleMode =
+    appState.currentMode === 'official' ||
+    (appState.currentMode === 'minutes' && appState.minutesFormat === 'company_memo');
+
+  if (!isEligibleMode || !companyForm || !Array.isArray(companyForm.fields) || companyForm.fields.length === 0) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return false;
+  }
+
+  improvedBox?.classList.add('hidden');
+  document.getElementById('btn-edit-improved')?.classList.add('hidden');
+  document.getElementById('btn-copy-selected')?.classList.add('hidden');
+  box.classList.remove('hidden');
+
+  const hasInternal = companyForm.fields.some(f => Boolean(f?.isInternal));
+  // 對外函稿預設不附印內部簽稿說明，其餘內部導向表單可自由切換
+  const includeChecked = appState.exportIncludeInternalNote ? 'checked' : '';
+  const internalToggleHtml = hasInternal
+    ? `<label class="inline-flex items-center gap-1.5 text-xs text-amber-900 dark:text-amber-200 cursor-pointer select-none">
+         <input type="checkbox" id="chk-export-include-internal" ${includeChecked} class="accent-amber-600 rounded" />
+         <span>匯出 Word／PDF 時附印內部「簽稿說明」</span>
+       </label>`
+    : '';
+
+  const cardsHtml = companyForm.fields
+    .map((f, idx) => {
+      const val = String(f.value || '');
+      const lineCount = val.split('\n').length;
+      const rows = Math.max(f.key === 'body' || f.key === 'summary' ? 4 : 1, Math.min(10, Math.max(lineCount, Math.ceil(val.length / 42))));
+      const cardCls = f.isInternal
+        ? 'border-amber-300 dark:border-amber-700/80 bg-amber-50/45 dark:bg-amber-950/20'
+        : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900';
+      const internalBadge = f.isInternal
+        ? '<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 text-xs font-semibold">內部簽核用（不發送受文者）</span>'
+        : '';
+      return `
+        <div class="p-2.5 rounded-lg border ${cardCls} space-y-1.5">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="text-sm font-semibold text-stone-800 dark:text-stone-100">${escapeHtml(f.label)}</span>
+              ${internalBadge}
+            </div>
+            <button type="button" data-copy-form-field="${idx}" class="px-2 py-0.5 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 hover:bg-brand-50 dark:hover:bg-brand-900/40 hover:border-brand-400 text-xs font-medium text-stone-700 dark:text-stone-200 flex items-center gap-1 transition">
+              <i class="ph ph-copy text-xs"></i><span>複製</span>
+            </button>
+          </div>
+          <textarea data-company-field-idx="${idx}" rows="${rows}" aria-label="${escapeHtml(f.label)}" class="w-full px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-[0.9375rem] text-stone-800 dark:text-stone-100 leading-relaxed focus:outline-none focus:ring-1 focus:ring-brand-500 focus:border-brand-500 resize-y custom-scrollbar">${escapeHtml(val)}</textarea>
+        </div>
+      `;
+    })
+    .join('');
+
+  box.innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-stone-100/80 dark:bg-stone-800/60 border border-stone-200/80 dark:border-stone-700">
+      <div class="flex items-center gap-2">
+        <span class="px-2 py-0.5 rounded bg-brand-600 text-white text-xs font-semibold">${escapeHtml(companyForm.formTitle || '公司創稿表單')}</span>
+        <span class="text-xs text-stone-600 dark:text-stone-300">各欄可直接編輯並一鍵複製貼回公司系統</span>
+      </div>
+      ${internalToggleHtml}
+    </div>
+    <div class="space-y-2">${cardsHtml}</div>
+  `;
+
+  box.querySelectorAll('[data-company-field-idx]').forEach(ta => {
+    ta.addEventListener('input', () => {
+      const i = Number(ta.dataset.companyFieldIdx);
+      if (companyForm.fields[i]) {
+        companyForm.fields[i].value = ta.value;
+        if (appState.lastAuditResult) {
+          appState.lastAuditResult.improvedText = composeTextFromCompanyForm(companyForm, { includeInternal: true });
+          appState.isManuallyEdited = true;
+          document.getElementById('manual-edited-badge')?.classList.remove('hidden');
+        }
+      }
+    });
+  });
+
+  return true;
+}
+
+function renderRevisionDiffCard(revisionDiff) {
+  const card = document.getElementById('revision-diff-card');
+  if (!card) return;
+  if (!Array.isArray(revisionDiff) || revisionDiff.length === 0) {
+    card.classList.add('hidden');
+    card.innerHTML = '';
+    return;
+  }
+  const badgeMap = {
+    沿用: 'bg-stone-200/80 dark:bg-stone-700 text-stone-700 dark:text-stone-200',
+    異動: 'bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200',
+    新增: 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200',
+    刪除: 'bg-rose-100 dark:bg-rose-900/60 text-rose-900 dark:text-rose-200'
+  };
+  const rows = revisionDiff
+    .map(r => {
+      const cls = badgeMap[r.changeType] || badgeMap['異動'];
+      return `
+        <tr class="border-t border-sky-200/70 dark:border-sky-800/60 align-top">
+          <td class="py-1.5 px-2 font-medium text-stone-800 dark:text-stone-100 whitespace-nowrap">${escapeHtml(r.field || '')}</td>
+          <td class="py-1.5 px-2 text-stone-600 dark:text-stone-300">${escapeHtml(r.previousVal || '—')}</td>
+          <td class="py-1.5 px-2 text-stone-800 dark:text-stone-100">${escapeHtml(r.updatedVal || '—')}</td>
+          <td class="py-1.5 px-2 text-center whitespace-nowrap"><span class="px-1.5 py-0.5 rounded text-xs font-semibold ${cls}">${escapeHtml(r.changeType || '異動')}</span></td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  card.classList.remove('hidden');
+  card.innerHTML = `
+    <div class="text-sm font-semibold text-sky-900 dark:text-sky-200 flex items-center gap-1.5">
+      <i class="ph-bold ph-git-diff"></i>
+      <span>原案沿用欄位 vs 本次異動對照表</span>
+    </div>
+    <div class="overflow-x-auto rounded-md border border-sky-200/80 dark:border-sky-800/70 bg-white dark:bg-stone-900">
+      <table class="w-full text-left border-collapse text-[0.8125rem]">
+        <thead>
+          <tr class="bg-sky-50 dark:bg-sky-950/60 text-sky-900 dark:text-sky-200">
+            <th class="py-1.5 px-2">欄位</th>
+            <th class="py-1.5 px-2">原案內容</th>
+            <th class="py-1.5 px-2">新版內容</th>
+            <th class="py-1.5 px-2 text-center">狀態</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+  `;
+}
+
 export function resetAuditDashboardUI() {
   appState.lastAuditResult = null;
   appState.isManualEditing = false;
@@ -242,6 +396,8 @@ export function resetAuditDashboardUI() {
   document.getElementById('issues-list').innerHTML = `<div class="p-6 rounded-lg bg-stone-50 dark:bg-stone-800/40 text-stone-600 dark:text-stone-300 text-center">尚無診斷項目</div>`;
   document.getElementById('improved-text-box').textContent = '尚未產出修訂內容。';
   renderReviewSheetEditor(null);
+  renderCompanyFormEditor(null);
+  renderRevisionDiffCard(null);
   document.getElementById('procurement-note-box').classList.add('hidden');
   document.getElementById('chat-refinement-panel')?.classList.add('hidden');
   document.getElementById('minutes-next-step-card')?.classList.add('hidden');
@@ -321,19 +477,37 @@ export function renderAuditDashboard(result, customTimestamp = null) {
   updateTabBadge('tab-badge-typos', typoCount + imgAnomalyCount, 'bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200');
   updateTabBadge('tab-badge-issues', issueCount, 'bg-brand-100 dark:bg-brand-900/60 text-brand-700 dark:text-brand-400');
 
-  // 5. Tab 1: Improved Text
+  // 5. Tab 1: Improved Text / Review Sheet / Company Form Field Cards
   const formattedImproved = formatImprovedText(result.improvedText, appState.currentMode);
   const isReviewSheetMode = appState.currentMode === 'review' && Boolean(result.reviewSheet);
+  let isCompanyFormMode = false;
   if (isReviewSheetMode) {
     renderReviewSheetEditor(result.reviewSheet);
+    renderCompanyFormEditor(null);
   } else {
     renderReviewSheetEditor(null);
-    document.getElementById('improved-text-box').textContent = formattedImproved || '（無修訂文字內容）';
+    if (result.companyForm?.fields?.length) {
+      // 對外函稿預設不附印內部簽稿說明，其餘含簽稿說明之表單可自由切換
+      if (result.companyForm.formType === 'letter' && appState.exportIncludeInternalNote !== true) {
+        appState.exportIncludeInternalNote = false;
+      }
+      isCompanyFormMode = renderCompanyFormEditor(result.companyForm);
+    } else {
+      renderCompanyFormEditor(null);
+    }
+    if (!isCompanyFormMode) {
+      document.getElementById('improved-text-box')?.classList.remove('hidden');
+      document.getElementById('improved-text-box').textContent = formattedImproved || '（無修訂文字內容）';
+    }
   }
   setManualEditMode(false);
+  if (isCompanyFormMode) {
+    document.getElementById('improved-text-box')?.classList.add('hidden');
+  }
 
-  const hasImprovedText = !isReviewSheetMode && Boolean(formattedImproved && formattedImproved.trim());
+  const hasImprovedText = !isReviewSheetMode && !isCompanyFormMode && Boolean(formattedImproved && formattedImproved.trim());
   document.getElementById('btn-edit-improved')?.classList.toggle('hidden', !hasImprovedText);
+  document.getElementById('btn-copy-selected')?.classList.toggle('hidden', isCompanyFormMode || isReviewSheetMode);
   document.getElementById('manual-edited-badge')?.classList.toggle('hidden', !appState.isManuallyEdited);
 
   const versionText = `第 ${appState.revisionHistory.length + 1} 版`;
@@ -417,6 +591,7 @@ export function renderAuditDashboard(result, customTimestamp = null) {
       ? 'text-sm font-semibold text-rose-600 dark:text-rose-400 mt-0.5'
       : 'text-sm font-semibold text-emerald-700 dark:text-emerald-400 mt-0.5';
 
+  renderRevisionDiffCard(result.revisionDiff);
   const issuesList = document.getElementById('issues-list');
   if (issueCount > 0) {
     issuesList.innerHTML = result.issues
@@ -509,7 +684,6 @@ export function renderUploadedFilesList() {
       const roleCls = isBasis
         ? 'bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-700'
         : 'bg-brand-50 dark:bg-brand-900/40 text-brand-800 dark:text-brand-200 border-brand-200 dark:border-brand-700';
-      const roleLabel = isBasis ? '參考依據' : '待檢核本文';
       const iconCls = item.kind === 'pdf_api' ? 'ph-file-pdf text-rose-600 dark:text-rose-400' : 'ph-file-text text-stone-600 dark:text-stone-300';
       const thumbHtml = item.dataUrl
         ? `<button type="button" data-lightbox-src="${escapeHtml(item.dataUrl)}" data-lightbox-title="${escapeHtml(item.name)}" class="w-11 h-11 rounded-md overflow-hidden border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 shrink-0 relative group cursor-zoom-in" title="點擊放大檢視原圖">
@@ -533,7 +707,10 @@ export function renderUploadedFilesList() {
               </div>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
-              <button type="button" data-toggle-upload-role="${escapeHtml(item.id)}" class="px-2 py-0.5 rounded border text-xs font-semibold transition ${roleCls}" title="點擊切換角色（待檢核本文／參考依據）">${roleLabel}</button>
+              <select data-upload-role-select="${escapeHtml(item.id)}" aria-label="切換檔案角色" class="px-2 py-0.5 rounded border text-xs font-semibold cursor-pointer outline-none transition ${roleCls}">
+                <option value="source" ${!isBasis ? 'selected' : ''}>待檢核本文</option>
+                <option value="basis" ${isBasis ? 'selected' : ''}>參考依據</option>
+              </select>
               <button type="button" data-remove-upload="${escapeHtml(item.id)}" class="text-stone-600 dark:text-stone-300 hover:text-rose-600 dark:hover:text-rose-400 px-1 font-medium" title="移除此檔案">移除</button>
             </div>
           </div>
@@ -545,7 +722,7 @@ export function renderUploadedFilesList() {
 
   container.innerHTML = `
     <div class="flex items-center justify-between text-xs text-stone-600 dark:text-stone-300 px-0.5">
-      <span class="font-medium">已加入 ${items.length} / 10 份檔案（點擊角色標籤可切換為「參考依據」）</span>
+      <span class="font-medium">已加入 ${items.length} / 10 份檔案（可切換各檔為「待檢核本文」或「參考依據」）</span>
       <button type="button" id="btn-clear-all-uploaded" class="text-rose-600 dark:text-rose-400 hover:underline font-medium">全部移除</button>
     </div>
     <div class="space-y-2">${cardsHtml}</div>

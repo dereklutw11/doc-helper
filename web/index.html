@@ -152,10 +152,12 @@
           </p>
 
           <!-- Official Mode Sub-Type Switcher (Auto / Letter / Memo) -->
-          <div id="official-subtype-tabs" class="grid grid-cols-3 gap-1 p-1 rounded-lg bg-stone-100 dark:bg-stone-800/80 border border-stone-200/80 dark:border-stone-700/70 mt-0.5">
-            <button type="button" data-official-subtype="auto" class="py-1.5 px-2 rounded-md text-sm font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-300 dark:ring-1 dark:ring-brand-400/50 shadow-2xs transition">自動判斷</button>
-            <button type="button" data-official-subtype="letter" class="py-1.5 px-2 rounded-md text-sm font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">對外函稿</button>
-            <button type="button" data-official-subtype="memo" class="py-1.5 px-2 rounded-md text-sm font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">內部簽辦</button>
+          <div id="official-subtype-tabs" class="flex flex-wrap gap-1 p-1 rounded-lg bg-stone-100 dark:bg-stone-800/80 border border-stone-200/80 dark:border-stone-700/70 mt-0.5">
+            <button type="button" data-official-subtype="auto" class="flex-1 min-w-[4.5rem] py-1.5 px-2 rounded-md text-sm font-semibold whitespace-nowrap bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-300 dark:ring-1 dark:ring-brand-400/50 shadow-2xs transition">自動判斷</button>
+            <button type="button" data-official-subtype="letter" class="flex-1 min-w-[4.5rem] py-1.5 px-2 rounded-md text-sm font-medium whitespace-nowrap text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">函(書函)稿</button>
+            <button type="button" data-official-subtype="memo" class="flex-1 min-w-[3.75rem] py-1.5 px-2 rounded-md text-sm font-medium whitespace-nowrap text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">簽辦單</button>
+            <button type="button" data-official-subtype="memorandum" class="flex-1 min-w-[4.5rem] py-1.5 px-2 rounded-md text-sm font-medium whitespace-nowrap text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">備忘錄稿</button>
+            <button type="button" data-official-subtype="meeting_notice" class="flex-1 min-w-[5.25rem] py-1.5 px-2 rounded-md text-sm font-medium whitespace-nowrap text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">開會通知單稿</button>
           </div>
 
           <!-- Technical Review Controls (Doc Type + Shared Tender Spec Library) -->
@@ -222,6 +224,11 @@
               <span>錄音轉紀錄</span>
             </button>
           </div>
+          <!-- Minutes Output Format Switcher (Default: formal) -->
+          <div id="minutes-format-tabs" class="hidden flex items-center gap-1 p-1 rounded-lg bg-stone-100 dark:bg-stone-800/80 border border-stone-200/80 dark:border-stone-700/70 mt-0.5">
+            <button type="button" data-minutes-format="formal" class="flex-1 py-1 px-2 rounded-md text-[0.8125rem] font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-300 dark:ring-1 dark:ring-brand-400/50 shadow-2xs transition">正式會議紀錄（行政院格式）</button>
+            <button type="button" data-minutes-format="company_memo" class="flex-1 py-1 px-2 rounded-md text-[0.8125rem] font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">公司洽公／會議／電話紀要</button>
+          </div>
         </div>
 
         <!-- Text / File Input Group (Hidden in minutes+audio mode to avoid duplicate draft box) -->
@@ -235,6 +242,10 @@
               <button type="button" id="btn-load-brief-example" class="hidden px-2 py-1 rounded-md bg-brand-50 dark:bg-brand-900/40 hover:bg-brand-100 dark:hover:bg-brand-900/60 text-brand-700 dark:text-brand-400 text-[0.8125rem] font-medium flex items-center gap-1 transition">
                 <i class="ph ph-magic-wand"></i>
                 <span>簡述生稿範例</span>
+              </button>
+              <button type="button" id="btn-load-revision-template" class="hidden px-2 py-1 rounded-md bg-sky-50 dark:bg-sky-950/50 hover:bg-sky-100 dark:hover:bg-sky-900/60 text-sky-800 dark:text-sky-300 text-[0.8125rem] font-medium flex items-center gap-1 transition" title="載入以原核定文件為基礎的變更生稿範本">
+                <i class="ph ph-git-diff"></i>
+                <span>以舊檔變更生稿</span>
               </button>
             </div>
             <div class="flex items-center gap-2 shrink-0">
@@ -257,8 +268,8 @@
           <!-- Compact Upload Bar (Supports Click & Drag-and-Drop Multi-File Upload, up to 10 files, 50MB each) -->
           <label id="file-dropzone" for="file-upload-input" class="cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border border-dashed border-stone-300 dark:border-stone-700 hover:border-stone-400 dark:hover:border-stone-500 hover:bg-stone-50 dark:hover:bg-stone-800/60 transition text-sm text-stone-600 dark:text-stone-300">
             <i class="ph ph-upload-simple text-sm text-stone-600 dark:text-stone-300"></i>
-            <span>點擊或拖拉多檔上傳 PDF / Word / ODF / 簡報 / 圖片（最多 10 份、單檔上限 50MB）</span>
-            <input id="file-upload-input" type="file" multiple accept=".pdf,.docx,.pptx,.odt,.ods,.odp,.txt,image/*" class="hidden" />
+            <span>點擊或拖拉多檔上傳 PDF / Word / Excel (.xlsx) / ODF / 簡報 / 圖片（最多 10 份、單檔上限 50MB）</span>
+            <input id="file-upload-input" type="file" multiple accept=".pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.txt,image/*" class="hidden" />
           </label>
           <div id="pdf-upload-progress" class="hidden space-y-1 px-1">
             <div class="flex items-center justify-between text-[0.8125rem] text-brand-800 dark:text-brand-300">
@@ -322,18 +333,17 @@
               <i class="ph ph-caret-down chevron-rotate text-stone-600 dark:text-stone-300 transition-transform"></i>
             </summary>
             <div class="px-3 pb-3 pt-1 space-y-2">
-              <div class="flex gap-2">
-                <input
-                  type="text"
-                  id="reference-link-input"
-                  placeholder="法規網址或條文（多筆用 ; 區隔）"
-                  class="flex-1 px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-sm text-stone-700 dark:text-stone-200 focus:outline-none focus:border-brand-500"
-                />
-                <label for="basis-files-input" class="cursor-pointer px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-sm text-stone-700 dark:text-stone-200 shrink-0 transition">
-                  上傳依據檔
-                  <input id="basis-files-input" type="file" accept=".pdf,.docx,.pptx,.odt,.ods,.odp,.txt,image/*" multiple class="hidden" />
-                </label>
-              </div>
+              <input
+                type="text"
+                id="reference-link-input"
+                placeholder="法規網址或條文（多筆用 ; 區隔）"
+                class="w-full px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 text-sm text-stone-700 dark:text-stone-200 focus:outline-none focus:border-brand-500"
+              />
+              <label id="basis-dropzone" for="basis-files-input" class="cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-dashed border-stone-300 dark:border-stone-700 hover:border-brand-500 dark:hover:border-brand-400 hover:bg-white dark:hover:bg-stone-900/60 transition text-[0.8125rem] text-stone-600 dark:text-stone-300">
+                <i class="ph ph-upload-simple text-sm shrink-0"></i>
+                <span>點擊或拖拉上傳依據檔（PDF / Word / Excel / ODF / 簡報 / 圖片，單檔 50MB）</span>
+                <input id="basis-files-input" type="file" accept=".pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.txt,image/*" multiple class="hidden" />
+              </label>
               <div id="basis-files-list-container" class="space-y-1"></div>
             </div>
           </details>
@@ -347,9 +357,10 @@
               <i class="ph ph-caret-down chevron-rotate text-stone-600 dark:text-stone-300 transition-transform"></i>
             </summary>
             <div class="px-3 pb-3 pt-1 space-y-2">
-              <label for="attachment-file-input" class="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 hover:bg-stone-100 dark:hover:bg-stone-700 text-sm text-stone-700 dark:text-stone-200 transition">
-                <i class="ph ph-plus"></i> 新增附件
-                <input id="attachment-file-input" type="file" accept=".pdf,.docx,.pptx,.odt,.ods,.odp,.txt,image/*" multiple class="hidden" />
+              <label id="attachment-dropzone" for="attachment-file-input" class="cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-dashed border-stone-300 dark:border-stone-700 hover:border-brand-500 dark:hover:border-brand-400 hover:bg-white dark:hover:bg-stone-900/60 transition text-[0.8125rem] text-stone-600 dark:text-stone-300">
+                <i class="ph ph-upload-simple text-sm shrink-0"></i>
+                <span>點擊或拖拉上傳隨文附件（PDF / Word / Excel / ODF / 簡報 / 圖片，單檔 50MB）</span>
+                <input id="attachment-file-input" type="file" accept=".pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.txt,image/*" multiple class="hidden" />
               </label>
               <div id="attachment-list-container" class="space-y-1"></div>
             </div>
@@ -496,6 +507,9 @@
             <!-- Structured Technical Review Sheet Editor (Review mode only) -->
             <div id="review-sheet-editor-container" class="hidden"></div>
 
+            <!-- Structured Company Official Form Editor (Inline editable field cards + per-field copy) -->
+            <div id="company-form-editor-container" class="hidden space-y-2.5"></div>
+
             <!-- Manual Edit Workbench (Hidden unless editing) -->
             <div id="manual-edit-container" class="hidden flex flex-col gap-2.5 p-3 rounded-lg bg-brand-50/35 dark:bg-brand-900/15 border border-brand-500/50 dark:border-brand-400/40">
               <div class="flex flex-wrap items-center justify-between gap-2 text-[0.8125rem]">
@@ -628,6 +642,8 @@
                 <div id="metric-privacy" class="text-sm font-semibold text-stone-800 dark:text-stone-100 mt-0.5">待檢核</div>
               </div>
             </div>
+
+            <div id="revision-diff-card" class="hidden rounded-lg border border-sky-200 dark:border-sky-800/70 bg-sky-50/50 dark:bg-sky-950/30 p-3 space-y-2"></div>
 
             <div id="issues-list" class="space-y-2.5 text-sm">
               <div class="p-6 rounded-lg bg-stone-50 dark:bg-stone-800/40 text-stone-600 dark:text-stone-300 text-center">尚無診斷項目</div>
@@ -1201,8 +1217,8 @@
         <div id="spec-existing-files-box" class="hidden p-2.5 rounded-lg bg-stone-50 dark:bg-stone-800/50 border border-stone-200/80 dark:border-stone-700"></div>
         <label id="spec-file-dropzone" class="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-dashed border-brand-500/60 bg-brand-50/30 dark:bg-brand-900/15 hover:bg-brand-50/60 cursor-pointer text-sm text-brand-800 dark:text-brand-300 transition">
           <i class="ph ph-file-arrow-up text-sm"></i>
-          <span id="spec-file-dropzone-label">點擊或拖曳 PDF（含掃描 OCR）/ Word / ODF / 簡報 / 圖片 / 文字檔（單檔上限 50MB）</span>
-          <input type="file" id="spec-file-input" accept=".pdf,.docx,.pptx,.odt,.ods,.odp,.txt,image/*" class="hidden" />
+          <span id="spec-file-dropzone-label">點擊或拖曳 PDF（含掃描 OCR）/ Word / Excel (.xlsx) / ODF / 簡報 / 圖片 / 文字檔（單檔上限 50MB）</span>
+          <input type="file" id="spec-file-input" accept=".pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.txt,image/*" class="hidden" />
         </label>
         <div id="spec-ocr-banner" class="hidden p-2.5 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-300 dark:border-sky-800 space-y-2 text-[0.8125rem] text-sky-900 dark:text-sky-200">
           <div id="spec-ocr-banner-text" class="font-medium"></div>

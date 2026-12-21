@@ -8,7 +8,7 @@ import { DEFAULT_MODEL, STORAGE_KEYS } from './config.js';
 import { requestCloudAiProxy } from './api-client.js';
 
 export const MAX_DOC_FILE_BYTES = 50 * 1024 * 1024; // 單檔上限 50MB
-export const OFFICE_IMAGE_OCR_EXTS = new Set(['odt', 'ods', 'odp', 'docx', 'pptx']);
+export const OFFICE_IMAGE_OCR_EXTS = new Set(['odt', 'ods', 'odp', 'docx', 'pptx', 'xlsx']);
 const SKIPPED_NOTE_HEADER = '【未執行 OCR 圖片備註】';
 
 export function validateDocFileSize(file) {
@@ -143,6 +143,76 @@ async function extractOdfText(arrayBuffer, ext) {
   return lines.join('\n').trim();
 }
 
+async function extractXlsxText(arrayBuffer) {
+  const zip = await JSZip.loadAsync(arrayBuffer);
+  const sharedStrings = [];
+  const sstEntry = zip.files['xl/sharedStrings.xml'];
+  if (sstEntry) {
+    const sstXml = await sstEntry.async('string');
+    const sstDoc = new DOMParser().parseFromString(sstXml, 'application/xml');
+    const siNodes = Array.from(sstDoc.getElementsByTagName('si'));
+    for (const si of siNodes) {
+      const tNodes = Array.from(si.getElementsByTagName('t'));
+      sharedStrings.push(tNodes.map(t => t.textContent || '').join('').trim());
+    }
+  }
+
+  const sheetNames = [];
+  const wbEntry = zip.files['xl/workbook.xml'];
+  if (wbEntry) {
+    const wbXml = await wbEntry.async('string');
+    const wbDoc = new DOMParser().parseFromString(wbXml, 'application/xml');
+    const sheets = Array.from(wbDoc.getElementsByTagName('sheet'));
+    for (const sh of sheets) {
+      sheetNames.push(sh.getAttribute('name') || '');
+    }
+  }
+
+  const sheetPaths = Object.keys(zip.files)
+    .filter(k => /^xl\/worksheets\/sheet\d+\.xml$/i.test(k))
+    .sort((a, b) => {
+      const na = parseInt(a.match(/sheet(\d+)\.xml/i)?.[1] || '0', 10);
+      const nb = parseInt(b.match(/sheet(\d+)\.xml/i)?.[1] || '0', 10);
+      return na - nb;
+    });
+
+  const sections = [];
+  for (let idx = 0; idx < sheetPaths.length; idx++) {
+    const path = sheetPaths[idx];
+    const xmlStr = await zip.files[path].async('string');
+    const doc = new DOMParser().parseFromString(xmlStr, 'application/xml');
+    const rowNodes = Array.from(doc.getElementsByTagName('row'));
+    const lines = [];
+    for (const row of rowNodes) {
+      const cells = [];
+      for (const c of Array.from(row.getElementsByTagName('c'))) {
+        const cellType = c.getAttribute('t') || '';
+        let val = '';
+        if (cellType === 's') {
+          const vNode = c.getElementsByTagName('v')[0];
+          const ssIdx = parseInt(vNode?.textContent || '', 10);
+          if (Number.isFinite(ssIdx) && sharedStrings[ssIdx] !== undefined) {
+            val = sharedStrings[ssIdx];
+          }
+        } else if (cellType === 'inlineStr') {
+          const isNode = c.getElementsByTagName('is')[0];
+          val = isNode ? String(isNode.textContent || '').trim() : '';
+        } else {
+          const vNode = c.getElementsByTagName('v')[0];
+          val = vNode ? String(vNode.textContent || '').trim() : '';
+        }
+        if (val) cells.push(val.replace(/\s+/g, ' '));
+      }
+      if (cells.length > 0) lines.push(cells.join(' | '));
+    }
+    if (lines.length > 0) {
+      const name = sheetNames[idx] || `工作表 ${idx + 1}`;
+      sections.push(`【工作表：${name}】\n${lines.join('\n')}`);
+    }
+  }
+  return sections.join('\n\n').trim();
+}
+
 export async function extractTextFromFileObj(file) {
   const fileName = file.name;
   const ext = fileName.split('.').pop().toLowerCase();
@@ -156,6 +226,11 @@ export async function extractTextFromFileObj(file) {
     const arrayBuffer = await file.arrayBuffer();
     const result = await mammoth.extractRawText({ arrayBuffer });
     return (result.value || '').trim();
+  }
+
+  if (ext === 'xlsx') {
+    const arrayBuffer = await file.arrayBuffer();
+    return extractXlsxText(arrayBuffer);
   }
 
   if (ext === 'odt' || ext === 'ods' || ext === 'odp') {
@@ -183,6 +258,10 @@ export async function extractTextFromFileObj(file) {
       }
     }
     return extractedSlides.join('\n').trim();
+  }
+
+  if (['xls', 'doc', 'ppt', 'zip', 'rar', '7z', 'exe'].includes(ext)) {
+    throw new Error(`不支援舊版或壓縮二進位格式 .${ext}，請另存為 .docx / .xlsx / .odt / .ods / .pdf 後再上傳`);
   }
 
   const text = await file.text();
@@ -307,6 +386,8 @@ export async function extractEmbeddedImagesFromOfficeFile(file, { maxImages = 12
     prefixRegex = /^word\/media\/.+\.(png|jpe?g|webp|bmp)$/i;
   } else if (ext === 'pptx') {
     prefixRegex = /^ppt\/media\/.+\.(png|jpe?g|webp|bmp)$/i;
+  } else if (ext === 'xlsx') {
+    prefixRegex = /^xl\/media\/.+\.(png|jpe?g|webp|bmp)$/i;
   } else {
     return {
       totalFound: 0,

@@ -8,6 +8,7 @@
     "lint": "eslint \"web/js/**/*.js\" \"worker/src/**/*.js\"",
     "lint:fix": "eslint --fix \"web/js/**/*.js\" \"worker/src/**/*.js\"",
     "test": "vitest run",
+    "test:e2e": "node scripts/verify-frontend-csp.mjs",
     "test:watch": "vitest",
     "dev:web": "npx serve web -l 3000",
     "dev:worker": "npx wrangler dev --config worker/wrangler.toml",

@@ -8,7 +8,7 @@
 
 import { MODE_SPECS } from './modes.js';
 import { appState } from './state.js';
-import { escapeHtml, formatImprovedText, showToast } from './ui-renderer.js';
+import { composeTextFromCompanyForm, escapeHtml, formatImprovedText, showToast } from './ui-renderer.js';
 import { buildTranscriptPlainText } from './audio-transcriber.js';
 
 function isViewingTranscriptTab() {
@@ -108,12 +108,34 @@ export async function copySelectedPortion() {
   showToast(`已複製選取文字（共 ${selectedStr.length} 字）！`);
 }
 
+export async function copySingleFormField(idx) {
+  const fields = appState.lastAuditResult?.companyForm?.fields || [];
+  const field = fields[idx];
+  if (!field) return;
+  const val = String(field.value || '').trim();
+  if (!val) {
+    showToast(`「${field.label}」欄位目前為空白`);
+    return;
+  }
+  await copyTextToClipboard(val);
+  showToast(`已複製「${field.label}」欄位內容！`);
+}
+
 export async function copyImprovedVersion() {
   if (isViewingTranscriptTab()) {
     const transcriptText = buildTranscriptPlainText(appState.transcriptSegments, appState.speakerMap);
     await copyTextToClipboard(transcriptText);
     showToast(`已複製會議逐字稿（共 ${appState.transcriptSegments.length} 段發言）！`);
     return;
+  }
+
+  if (appState.lastAuditResult?.companyForm?.fields?.length > 0) {
+    const txt = composeTextFromCompanyForm(appState.lastAuditResult.companyForm, { includeInternal: true });
+    if (txt) {
+      await copyTextToClipboard(txt);
+      showToast(`已複製完整「${appState.lastAuditResult.companyForm.formTitle || '表單'}」內容！`);
+      return;
+    }
   }
 
   if (appState.currentMode === 'review' && appState.lastAuditResult?.reviewSheet) {
@@ -249,44 +271,100 @@ function build04208ReportBody(r) {
   `;
 }
 
+function buildCompanyFormExportBody(r, { includeInternal = false } = {}) {
+  const form = r.companyForm;
+  const fields = Array.isArray(form?.fields) ? form.fields : [];
+  const internalFields = fields.filter(f => f && f.isInternal && String(f.value || '').trim());
+  const publicFields = fields.filter(f => f && !f.isInternal);
+  const shortKeys = new Set(['docType', 'attachments', 'to', 'cc', 'replyRequired', 'externalSend', 'meetingTime', 'meetingPlace', 'host', 'memoType', 'time', 'place', 'participants']);
+  const metaRows = publicFields.filter(f => shortKeys.has(f.key) && String(f.value || '').trim());
+  const bodyFields = publicFields.filter(f => !shortKeys.has(f.key) && String(f.value || '').trim());
+
+  const internalHtml =
+    includeInternal && internalFields.length > 0
+      ? internalFields
+          .map(
+            f => `<table border="1" cellspacing="0" cellpadding="6" style="width:100%;border-collapse:collapse;margin-bottom:8pt;font-size:10.5pt;">
+                    <tr style="background:#fef3c7;">
+                      <th style="width:22%;text-align:center;color:#92400e;">${escapeHtml(f.label)}<br><span style="font-size:8.5pt;font-weight:normal;">內部簽核用</span></th>
+                      <td style="width:78%;background:#fffbeb;line-height:1.6;">${escapeHtml(String(f.value || '')).replace(/\n/g, '<br>')}</td>
+                    </tr>
+                  </table>`
+          )
+          .join('')
+      : '';
+
+  const metaTableHtml =
+    metaRows.length > 0
+      ? `<table border="1" cellspacing="0" cellpadding="5" style="width:100%;border-collapse:collapse;margin-bottom:8pt;font-size:11pt;">
+          ${metaRows
+            .map(
+              f => `<tr>
+                      <th style="width:22%;text-align:center;background:#f1f5f9;">${escapeHtml(f.label)}</th>
+                      <td style="width:78%;line-height:1.55;">${escapeHtml(String(f.value || '')).replace(/\n/g, '<br>')}</td>
+                    </tr>`
+            )
+            .join('')}
+        </table>`
+      : '';
+
+  const bodyHtml = bodyFields
+    .map(
+      f => `<p style="margin:6pt 0 2pt 0;font-size:12pt;font-weight:bold;">${escapeHtml(f.label)}：</p>
+            <div style="margin:0 0 8pt 0;font-size:12pt;line-height:1.7;padding-left:0.5em;">${escapeHtml(String(f.value || '')).replace(/\n/g, '<br>')}</div>`
+    )
+    .join('');
+
+  return `
+    <p style="margin:0 0 8pt 0;font-size:16pt;font-weight:bold;text-align:center;letter-spacing:3pt;">${escapeHtml(form?.formTitle || '公司創稿表單')}</p>
+    ${internalHtml}
+    ${metaTableHtml}
+    ${bodyHtml}
+    ${
+      r.procurementNote && !/^無採購相關法規適用[。.]?$/.test(r.procurementNote.trim())
+        ? `<p style="color:#065f46;font-size:10pt;line-height:1.5;margin:8pt 0 0 0;">※ 備註：${escapeHtml(r.procurementNote)}</p>`
+        : ''
+    }
+    <hr style="border:none;border-top:1px solid #cbd5e1;margin:10pt 0 4pt 0;">
+    <p style="font-size:9pt;color:#64748b;margin:0;">※ 此成果為 AI 檢核生成，提送陳核前請務必再次檢視確認。</p>
+  `;
+}
+
 /**
- * 2. 函稿模式：標準《文書處理手冊》函稿格式（機關全銜／檔號／保存年限留白）
+ * 2. 函稿模式：緊湊排版避免表頭留白過大與底部裁切
  */
 function buildOfficialLetterBody(r) {
   const formatted = formatImprovedText(r.improvedText, 'letter');
   const hasHeaderMeta = /發文日期[：:]/.test(formatted);
-  const bodyHtml = renderLinesAsParagraphs(formatted, 'letter', 13);
+  const bodyHtml = renderLinesAsParagraphs(formatted, 'letter', 12);
 
   return `
-    <table border="0" cellspacing="0" cellpadding="0" style="width:100%;border:none;margin-bottom:4pt;">
+    <table border="0" cellspacing="0" cellpadding="0" style="width:100%;border:none;margin-bottom:2pt;">
       <tr>
-        <td style="border:none;width:66%;padding:0;"></td>
-        <td style="border:none;width:34%;padding:0;font-size:10pt;line-height:1.5;">
+        <td style="border:none;width:58%;padding:0;vertical-align:bottom;">
+          <span style="font-size:16pt;font-weight:bold;letter-spacing:3pt;">函（稿）</span>
+        </td>
+        <td style="border:none;width:42%;padding:0;font-size:9.5pt;line-height:1.4;text-align:left;">
           檔&#12288;&#12288;號：<br>
           保存年限：
         </td>
       </tr>
     </table>
-    <p style="margin:2pt 0 8pt 0;font-size:17pt;font-weight:bold;text-align:center;letter-spacing:4pt;">函（稿）</p>
     ${
       hasHeaderMeta
         ? ''
-        : `<p style="margin:0 0 3pt 0;font-size:10.5pt;line-height:1.5;">發文日期：中華民國&#12288;&#12288;年&#12288;&#12288;月&#12288;&#12288;日</p>
-           <p style="margin:0 0 3pt 0;font-size:10.5pt;line-height:1.5;">發文字號：&#12288;&#12288;&#12288;字第&#12288;&#12288;&#12288;&#12288;&#12288;&#12288;號</p>
-           <p style="margin:0 0 3pt 0;font-size:10.5pt;line-height:1.5;">速別：普通件</p>
-           <p style="margin:0 0 3pt 0;font-size:10.5pt;line-height:1.5;">密等及解密條件或保密期限：</p>
-           <p style="margin:0 0 6pt 0;font-size:10.5pt;line-height:1.5;">附件：</p>`
+        : `<p style="margin:2pt 0 4pt 0;font-size:9.5pt;color:#334155;line-height:1.45;">發文日期：中華民國&#12288;年&#12288;月&#12288;日&#12288;｜&#12288;發文字號：&#12288;&#12288;字第&#12288;&#12288;&#12288;號&#12288;｜&#12288;速別：普通件</p>`
     }
     <div style="margin-top:4pt;">
       ${bodyHtml}
     </div>
     ${
       r.procurementNote && !/^無採購相關法規適用[。.]?$/.test(r.procurementNote.trim())
-        ? `<p style="color:#065f46;font-size:10pt;line-height:1.55;margin:10pt 0 0 0;page-break-inside:avoid;">※ 備註：${escapeHtml(r.procurementNote)}</p>`
+        ? `<p style="color:#065f46;font-size:9.5pt;line-height:1.5;margin:8pt 0 0 0;">※ 備註：${escapeHtml(r.procurementNote)}</p>`
         : ''
     }
-    <hr style="border:none;border-top:1px solid #cbd5e1;margin:12pt 0 5pt 0;">
-    <p style="font-size:9pt;color:#64748b;margin:0;page-break-inside:avoid;">※ 此成果為 AI 檢核生成，提送陳核前請務必再次檢視確認。</p>
+    <hr style="border:none;border-top:1px solid #cbd5e1;margin:8pt 0 4pt 0;">
+    <p style="font-size:8.5pt;color:#64748b;margin:0;">※ 此成果為 AI 檢核生成，提送陳核前請務必再次檢視確認。</p>
   `;
 }
 
@@ -442,6 +520,8 @@ function buildAuditReportHtml({ forWord = false } = {}) {
   let bodyContent = '';
   if (mode === 'review') {
     bodyContent = r.reviewSheet ? buildReviewSheetBody(r) : build04208ReportBody(r);
+  } else if (r.companyForm?.fields?.length > 0 && (mode === 'official' || (mode === 'minutes' && appState.minutesFormat === 'company_memo'))) {
+    bodyContent = buildCompanyFormExportBody(r, { includeInternal: Boolean(appState.exportIncludeInternalNote) });
   } else if (mode === 'official') {
     const isLetter =
       appState.officialSubType === 'letter' ||
@@ -462,10 +542,10 @@ function buildAuditReportHtml({ forWord = false } = {}) {
     : '';
 
   const pageCss = forWord
-    ? `@page WordSection1 { size: 595.3pt 841.9pt; margin: 18mm 18mm 20mm 18mm; mso-footer: f1; }
+    ? `@page WordSection1 { size: 595.3pt 841.9pt; margin: 16mm 16mm 20mm 16mm; mso-footer: f1; }
     div.WordSection1 { page: WordSection1; }
     p.MsoFooter { margin: 0; text-align: center; font-size: 9.5pt; color: #475569; }`
-    : `@page { size: A4; margin: 12mm 14mm 16mm 14mm; }`;
+    : `@page { size: A4; margin: 12mm 14mm 18mm 14mm; @bottom-center { content: "- " counter(page) " / " counter(pages) " -"; font-size: 9pt; color: #64748b; } }`;
 
   const wordFooterHtml = forWord
     ? `<div style="mso-element:footer" id="f1"><p class="MsoFooter">- <span style="mso-field-code:' PAGE '"></span> / <span style="mso-field-code:' NUMPAGES '"></span> -</p></div>`
@@ -482,11 +562,10 @@ function buildAuditReportHtml({ forWord = false } = {}) {
       font-family: "DFKai-SB", "標楷體", "BiauKai", "Times New Roman", "Noto Sans TC", serif;
       color: #0f172a;
       font-size: 12pt;
-      line-height: 1.7;
+      line-height: 1.65;
       margin: 0;
       padding: 0;
     }
-    p { page-break-inside: avoid; }
     table { width: 100%; border-collapse: collapse; page-break-inside: auto; }
     tr { page-break-inside: avoid; page-break-after: auto; }
     th, td { border: 1px solid #cbd5e1; padding: 5pt 7pt; text-align: left; vertical-align: top; }
@@ -563,12 +642,12 @@ export async function exportAuditToPdf() {
     try {
       const worker = html2pdf()
         .set({
-          margin: [10, 14, 16, 14],
+          margin: [12, 14, 18, 14],
           filename: fileName,
           image: { type: 'jpeg', quality: 0.98 },
           html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
           jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-          pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+          pagebreak: { mode: ['css', 'legacy'] }
         })
         .from(wrapper)
         .toPdf();

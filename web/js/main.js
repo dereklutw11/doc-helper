@@ -56,7 +56,7 @@ import {
   switchResultTab,
   syncTranscriptTabVisibility
 } from './ui-renderer.js';
-import { copyImprovedVersion, copySelectedPortion, exportAuditToPdf, exportAuditToWord } from './exporter.js';
+import { copyImprovedVersion, copySelectedPortion, copySingleFormField, exportAuditToPdf, exportAuditToWord } from './exporter.js';
 import { cycleThemePreference, initFontSizePreference, initThemeWatcher, toggleFontSizePreference } from './theme.js';
 import {
   buildTranscriptPlainText,
@@ -175,6 +175,7 @@ function updateMinutesSourceUI() {
   const isAudioSource = isMinutes && appState.minutesInputMode === 'audio';
 
   document.getElementById('minutes-source-tabs')?.classList.toggle('hidden', !isMinutes);
+  document.getElementById('minutes-format-tabs')?.classList.toggle('hidden', !isMinutes);
   document.getElementById('audio-upload-section')?.classList.toggle('hidden', !isAudioSource);
   document.getElementById('text-input-group')?.classList.toggle('hidden', isAudioSource);
   document.getElementById('main-audit-action-row')?.classList.toggle('hidden', isAudioSource);
@@ -191,18 +192,29 @@ function updateMinutesSourceUI() {
   }
 }
 
+function setMinutesFormat(fmt) {
+  appState.minutesFormat = fmt === 'company_memo' ? 'company_memo' : 'formal';
+  document.querySelectorAll('[data-minutes-format]').forEach(btn => {
+    const active = btn.dataset.minutesFormat === appState.minutesFormat;
+    btn.className = active
+      ? 'flex-1 py-1 px-2 rounded-md text-[0.8125rem] font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-300 dark:ring-1 dark:ring-brand-400/50 shadow-2xs transition'
+      : 'flex-1 py-1 px-2 rounded-md text-[0.8125rem] font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition';
+  });
+}
+
 function setMinutesInputMode(sourceMode) {
   appState.minutesInputMode = sourceMode === 'text' ? 'text' : 'audio';
   updateMinutesSourceUI();
 }
 
 function setOfficialSubType(subType) {
-  appState.officialSubType = ['auto', 'letter', 'memo'].includes(subType) ? subType : 'auto';
+  const valid = ['auto', 'letter', 'memo', 'memorandum', 'meeting_notice'];
+  appState.officialSubType = valid.includes(subType) ? subType : 'auto';
   document.querySelectorAll('[data-official-subtype]').forEach(btn => {
     const active = btn.dataset.officialSubtype === appState.officialSubType;
     btn.className = active
-      ? 'py-1.5 px-2 rounded-md text-sm font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-300 dark:ring-1 dark:ring-brand-400/50 shadow-2xs transition'
-      : 'py-1.5 px-2 rounded-md text-sm font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition';
+      ? 'flex-1 min-w-[4rem] py-1.5 px-2 rounded-md text-sm font-semibold whitespace-nowrap bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-300 dark:ring-1 dark:ring-brand-400/50 shadow-2xs transition'
+      : 'flex-1 min-w-[4rem] py-1.5 px-2 rounded-md text-sm font-medium whitespace-nowrap text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition';
   });
 }
 
@@ -305,6 +317,10 @@ function switchMode(rawModeKey, { skipToast = false, preserveInput = false } = {
   const briefBtn = document.getElementById('btn-load-brief-example');
   if (briefBtn) {
     briefBtn.classList.toggle('hidden', modeKey !== 'official');
+  }
+  const revTplBtn = document.getElementById('btn-load-revision-template');
+  if (revTplBtn) {
+    revTplBtn.classList.toggle('hidden', modeKey !== 'official');
   }
 
   const showOfficialSections = modeKey === 'official' || modeKey === 'minutes' || modeKey === 'review';
@@ -781,6 +797,7 @@ async function runDocumentInspection({ overrideText = null } = {}) {
     const payload = buildInspectionPayload({
       currentMode: appState.currentMode,
       officialSubType: appState.officialSubType,
+      minutesFormat: appState.minutesFormat,
       reviewDocType: appState.reviewDocType,
       currentSpec,
       combinedMainText,
@@ -927,7 +944,8 @@ async function runChatRefinement() {
       currentSpec,
       currentText: prevText,
       instruction,
-      historyMessages: appState.refinementMessages
+      historyMessages: appState.refinementMessages,
+      companyForm: appState.lastAuditResult.companyForm || null
     });
 
     const { parsed } = await requestCloudAiProxy(selectedModel, payload, apiKey);
@@ -937,6 +955,9 @@ async function runChatRefinement() {
       { role: 'assistant', text: parsed.summaryNote || '已完成修訂' }
     );
     appState.lastAuditResult.improvedText = parsed.improvedText;
+    if (parsed.companyForm?.fields?.length) {
+      appState.lastAuditResult.companyForm = parsed.companyForm;
+    }
     renderAuditDashboard(appState.lastAuditResult);
     saveCurrentModeWorkspace();
     if (inputEl) inputEl.value = '';
@@ -1235,6 +1256,37 @@ function bindEvents() {
   document.querySelectorAll('[data-official-subtype]').forEach(btn => {
     btn.addEventListener('click', () => setOfficialSubType(btn.dataset.officialSubtype));
   });
+  document.querySelectorAll('[data-minutes-format]').forEach(btn => {
+    btn.addEventListener('click', () => setMinutesFormat(btn.dataset.minutesFormat));
+  });
+  document.getElementById('btn-load-revision-template')?.addEventListener('click', () => {
+    const textarea = document.getElementById('document-text');
+    if (!textarea) return;
+    textarea.value = [
+      '【以舊檔變更生稿】請依據上方已上傳之「原核定公文／表單（圖片或 PDF）」沿用原核定文號、計畫名稱與未異動內容，並依下列異動項目產出新版公司表單與差異對照表：',
+      '1. 原核定文號／日期：（自動從舊檔讀取，或在此補充）',
+      '2. 本次異動項目：（例：將原承辦人員○○○調整為○○○，預計完成日延至116年3月31日）',
+      '3. 其他說明：（例：請保留原附件清單並代擬簽稿說明）'
+    ].join('\n');
+    updateCharCounter();
+    textarea.focus();
+    showToast('已載入「以舊檔變更生稿」引導範本！請搭配上傳原核定截圖或檔案');
+  });
+  document.getElementById('company-form-editor-container')?.addEventListener('click', async e => {
+    const copyBtn = e.target.closest('[data-copy-form-field]');
+    if (!copyBtn) return;
+    await copySingleFormField(Number(copyBtn.dataset.copyFormField));
+  });
+  document.getElementById('company-form-editor-container')?.addEventListener('change', e => {
+    if (e.target.id === 'chk-export-include-internal') {
+      appState.exportIncludeInternalNote = Boolean(e.target.checked);
+      showToast(
+        appState.exportIncludeInternalNote
+          ? '匯出 Word／PDF 將一併附印內部「簽稿說明」'
+          : '匯出 Word／PDF 將不附印內部「簽稿說明」'
+      );
+    }
+  });
   document.getElementById('review-doc-type-select')?.addEventListener('change', e => {
     appState.reviewDocType = e.target.value || 'auto';
   });
@@ -1274,7 +1326,18 @@ function bindEvents() {
     }
   });
 
-  // 多檔上傳清單事件（單筆移除、全部移除、切換角色、補做 OCR）
+  // 多檔上傳清單事件（單筆移除、全部移除、角色下拉切換、補做 OCR）
+  document.getElementById('uploaded-files-list-container')?.addEventListener('change', e => {
+    const sel = e.target.closest('[data-upload-role-select]');
+    if (!sel) return;
+    const id = sel.dataset.uploadRoleSelect;
+    const item = appState.uploadedItems.find(it => it.id === id);
+    if (!item) return;
+    item.role = sel.value === 'basis' ? 'basis' : 'source';
+    renderUploadedFilesList();
+    showToast(item.role === 'basis' ? `已將「${item.name}」設為參考依據` : `已將「${item.name}」設為待檢核本文`);
+  });
+
   document.getElementById('uploaded-files-list-container')?.addEventListener('click', async e => {
     if (e.target.closest('#btn-clear-all-uploaded')) {
       clearAllUploadedFiles(true);
@@ -1286,17 +1349,6 @@ function bindEvents() {
       appState.uploadedItems = appState.uploadedItems.filter(it => it.id !== id);
       renderUploadedFilesList();
       showToast('已移除該檔案');
-      return;
-    }
-    const roleBtn = e.target.closest('[data-toggle-upload-role]');
-    if (roleBtn) {
-      const id = roleBtn.dataset.toggleUploadRole;
-      const item = appState.uploadedItems.find(it => it.id === id);
-      if (item) {
-        item.role = item.role === 'basis' ? 'source' : 'basis';
-        renderUploadedFilesList();
-        showToast(item.role === 'basis' ? `已將「${item.name}」設為參考依據` : `已將「${item.name}」設為待檢核本文`);
-      }
       return;
     }
     const ocrBtn = e.target.closest('[data-manual-ocr-upload]');
@@ -1546,11 +1598,17 @@ function bindEvents() {
   attachDropZone('file-dropzone', files => {
     handleFileUpload({ target: { files, value: '' } });
   });
+  attachDropZone('basis-dropzone', files => {
+    handleBasisFilesUpload({ target: { files, value: '' } });
+  });
   attachDropZone('basis-files-input', files => {
     handleBasisFilesUpload({ target: { files, value: '' } });
   });
   attachDropZone('reference-basis-section', files => {
     handleBasisFilesUpload({ target: { files, value: '' } });
+  });
+  attachDropZone('attachment-dropzone', files => {
+    handleAttachmentUpload({ target: { files, value: '' } });
   });
   attachDropZone('attachment-upload-section', files => {
     handleAttachmentUpload({ target: { files, value: '' } });

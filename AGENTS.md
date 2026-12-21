@@ -28,4 +28,9 @@ gh run view <run-id> -R dereklutw11/doc-helper --log-failed
 ## 2. 推送前基本品質與安全檢查
 
 - **品質檢查**：提交前必須通過 `npm run lint`（0 errors、0 warnings；`.js` 檔禁止出現全形空白 `\u3000`）與 `npm test`（全數通過）。
+- **自動化瀏覽器 E2E 測試**：修改前端互動、上傳、表格或格式功能後，推送前必須在本機執行 `PLAYWRIGHT_DIR=/tmp/pw-runner npm run test:e2e`（驗證 `.xlsx`／多檔上傳、角色切換、規範預設全選與折疊、公司表單分欄編輯與差異對照表、紀錄雙格式及 CSP／Console 無錯誤）；若失敗不得硬推。
 - **公開 Repo 資安紅線**：嚴禁將 `.env`、`MIS/`、`formet/`、`allowed-emails.txt`、同仁個資、計畫契約金額、API Key 或 Token 提交至 Git；未經明確指示也不要提交本機產生的 `package-lock.json`。
+
+## 3. 討論期先列待辦，確認後再批次更新布版
+
+- 使用者回報新想法、UI 微調或問題時，若未明確指示「直接更新／現在動工」，**先彙整至待辦清單與使用者確認，不要每討論一項就立刻修改並 `git push` 布版**。待全部事項確認完畢，再一次打包實作、跑完自動化測試並統一布版。
