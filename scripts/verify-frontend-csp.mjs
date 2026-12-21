@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -82,7 +83,10 @@ async function main() {
   const { server, url } = await startStaticServer(cfHeaders);
   let browser;
   try {
-    const { chromium } = await import('playwright');
+    const pw = process.env.PLAYWRIGHT_DIR
+      ? createRequire(path.join(process.env.PLAYWRIGHT_DIR, 'package.json'))('playwright')
+      : await import('playwright');
+    const { chromium } = pw;
     browser = await chromium.launch({ headless: true });
     const context = await browser.newContext();
     const page = await context.newPage();

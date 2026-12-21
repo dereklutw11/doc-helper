@@ -88,8 +88,12 @@ jobs:
 
       - name: Install Playwright Chromium
         run: |
-          npm install --no-save playwright
-          npx playwright install --with-deps chromium
+          mkdir -p /tmp/pw-runner
+          npm --prefix /tmp/pw-runner init -y
+          npm --prefix /tmp/pw-runner install --no-audit --no-fund playwright
+          /tmp/pw-runner/node_modules/.bin/playwright install --with-deps chromium
 
       - name: Verify web/_headers CSP and assets in headless Chromium
+        env:
+          PLAYWRIGHT_DIR: /tmp/pw-runner
         run: node scripts/verify-frontend-csp.mjs
