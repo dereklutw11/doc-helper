@@ -234,10 +234,10 @@ function renderPermissionsTable() {
     <div class="px-3 py-1.5 bg-stone-50/40 dark:bg-stone-800/20 border-b border-stone-200/70 dark:border-stone-800 text-[11px] text-stone-500 dark:text-stone-400">
       💡 直接點擊任一人員列，即可自動帶入上方表單進行編輯或移除；點各欄位名稱可排序
     </div>
-    <div class="overflow-x-auto">
+    <div class="overflow-x-auto max-h-[68vh] overflow-y-auto custom-scrollbar">
       <table class="w-full text-left border-collapse">
         <thead>
-          <tr class="border-b border-stone-200 dark:border-stone-800 bg-stone-50/80 dark:bg-stone-800/50 text-[11px] text-stone-600 dark:text-stone-300">
+          <tr class="sticky top-0 z-10 border-b border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-[11px] text-stone-600 dark:text-stone-300">
             <th class="py-2.5 px-3">${sortHeader('empNo', '員工編號')}</th>
             <th class="py-2.5 px-2.5">${sortHeader('email', '帳號 Email')}</th>
             <th class="py-2.5 px-2.5">${sortHeader('displayName', '姓名')}</th>

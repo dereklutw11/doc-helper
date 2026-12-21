@@ -193,9 +193,22 @@ function renderWorkDashboard() {
     btn.className =
       (isHidden ? 'hidden ' : '') +
       (active
-        ? 'px-3 py-1.5 rounded-md text-xs font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-400 shadow-2xs transition'
-        : 'px-3 py-1.5 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition');
+        ? 'px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-300 dark:ring-1 dark:ring-brand-400/50 shadow-2xs transition'
+        : 'px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition');
   });
+
+  // 手機版篩選數量徽章
+  const mobileFilterBadge = document.getElementById('work-mobile-filter-badge');
+  if (mobileFilterBadge) {
+    const activeFilterCount =
+      filterProjects.size +
+      filterSpecialties.size +
+      filterSubsystems.size +
+      (filterAlertStatus !== 'all' ? 1 : 0) +
+      (filterKeyword.trim() ? 1 : 0);
+    mobileFilterBadge.textContent = String(activeFilterCount);
+    mobileFilterBadge.classList.toggle('hidden', activeFilterCount === 0);
+  }
 
   const isAnalytics = activeWorkView === 'analytics';
   document.getElementById('work-list-section')?.classList.toggle('hidden', isAnalytics);
@@ -330,9 +343,64 @@ function renderWorkTable() {
   };
 
   if (list.length === 0) {
-    bodyEl.innerHTML = `<div class="p-10 text-center text-xs text-stone-400">目前沒有符合篩選條件的工作事項，可點擊右上角「+ 登錄／指派工作」建立！</div>`;
+    bodyEl.innerHTML = `<div class="p-10 text-center text-xs text-stone-400">目前沒有符合篩選條件的工作事項，可點擊上方「+ 登錄／指派工作」建立！</div>`;
     return;
   }
+
+  const cardsHtml = list
+    .map(t => {
+      const d = daysUntil(t.dueDate);
+      const isOverdue = t.status !== 'closed' && d < 0;
+      const isDueSoon = t.status !== 'closed' && d >= 0 && d <= cachedWorkSettings.dueSoonDays;
+      const st = getStatusMeta(t);
+      const dueBadge =
+        t.status === 'closed'
+          ? '<span class="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 text-[10px]">已結案</span>'
+          : isOverdue
+            ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-200 text-[10px] font-semibold">逾期 ${Math.abs(d)} 天</span>`
+            : isDueSoon
+              ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 text-[10px] font-semibold">${d === 0 ? '今日到期' : `剩 ${d} 天`}</span>`
+              : '';
+      const cardBg =
+        selectedTaskId === t.id
+          ? 'bg-brand-50/70 dark:bg-brand-900/25 border-l-4 border-l-brand-600'
+          : isOverdue
+            ? 'bg-rose-50/60 dark:bg-rose-950/20'
+            : isDueSoon
+              ? 'bg-amber-50/40 dark:bg-amber-950/15'
+              : 'bg-white dark:bg-stone-900/40';
+      return `
+        <div data-open-task="${t.id}" class="${cardBg} p-3 space-y-1.5 cursor-pointer active:bg-stone-100 dark:active:bg-stone-800/60 transition">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 min-w-0 text-[11px]">
+              <span class="font-mono font-semibold text-stone-500 dark:text-stone-400 shrink-0">#${t.id}</span>
+              <span class="font-medium text-stone-800 dark:text-stone-100 truncate">${escapeHtml(formatShortProjectName(t.projectGroup))}</span>
+              <span class="text-stone-400 shrink-0">· ${escapeHtml(t.specialty)}${t.subsystem ? `/${escapeHtml(t.subsystem)}` : ''}</span>
+            </div>
+            <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold shrink-0 ${st.cls}">${escapeHtml(st.label)}</span>
+          </div>
+          <div class="text-xs font-semibold text-stone-900 dark:text-stone-100 leading-snug line-clamp-2 flex items-start gap-1">
+            ${t.sourceSheetNo ? `<span class="px-1 py-0.2 rounded bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-sky-300 text-[9px] font-medium shrink-0 mt-0.5">${escapeHtml(t.sourceFormType || '來文')}</span>` : ''}
+            <span>${escapeHtml(t.title)}</span>
+          </div>
+          ${t.progressNote ? `<div class="text-[11px] text-stone-500 dark:text-stone-400 line-clamp-1">${escapeHtml(t.progressNote)}</div>` : ''}
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
+            <span class="text-stone-600 dark:text-stone-300">
+              ${t.assigneeEmail ? `承辦：${escapeHtml(t.assigneeName || '-')}` : '<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 text-[10px] font-semibold">待指派</span>'}
+              ${t.deputyName ? `<span class="text-[10px] text-stone-400 ml-1">（代：${escapeHtml(t.deputyName)}）</span>` : ''}
+            </span>
+            <div class="flex items-center gap-1 font-mono">
+              ${
+                t.dueDate
+                  ? `<span class="${isOverdue ? 'text-rose-700 dark:text-rose-300 font-bold' : 'text-stone-600 dark:text-stone-300'}">${escapeHtml(t.dueDate)}</span>${dueBadge}`
+                  : '<span class="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400 text-[10px] font-medium">待分派設定</span>'
+              }
+            </div>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
 
   const rowsHtml = list
     .map(t => {
@@ -402,14 +470,17 @@ function renderWorkTable() {
     .join('');
 
   bodyEl.innerHTML = `
-    <div class="px-3 py-1.5 bg-stone-50/40 dark:bg-stone-800/20 border-b border-stone-200/70 dark:border-stone-800 text-[11px] text-stone-500 flex items-center justify-between">
-      <span>💡 點擊任一工作列即可展開編輯、提交審查、主管簽核或申請展延；點欄位名稱可排序</span>
-      <span class="font-mono">共 ${list.length} 件</span>
+    <div class="px-3 py-1.5 bg-stone-50/40 dark:bg-stone-800/20 border-b border-stone-200/70 dark:border-stone-800 text-[11px] text-stone-500 flex items-center justify-between gap-2">
+      <span>💡 點擊任一工作即可展開編輯、提交審查、主管簽核或申請展延<span class="hidden md:inline">；點欄位名稱可排序</span></span>
+      <span class="font-mono whitespace-nowrap shrink-0">共 ${list.length} 件</span>
     </div>
-    <div class="overflow-x-auto">
+    <div class="md:hidden divide-y divide-stone-100 dark:divide-stone-800">
+      ${cardsHtml}
+    </div>
+    <div class="hidden md:block overflow-x-auto max-h-[68vh] overflow-y-auto custom-scrollbar">
       <table class="w-full text-left border-collapse">
         <thead>
-          <tr class="border-b border-stone-200 dark:border-stone-800 bg-stone-50/80 dark:bg-stone-800/50 text-[11px] text-stone-600 dark:text-stone-300">
+          <tr class="sticky top-0 z-10 border-b border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-[11px] text-stone-600 dark:text-stone-300">
             <th class="py-2.5 px-3">${sortBtn('id', '項次')}</th>
             <th class="py-2.5 px-2">${sortBtn('projectGroup', '計畫')}</th>
             <th class="py-2.5 px-2">${sortBtn('specialty', '專業')}</th>
@@ -600,7 +671,7 @@ async function renderWorkDetailPanel(task) {
         </label>
         <label class="flex flex-col gap-1 col-span-2 sm:col-span-3">
           <span class="text-[11px] text-stone-500">辦理情形（每次更新皆會留存歷次更新紀錄）</span>
-          <textarea name="progressNote" rows="2" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 resize-y">${escapeHtml(task.progressNote)}</textarea>
+          <textarea name="progressNote" rows="4" class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 resize-y leading-relaxed">${escapeHtml(task.progressNote)}</textarea>
         </label>
         <div class="col-span-2 sm:col-span-4 flex items-center justify-between pt-1">
           ${cachedWorkUser.isAdmin ? `<button type="button" id="btn-delete-work-task" class="px-2.5 py-1.5 rounded-md text-xs text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50">刪除此工作</button>` : '<span></span>'}
@@ -1451,6 +1522,16 @@ export function bindWorkEvents() {
   document.getElementById('btn-refresh-work')?.addEventListener('click', () => {
     loadWorkDashboard();
     showToast('已重新載入最新工作清單');
+  });
+
+  document.getElementById('btn-toggle-work-filters')?.addEventListener('click', () => {
+    const body = document.getElementById('work-filter-body');
+    const btn = document.getElementById('btn-toggle-work-filters');
+    const caret = document.getElementById('work-filter-toggle-caret');
+    if (!body || !btn) return;
+    const isHidden = body.classList.toggle('hidden');
+    btn.setAttribute('aria-expanded', isHidden ? 'false' : 'true');
+    if (caret) caret.style.transform = isHidden ? '' : 'rotate(180deg)';
   });
 
   document.getElementById('work-filter-projects')?.addEventListener('click', e => {

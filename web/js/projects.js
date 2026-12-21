@@ -482,10 +482,10 @@ function renderProjectsDashboard() {
     <div class="px-3 py-1.5 bg-stone-50/40 dark:bg-stone-800/20 border-b border-stone-200/70 dark:border-stone-800 text-[11px] text-stone-500 dark:text-stone-400">
       💡 直接點擊任一計畫列，即可於下方展開「BR208 拆解明細、What-if 試算與數據更新」；點擊欄位名稱可排序
     </div>
-    <div class="overflow-x-auto">
+    <div class="overflow-x-auto max-h-[68vh] overflow-y-auto custom-scrollbar">
       <table class="w-full text-left border-collapse">
         <thead>
-          <tr class="border-b border-stone-200 dark:border-stone-800 bg-stone-50/80 dark:bg-stone-800/50 text-[11px] text-stone-600 dark:text-stone-300">
+          <tr class="sticky top-0 z-10 border-b border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-[11px] text-stone-600 dark:text-stone-300">
             <th class="py-2.5 px-3">${projSortHeader('projNo', '計畫編號／名稱')}</th>
             <th class="py-2.5 px-2">${projSortHeader('pmName', '主辦')}</th>
             <th class="py-2.5 px-2 text-right">${projSortHeader('headcount', '人數', true)}</th>

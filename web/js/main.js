@@ -182,7 +182,7 @@ function updateMinutesSourceUI() {
   const textTab = document.getElementById('btn-minutes-source-text');
   if (audioTab && textTab) {
     const activeCls =
-      'py-1.5 px-2.5 rounded-md text-xs font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-400 shadow-2xs flex items-center justify-center gap-1.5 transition';
+      'py-1.5 px-2.5 rounded-md text-xs font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-300 dark:ring-1 dark:ring-brand-400/50 shadow-2xs flex items-center justify-center gap-1.5 transition';
     const inactiveCls =
       'py-1.5 px-2.5 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center gap-1.5 transition';
     audioTab.className = isAudioSource ? activeCls : inactiveCls;
@@ -200,7 +200,7 @@ function setOfficialSubType(subType) {
   document.querySelectorAll('[data-official-subtype]').forEach(btn => {
     const active = btn.dataset.officialSubtype === appState.officialSubType;
     btn.className = active
-      ? 'py-1.5 px-2 rounded-md text-xs font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-400 shadow-2xs transition'
+      ? 'py-1.5 px-2 rounded-md text-xs font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-300 dark:ring-1 dark:ring-brand-400/50 shadow-2xs transition'
       : 'py-1.5 px-2 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition';
   });
 }
@@ -214,8 +214,8 @@ function setActiveTopNavVisual(activeKey) {
     btn.className =
       (isHidden ? 'hidden ' : '') +
       (k === activeKey
-        ? 'mode-btn px-3.5 py-1 rounded-md text-xs font-semibold bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-400 shadow-2xs transition'
-        : 'mode-btn px-3.5 py-1 rounded-md text-xs font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition');
+        ? 'mode-btn px-3.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-300 dark:ring-1 dark:ring-brand-400/50 shadow-2xs transition'
+        : 'mode-btn px-3.5 py-1 rounded-md text-xs font-medium whitespace-nowrap shrink-0 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition');
   });
 
   document.querySelectorAll('[data-mobile-mode]').forEach(btn => {
@@ -224,8 +224,8 @@ function setActiveTopNavVisual(activeKey) {
     btn.className =
       (isHidden ? 'hidden ' : '') +
       (isActive
-        ? 'mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-semibold bg-brand-600 text-white'
-        : 'mobile-mode-btn flex-1 py-1.5 rounded-md text-xs font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300');
+        ? 'mobile-mode-btn flex-1 py-1.5 px-2 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 bg-brand-600 text-white'
+        : 'mobile-mode-btn flex-1 py-1.5 px-2 rounded-md text-xs font-medium whitespace-nowrap shrink-0 bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300');
   });
 }
 
