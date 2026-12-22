@@ -6,6 +6,7 @@ function createMockSpecsDB() {
   let nextRevId = 1;
   const specs = [];
   const revisions = [];
+  const baselines = new Map();
   const users = [{ email: 'alice@ceci.com.tw', display_name: '王小明' }];
 
   const prepare = sql => {
@@ -25,6 +26,9 @@ function createMockSpecsDB() {
             .filter(r => r.spec_id === specId)
             .sort((a, b) => b.version - a.version || b.id - a.id);
           return { results: matched };
+        }
+        if (sql.includes('FROM tender_project_baselines')) {
+          return { results: Array.from(baselines.values()) };
         }
         if (sql.includes('FROM tender_specs WHERE project_tag = ?')) {
           const tag = args[0];
@@ -123,6 +127,18 @@ function createMockSpecsDB() {
             });
           }
           return { meta: { last_row_id: id } };
+        }
+        if (sql.includes('INSERT INTO tender_project_baselines')) {
+          baselines.set(args[0], {
+            project_tag: args[0],
+            baseline_text: args[1],
+            covered_specs_json: args[2],
+            spec_fingerprint: args[3],
+            updated_by: args[4],
+            updated_by_name: args[5],
+            updated_at: args[6]
+          });
+          return { meta: { changes: 1 } };
         }
         if (sql.includes('DELETE FROM tender_spec_revisions')) {
           const idx = revisions.findIndex(r => r.spec_id === args[0]);
@@ -265,5 +281,88 @@ describe('Tender Specs Versioning & Conflict Detection', () => {
     expect(jRev.revisions[0].version).toBe(2);
     expect(jRev.revisions[1].version).toBe(1);
     expect(jRev.revisions[0].uploadedByName).toBe('王小明');
+  });
+
+  it('saves Stage 1 project baseline and detects stale state when new spec is uploaded', async () => {
+    const env = { DB: createMockSpecsDB() };
+    const corsHeaders = {};
+    const user = { email: 'alice@ceci.com.tw' };
+
+    // 1. Upload initial spec
+    const rSpec1 = await handleSpecsRequest(
+      new Request('https://api.example/api/specs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectTag: '蘇花第1標',
+          title: '投標須知',
+          fileName: '投標須知.pdf',
+          contentText: '工期 365 日曆天，品管人員須專任。'
+        })
+      }),
+      env,
+      corsHeaders,
+      user
+    );
+    expect(rSpec1.status).toBe(201);
+
+    // 2. Save baseline
+    const rBase = await handleSpecsRequest(
+      new Request('https://api.example/api/specs/baseline', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectTag: '蘇花第1標',
+          baselineText: '### 關鍵履約要件\n- 工期：365 日曆天'
+        })
+      }),
+      env,
+      corsHeaders,
+      user
+    );
+    expect(rBase.status).toBe(200);
+    const jBase = await rBase.json();
+    expect(jBase.baseline.isStale).toBe(false);
+    expect(jBase.baseline.updatedByName).toBe('王小明');
+
+    // 3. GET /api/specs reports fresh baseline
+    const rList1 = await handleSpecsRequest(
+      new Request('https://api.example/api/specs', { method: 'GET' }),
+      env,
+      corsHeaders,
+      user
+    );
+    const jList1 = await rList1.json();
+    expect(jList1.baselines['蘇花第1標'].isStale).toBe(false);
+    expect(jList1.baselines['蘇花第1標'].newOrUpdatedCount).toBe(0);
+
+    // 4. Upload a second spec -> baseline becomes stale with newOrUpdatedCount === 1
+    const rSpec2 = await handleSpecsRequest(
+      new Request('https://api.example/api/specs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectTag: '蘇花第1標',
+          title: '施工補充說明書',
+          fileName: '施工補充說明書.pdf',
+          contentText: '嚴禁使用大陸廠牌資通訊設備，須辦理 FAT/SAT。'
+        })
+      }),
+      env,
+      corsHeaders,
+      user
+    );
+    expect(rSpec2.status).toBe(201);
+
+    const rList2 = await handleSpecsRequest(
+      new Request('https://api.example/api/specs', { method: 'GET' }),
+      env,
+      corsHeaders,
+      user
+    );
+    const jList2 = await rList2.json();
+    expect(jList2.baselines['蘇花第1標'].isStale).toBe(true);
+    expect(jList2.baselines['蘇花第1標'].newOrUpdatedCount).toBe(1);
+    expect(jList2.baselines['蘇花第1標'].removedCount).toBe(0);
   });
 });

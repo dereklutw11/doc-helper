@@ -380,6 +380,11 @@ export function resetAuditDashboardUI() {
   document.getElementById('attachment-alert-section').innerHTML = '';
   document.getElementById('security-alerts-section').classList.add('hidden');
   document.getElementById('security-alerts-section').innerHTML = '';
+  const topFindingsEl = document.getElementById('review-top-findings-box');
+  if (topFindingsEl) {
+    topFindingsEl.classList.add('hidden');
+    topFindingsEl.innerHTML = '';
+  }
   document.getElementById('image-anomaly-card').classList.add('hidden');
   document.getElementById('image-anomaly-tbody').innerHTML = '';
 
@@ -494,14 +499,26 @@ export function renderAuditDashboard(result, customTimestamp = null) {
   } else if (isReviewMode && Array.isArray(result.reviewSheet?.items)) {
     const revItems = result.reviewSheet.items;
     const majorCnt = revItems.filter(it => /重大缺失|契約不符/.test(String(it?.remark || ''))).length;
-    if (majorCnt > 0) {
-      statusBadge.textContent = `建議退回修正（${revItems.length} 項意見｜重大／不符 ${majorCnt} 項）`;
+    const rawRec = String(result.reviewRecommendation || '').trim();
+    const recLabel = /退回重送|退回修正/.test(rawRec)
+      ? '退回重送'
+      : /修正後再審/.test(rawRec)
+        ? '修正後再審'
+        : /同意備查/.test(rawRec)
+          ? '同意備查'
+          : majorCnt > 0
+            ? '退回重送'
+            : revItems.length > 0
+              ? '修正後再審'
+              : '同意備查';
+    if (recLabel === '退回重送') {
+      statusBadge.textContent = `總體結論：退回重送（${revItems.length} 項意見｜重大／不符 ${majorCnt} 項）`;
       statusBadge.className = 'px-2 py-0.5 text-[0.8125rem] font-semibold rounded-md bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300';
-    } else if (revItems.length > 0) {
-      statusBadge.textContent = `修正後再審（共 ${revItems.length} 項意見）`;
+    } else if (recLabel === '修正後再審') {
+      statusBadge.textContent = `總體結論：修正後再審（共 ${revItems.length} 項意見）`;
       statusBadge.className = 'px-2 py-0.5 text-[0.8125rem] font-semibold rounded-md bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300';
     } else {
-      statusBadge.textContent = '原則同意備查';
+      statusBadge.textContent = '總體結論：同意備查';
       statusBadge.className = 'px-2 py-0.5 text-[0.8125rem] font-semibold rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300';
     }
   } else if (typoCount + imgAnomalyCount > 0) {
@@ -512,8 +529,44 @@ export function renderAuditDashboard(result, customTimestamp = null) {
     statusBadge.className = 'px-2 py-0.5 text-[0.8125rem] font-semibold rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300';
   }
 
-  // 2. Summary & Timestamp
+  // 2. Summary, Top 3 Critical Findings (Review UI only) & Timestamp
   document.getElementById('audit-summary').textContent = result.summary || result.openingGreeting || '';
+  const topFindingsBox = document.getElementById('review-top-findings-box');
+  if (topFindingsBox) {
+    if (isReviewMode) {
+      let findings = Array.isArray(result.topCriticalFindings)
+        ? result.topCriticalFindings.map(s => String(s || '').trim()).filter(Boolean).slice(0, 3)
+        : [];
+      if (findings.length === 0 && Array.isArray(result.reviewSheet?.items) && result.reviewSheet.items.length > 0) {
+        const prioritized = [...result.reviewSheet.items].sort((a, b) => {
+          const rank = r => (/重大缺失/.test(r) ? 0 : /契約不符/.test(r) ? 1 : /技術疑義/.test(r) ? 2 : 3);
+          return rank(String(a?.remark || '')) - rank(String(b?.remark || ''));
+        });
+        findings = prioritized
+          .slice(0, 3)
+          .map(it => `${it.pageRef ? `[${it.pageRef}] ` : ''}${String(it.comment || '').trim()}`)
+          .filter(Boolean);
+      }
+      if (findings.length > 0) {
+        topFindingsBox.classList.remove('hidden');
+        topFindingsBox.innerHTML = `
+          <div class="text-xs font-bold text-rose-800 dark:text-rose-200 flex items-center gap-1">
+            <i class="ph-fill ph-warning-circle text-sm"></i>
+            <span>最關鍵重大缺失（前 ${findings.length} 項｜僅供網頁檢視，匯出維持純淨原範本）</span>
+          </div>
+          <ol class="list-decimal list-inside space-y-0.5 text-[0.8125rem] text-rose-900 dark:text-rose-100 leading-relaxed">
+            ${findings.map(item => `<li>${escapeHtml(item)}</li>`).join('')}
+          </ol>
+        `;
+      } else {
+        topFindingsBox.classList.add('hidden');
+        topFindingsBox.innerHTML = '';
+      }
+    } else {
+      topFindingsBox.classList.add('hidden');
+      topFindingsBox.innerHTML = '';
+    }
+  }
   document.getElementById('audit-timestamp').textContent = customTimestamp
     ? `紀錄時間 ${customTimestamp}`
     : new Date().toLocaleTimeString('zh-TW', { hour12: false });

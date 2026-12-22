@@ -9,10 +9,11 @@
  * 3. 制式《計畫審查意見表》互動表格與即時編輯（對應 formet/計畫審查意見表範本.doc）
  */
 
-import { PROXY_BASE_URL } from './config.js';
+import { DEFAULT_MODEL, PROXY_BASE_URL, STORAGE_KEYS } from './config.js';
 import { appState } from './state.js';
 import { resolveCurrentUserIdentity } from './history.js';
 import { buildAuthHeaders } from './auth-client.js';
+import { buildBaselineExtractionPayload, requestCloudAiProxy } from './api-client.js';
 import {
   OFFICE_IMAGE_OCR_EXTS,
   extractEmbeddedImagesFromOfficeFile,
@@ -34,9 +35,9 @@ const SPEC_FILE_ACCEPT_REGEX = /\.(pdf|docx|xlsx|pptx|odt|ods|odp|txt|png|jpe?g|
 let cachedSpecs = [];
 let cachedRecentProjects = [];
 let cachedAllProjects = [];
+let cachedBaselines = {};
 let activeSpecProjectTag = '';
 let isSpecListExpanded = false;
-let hasInitializedSpecSelection = false;
 let autoSelectedProjectTag = '';
 let selectedSpecFileName = '';
 let pendingSkippedSpecImages = [];
@@ -124,21 +125,14 @@ export async function loadTenderSpecsList() {
     cachedSpecs = Array.isArray(data.specs) ? data.specs : [];
     cachedRecentProjects = Array.isArray(data.recentProjects) ? data.recentProjects : [];
     cachedAllProjects = Array.isArray(data.allProjects) ? data.allProjects : [];
+    cachedBaselines = data.baselines && typeof data.baselines === 'object' ? data.baselines : {};
 
     const ordered = getOrderedProjectsForDropdown();
     const availableTags = new Set(ordered.map(p => p.projectTag));
-    if (!activeSpecProjectTag || !availableTags.has(activeSpecProjectTag)) {
-      const saved = loadLastSpecProject();
-      activeSpecProjectTag = saved && availableTags.has(saved) ? saved : ordered[0]?.projectTag || '';
-    }
-
-    if (!hasInitializedSpecSelection && activeSpecProjectTag) {
-      const defaultIds = cachedSpecs.filter(sp => sp.projectTag === activeSpecProjectTag).map(sp => sp.id);
-      if (defaultIds.length > 0 && appState.selectedSpecIds.length === 0) {
-        appState.selectedSpecIds = [...defaultIds];
-        autoSelectedProjectTag = activeSpecProjectTag;
-      }
-      hasInitializedSpecSelection = true;
+    // 每次進入審查分頁預設「未選擇標案（通案模式）」，避免張冠李戴套錯前案規範
+    if (activeSpecProjectTag && !availableTags.has(activeSpecProjectTag)) {
+      activeSpecProjectTag = '';
+      autoSelectedProjectTag = '';
     }
 
     renderTenderSpecsSelector();
@@ -186,9 +180,13 @@ function renderSelectedSpecPills() {
 function syncProjectFilterInput() {
   const inp = document.getElementById('spec-filter-project-input');
   if (!inp) return;
+  if (!activeSpecProjectTag) {
+    inp.value = '不套用標案（通案法規審查）';
+    return;
+  }
   const ordered = getOrderedProjectsForDropdown();
   const cur = ordered.find(p => p.projectTag === activeSpecProjectTag);
-  inp.value = cur ? `${cur.projectTag}（${cur.count} 份）` : '';
+  inp.value = cur ? `${cur.projectTag}（${cur.count} 份）` : activeSpecProjectTag;
 }
 
 function renderProjectFilterMenu(keyword = '') {
@@ -200,8 +198,21 @@ function renderProjectFilterMenu(keyword = '') {
     ? ordered.filter(p => p.projectTag.toLowerCase().includes(q))
     : ordered.slice(0, 10);
 
+  const isGeneralMode = !activeSpecProjectTag;
+  const generalCls = isGeneralMode
+    ? 'bg-sky-50 dark:bg-sky-950/50 text-sky-800 dark:text-sky-200 font-semibold'
+    : 'text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800';
+  const generalOptionHtml = `
+    <div data-pick-spec-project="" class="px-2.5 py-1.5 cursor-pointer flex items-center justify-between gap-2 border-b border-stone-100 dark:border-stone-800 ${generalCls}">
+      <span class="truncate">不套用標案（僅依國家法令與通案規範審查）</span>
+      <span class="text-xs px-1.5 py-0.2 rounded bg-sky-100 dark:bg-sky-900/60 text-sky-800 dark:text-sky-200 shrink-0">通案模式</span>
+    </div>
+  `;
+
   if (filtered.length === 0) {
-    menu.innerHTML = `<div class="px-3 py-2 text-[0.8125rem] text-stone-600 dark:text-stone-300 text-center">${q ? '找不到符合的施工標案' : '尚無任何施工標案'}</div>`;
+    menu.innerHTML =
+      generalOptionHtml +
+      `<div class="px-3 py-2 text-[0.8125rem] text-stone-600 dark:text-stone-300 text-center">${q ? '找不到符合的施工標案' : '尚無任何施工標案'}</div>`;
     return;
   }
 
@@ -211,6 +222,7 @@ function renderProjectFilterMenu(keyword = '') {
       : '';
 
   menu.innerHTML =
+    generalOptionHtml +
     filtered
       .map(p => {
         const isActive = p.projectTag === activeSpecProjectTag;
@@ -224,7 +236,55 @@ function renderProjectFilterMenu(keyword = '') {
           </div>
         `;
       })
-      .join('') + hint;
+      .join('') +
+    hint;
+}
+
+function renderBaselinePanel(projectSpecs = []) {
+  const panel = document.getElementById('tender-baseline-panel');
+  if (!panel) return;
+  if (!activeSpecProjectTag || projectSpecs.length === 0) {
+    panel.classList.add('hidden');
+    panel.innerHTML = '';
+    return;
+  }
+  const bl = cachedBaselines[activeSpecProjectTag];
+  panel.classList.remove('hidden');
+
+  if (!bl) {
+    panel.className = 'px-2 py-1.5 rounded-md border border-stone-200/80 dark:border-stone-700 bg-white/70 dark:bg-stone-900/50 text-xs flex flex-wrap items-center justify-between gap-2';
+    panel.innerHTML = `
+      <span class="text-stone-600 dark:text-stone-300">階段一審查基準：尚未建立（建立後全組共用）</span>
+      <button type="button" id="btn-build-project-baseline" class="px-2 py-0.5 rounded bg-brand-600 hover:bg-brand-700 text-white font-semibold transition shrink-0">建立本案審查基準</button>
+    `;
+    return;
+  }
+
+  if (bl.isStale) {
+    const changeParts = [];
+    if (bl.newOrUpdatedCount > 0) changeParts.push(`${bl.newOrUpdatedCount} 份新檔／新版`);
+    if (bl.removedCount > 0) changeParts.push(`移除 ${bl.removedCount} 份`);
+    const changeText = changeParts.length > 0 ? changeParts.join('、') : '規範已有異動';
+    panel.className = 'px-2 py-1.5 rounded-md border border-amber-300 dark:border-amber-700/80 bg-amber-50/70 dark:bg-amber-950/35 text-xs flex flex-wrap items-center justify-between gap-2';
+    panel.innerHTML = `
+      <span class="text-amber-900 dark:text-amber-200 font-medium">⚠️ 有 ${escapeHtml(changeText)}尚未納入基準</span>
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" id="btn-view-project-baseline" class="text-stone-700 dark:text-stone-200 hover:underline font-medium">檢視／微調</button>
+        <button type="button" id="btn-build-project-baseline" class="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white font-semibold transition">一鍵更新基準</button>
+      </div>
+    `;
+    return;
+  }
+
+  const coveredCount = Array.isArray(bl.coveredSpecs) ? bl.coveredSpecs.length : projectSpecs.length;
+  panel.className = 'px-2 py-1.5 rounded-md border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/60 dark:bg-emerald-950/30 text-xs flex flex-wrap items-center justify-between gap-2';
+  panel.innerHTML = `
+    <span class="text-emerald-800 dark:text-emerald-200 font-medium">✓ 已建審查基準（涵蓋 ${coveredCount} 份檔）</span>
+    <div class="flex items-center gap-2 shrink-0">
+      <button type="button" id="btn-view-project-baseline" class="text-emerald-900 dark:text-emerald-200 hover:underline font-semibold">檢視／微調</button>
+      <button type="button" id="btn-build-project-baseline" class="text-stone-600 dark:text-stone-300 hover:text-brand-700 dark:hover:text-brand-400 hover:underline font-medium">重新整理</button>
+    </div>
+  `;
 }
 
 export function renderTenderSpecsSelector() {
@@ -239,7 +299,9 @@ export function renderTenderSpecsSelector() {
     countEl.textContent =
       appState.selectedSpecIds.length > 0
         ? `已套用 ${appState.selectedSpecIds.length} 份`
-        : `${cachedSpecs.length} 份可用`;
+        : !activeSpecProjectTag
+          ? `通案模式（${cachedSpecs.length} 份可選）`
+          : `未套用（${cachedSpecs.length} 份可用）`;
   }
 
   renderSelectedSpecPills();
@@ -250,7 +312,8 @@ export function renderTenderSpecsSelector() {
   if (cachedSpecs.length === 0) {
     filterWrap?.classList.add('hidden');
     headerEl?.classList.add('hidden');
-    listEl.innerHTML = `<div class="text-[0.8125rem] text-stone-600 dark:text-stone-300 py-2 text-center">尚無儲存的標案招標規範，點擊右上角「+ 上傳規範」建立後，全組皆可直接選取套用。</div>`;
+    renderBaselinePanel([]);
+    listEl.innerHTML = `<div class="text-[0.8125rem] text-stone-600 dark:text-stone-300 py-2 text-center">尚無儲存的標案招標規範，目前採「通案法規審查」；點擊右上角「+ 上傳規範」建立後，全組皆可直接套用個案審查。</div>`;
     return;
   }
 
@@ -258,6 +321,8 @@ export function renderTenderSpecsSelector() {
   const projectSpecs = activeSpecProjectTag
     ? cachedSpecs.filter(sp => sp.projectTag === activeSpecProjectTag)
     : [];
+
+  renderBaselinePanel(projectSpecs);
 
   if (headerEl && headerTitle && toggleAllBtn) {
     const expandBtn = document.getElementById('btn-toggle-spec-list-expand');
@@ -277,6 +342,11 @@ export function renderTenderSpecsSelector() {
       expandedToolbar?.classList.add('hidden');
       listEl.classList.remove('hidden');
     }
+  }
+
+  if (!activeSpecProjectTag) {
+    listEl.innerHTML = `<div class="text-[0.8125rem] text-stone-600 dark:text-stone-300 py-2 text-center">目前未選取標案（僅依國家法令與通案規範審查）；點上方選單選擇標案即可切換個案契約審查。</div>`;
+    return;
   }
 
   if (projectSpecs.length === 0) {
@@ -329,35 +399,153 @@ export function renderTenderSpecsSelector() {
     .join('');
 }
 
-export async function getSelectedTenderSpecsText() {
-  if (!appState.selectedSpecIds || appState.selectedSpecIds.length === 0) return '';
-  const blocks = [];
-  for (const id of appState.selectedSpecIds) {
-    let spec = cachedSpecContents.get(id);
-    if (!spec) {
-      try {
-        const res = await fetch(`${PROXY_BASE_URL}/api/specs/${id}`, {
-          method: 'GET',
-          headers: buildAuthHeaders({ Accept: 'application/json' })
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data?.spec) {
-            spec = data.spec;
-            cachedSpecContents.set(id, spec);
-          }
-        }
-      } catch {
-        // ignore single fetch failure
+async function fetchSpecFullById(id) {
+  let spec = cachedSpecContents.get(id);
+  if (spec) return spec;
+  try {
+    const res = await fetch(`${PROXY_BASE_URL}/api/specs/${id}`, {
+      method: 'GET',
+      headers: buildAuthHeaders({ Accept: 'application/json' })
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.spec) {
+        spec = data.spec;
+        cachedSpecContents.set(id, spec);
+        return spec;
       }
     }
+  } catch {
+    // ignore single fetch failure
+  }
+  return null;
+}
+
+export async function getSelectedTenderSpecsContext() {
+  const selectedIds = Array.isArray(appState.selectedSpecIds) ? appState.selectedSpecIds : [];
+  if (!activeSpecProjectTag && selectedIds.length === 0) {
+    return { isProjectMode: false, activeProjectTag: '', combinedSpecText: '' };
+  }
+
+  const blocks = [];
+  const bl = activeSpecProjectTag ? cachedBaselines[activeSpecProjectTag] : null;
+  const coveredMap = new Map(
+    (bl?.coveredSpecs || []).map(c => [Number(c.id), Math.max(1, Number(c.version || 1))])
+  );
+
+  if (bl?.baselineText) {
+    blocks.push(
+      `【階段一：本案已建檔審查基準與關鍵履約要件（${activeSpecProjectTag}）】\n${bl.baselineText}`
+    );
+  }
+
+  for (const id of selectedIds) {
+    const spec = await fetchSpecFullById(id);
     if (spec?.contentText) {
-      blocks.push(
-        `【標案招標規範／契約依據：${spec.projectTag} — ${spec.title}】\n${spec.contentText.slice(0, 60000)}`
-      );
+      const ver = Math.max(1, Number(spec.version || 1));
+      const isUncoveredOrNewer =
+        Boolean(bl) &&
+        spec.projectTag === activeSpecProjectTag &&
+        (!coveredMap.has(Number(spec.id)) || coveredMap.get(Number(spec.id)) !== ver);
+      const label = isUncoveredOrNewer
+        ? `【新增／尚未納入基準之最新規範原文：${spec.projectTag} — ${spec.title} (v${ver})】`
+        : `【標案招標規範／契約依據：${spec.projectTag} — ${spec.title} (v${ver})】`;
+      blocks.push(`${label}\n${spec.contentText.slice(0, 60000)}`);
     }
   }
-  return blocks.join('\n\n');
+
+  return {
+    isProjectMode: blocks.length > 0 || Boolean(activeSpecProjectTag),
+    activeProjectTag: activeSpecProjectTag || '',
+    combinedSpecText: blocks.join('\n\n')
+  };
+}
+
+export async function getSelectedTenderSpecsText() {
+  const ctx = await getSelectedTenderSpecsContext();
+  return ctx.combinedSpecText;
+}
+
+async function buildOrRefreshProjectBaseline(projectTag) {
+  if (!projectTag) return;
+  const projectSpecs = cachedSpecs.filter(sp => sp.projectTag === projectTag);
+  if (projectSpecs.length === 0) {
+    showToast('此標案尚無規範檔案可建立審查基準');
+    return;
+  }
+
+  const btn = document.getElementById('btn-build-project-baseline');
+  const prevLabel = btn?.textContent || '';
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '建立中...';
+  }
+  showToast(`正在執行階段一研讀「${projectTag}」（共 ${projectSpecs.length} 份文件）...`);
+
+  try {
+    const fullSpecs = [];
+    for (const summary of projectSpecs) {
+      const full = await fetchSpecFullById(summary.id);
+      if (full?.contentText) {
+        fullSpecs.push(full);
+      }
+    }
+    if (fullSpecs.length === 0) {
+      throw new Error('無法讀取規範全文內容，請稍後再試');
+    }
+
+    const payload = buildBaselineExtractionPayload({ projectTag, specs: fullSpecs });
+    const selectedModel = document.getElementById('ai-model-select')?.value || DEFAULT_MODEL;
+    const apiKey = (localStorage.getItem(STORAGE_KEYS.CUSTOM_API_KEY) || '').trim();
+    const { parsed } = await requestCloudAiProxy(selectedModel, payload, apiKey);
+    const baselineText = String(parsed?.baselineMarkdown || '').trim();
+    if (!baselineText) {
+      throw new Error('AI 未回傳有效的審查基準內容');
+    }
+
+    const saveRes = await fetch(`${PROXY_BASE_URL}/api/specs/baseline`, {
+      method: 'POST',
+      headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ projectTag, baselineText })
+    });
+    const saveData = await saveRes.json();
+    if (!saveRes.ok || !saveData?.baseline) {
+      throw new Error(saveData?.error || '儲存審查基準至雲端失敗');
+    }
+
+    cachedBaselines[projectTag] = saveData.baseline;
+    renderTenderSpecsSelector();
+    showToast(`已完成「${projectTag}」審查基準建檔（涵蓋 ${fullSpecs.length} 份文件）！`);
+  } catch (err) {
+    console.error('建立審查基準失敗:', err);
+    showToast(`建立審查基準失敗：${err?.message || '請稍後再試'}`);
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = prevLabel || '建立本案審查基準';
+    }
+  }
+}
+
+function openProjectBaselineModal(projectTag) {
+  const modal = document.getElementById('modal-project-baseline');
+  const titleEl = document.getElementById('baseline-modal-title');
+  const metaEl = document.getElementById('baseline-modal-meta');
+  const textarea = document.getElementById('baseline-edit-textarea');
+  if (!modal || !textarea) return;
+  const bl = cachedBaselines[projectTag];
+  if (!bl) return;
+
+  modal.dataset.projectTag = projectTag;
+  if (titleEl) titleEl.textContent = `階段一審查基準：${projectTag}`;
+  if (metaEl) {
+    const chips = (bl.coveredSpecs || []).map(
+      c => `<span class="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-200 font-mono">${escapeHtml(c.title || c.fileName || '')} v${Math.max(1, Number(c.version || 1))}</span>`
+    );
+    const updater = bl.updatedByName || bl.updatedBy || '未知';
+    metaEl.innerHTML = `<span class="font-medium">更新者：${escapeHtml(updater)}（${escapeHtml(formatSpecTimestamp(bl.updatedAt))}）</span>${chips.join('')}`;
+  }
+  textarea.value = bl.baselineText || '';
+  modal.classList.remove('hidden');
 }
 
 /**
@@ -854,6 +1042,16 @@ export function bindTenderSpecsEvents() {
     if (!row) return;
     e.preventDefault();
     const nextTag = row.dataset.pickSpecProject || '';
+    if (!nextTag) {
+      activeSpecProjectTag = '';
+      appState.selectedSpecIds = [];
+      autoSelectedProjectTag = '';
+      isSpecListExpanded = false;
+      closeFilterMenu();
+      renderTenderSpecsSelector();
+      showToast('已切換為「通案法規審查」（不套用特定標案規範）');
+      return;
+    }
     if (autoSelectedProjectTag && autoSelectedProjectTag !== nextTag) {
       const staleIds = new Set(
         cachedSpecs.filter(sp => sp.projectTag === autoSelectedProjectTag).map(sp => sp.id)
@@ -873,6 +1071,54 @@ export function bindTenderSpecsEvents() {
     renderTenderSpecsSelector();
     if (projIds.length > 0) {
       showToast(`已自動套用「${activeSpecProjectTag}」全部 ${projIds.length} 份規範（可點「展開調整」微調）`);
+    }
+  });
+
+  // Stage 1 baseline panel actions (delegated)
+  document.getElementById('tender-baseline-panel')?.addEventListener('click', async e => {
+    if (e.target.closest('#btn-build-project-baseline')) {
+      await buildOrRefreshProjectBaseline(activeSpecProjectTag);
+      return;
+    }
+    if (e.target.closest('#btn-view-project-baseline')) {
+      openProjectBaselineModal(activeSpecProjectTag);
+    }
+  });
+
+  const baselineModal = document.getElementById('modal-project-baseline');
+  const closeBaselineModal = () => baselineModal?.classList.add('hidden');
+  document.getElementById('btn-close-baseline-modal')?.addEventListener('click', closeBaselineModal);
+  document.getElementById('btn-cancel-baseline-modal')?.addEventListener('click', closeBaselineModal);
+  baselineModal?.addEventListener('click', e => {
+    if (e.target === baselineModal) closeBaselineModal();
+  });
+  document.getElementById('btn-save-baseline-edit')?.addEventListener('click', async () => {
+    const projectTag = baselineModal?.dataset.projectTag || activeSpecProjectTag;
+    const baselineText = (document.getElementById('baseline-edit-textarea')?.value || '').trim();
+    if (!projectTag || !baselineText) {
+      showToast('審查基準內容不可空白');
+      return;
+    }
+    const saveBtn = document.getElementById('btn-save-baseline-edit');
+    if (saveBtn) saveBtn.disabled = true;
+    try {
+      const res = await fetch(`${PROXY_BASE_URL}/api/specs/baseline`, {
+        method: 'POST',
+        headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ projectTag, baselineText })
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.baseline) {
+        throw new Error(data?.error || '儲存失敗');
+      }
+      cachedBaselines[projectTag] = data.baseline;
+      renderTenderSpecsSelector();
+      closeBaselineModal();
+      showToast(`已儲存「${projectTag}」審查基準微調！`);
+    } catch (err) {
+      showToast(`儲存失敗：${err?.message || '請稍後再試'}`);
+    } finally {
+      if (saveBtn) saveBtn.disabled = false;
     }
   });
 

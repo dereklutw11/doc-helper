@@ -223,6 +223,39 @@ function resolveDisplayName(nameMap, email, storedName = '') {
   return '';
 }
 
+function computeProjectSpecFingerprint(projectSpecs = []) {
+  return [...projectSpecs]
+    .sort((a, b) => Number(a.id || 0) - Number(b.id || 0))
+    .map(sp => {
+      const id = Number(sp.id || 0);
+      const ver = Math.max(1, Number(sp.version || 1));
+      const hashOrTs = sp.contentHash || sp.content_hash || sp.updatedAt || sp.updated_at || '';
+      return `${id}:${ver}:${hashOrTs}`;
+    })
+    .join('|');
+}
+
+async function loadProjectBaselines(db) {
+  const map = new Map();
+  try {
+    const { results } = await db
+      .prepare(
+        `SELECT project_tag, baseline_text, covered_specs_json, spec_fingerprint,
+                updated_by, updated_by_name, updated_at
+         FROM tender_project_baselines`
+      )
+      .all();
+    for (const row of results || []) {
+      if (row?.project_tag) {
+        map.set(row.project_tag, row);
+      }
+    }
+  } catch {
+    // 容錯：遷移前若資料表尚未建立則視為無基準檔
+  }
+  return map;
+}
+
 function mapSpecSummary(row, nameMap) {
   const uploadedBy = row.uploaded_by || '';
   return {
@@ -395,12 +428,21 @@ export async function handleSpecsRequest(request, env, corsHeaders, user) {
            ORDER BY COALESCE(NULLIF(updated_at, ''), created_at) DESC LIMIT 200`
         );
 
-    const [{ results }, nameMap] = await Promise.all([query.all(), loadUserNameMap(env.DB)]);
+    const [{ results }, nameMap, baselineRows] = await Promise.all([
+      query.all(),
+      loadUserNameMap(env.DB),
+      loadProjectBaselines(env.DB)
+    ]);
     const specs = (results || []).map(r => mapSpecSummary(r, nameMap));
 
     const projectStats = new Map();
+    const specsByProject = new Map();
     for (const sp of specs) {
       if (!sp.projectTag) continue;
+      if (!specsByProject.has(sp.projectTag)) {
+        specsByProject.set(sp.projectTag, []);
+      }
+      specsByProject.get(sp.projectTag).push(sp);
       if (!projectStats.has(sp.projectTag)) {
         projectStats.set(sp.projectTag, {
           projectTag: sp.projectTag,
@@ -416,12 +458,47 @@ export async function handleSpecsRequest(request, env, corsHeaders, user) {
       }
     }
 
+    const baselines = {};
+    for (const [tag, row] of baselineRows.entries()) {
+      if (projectTag && tag !== projectTag) continue;
+      const projSpecs = specsByProject.get(tag) || [];
+      let coveredSpecs = [];
+      try {
+        const parsed = JSON.parse(row.covered_specs_json || '[]');
+        coveredSpecs = Array.isArray(parsed) ? parsed : [];
+      } catch {
+        coveredSpecs = [];
+      }
+      const currentFingerprint = computeProjectSpecFingerprint(projSpecs);
+      const currentIdSet = new Set(projSpecs.map(sp => Number(sp.id)));
+      const coveredMap = new Map(coveredSpecs.map(c => [Number(c.id), Math.max(1, Number(c.version || 1))]));
+      const newOrUpdatedCount = projSpecs.filter(
+        sp => !coveredMap.has(Number(sp.id)) || coveredMap.get(Number(sp.id)) !== Math.max(1, Number(sp.version || 1))
+      ).length;
+      const removedCount = coveredSpecs.filter(c => !currentIdSet.has(Number(c.id))).length;
+      const isStale = row.spec_fingerprint !== currentFingerprint || newOrUpdatedCount > 0 || removedCount > 0;
+
+      baselines[tag] = {
+        projectTag: tag,
+        baselineText: row.baseline_text || '',
+        coveredSpecs,
+        specFingerprint: row.spec_fingerprint || '',
+        currentFingerprint,
+        isStale,
+        newOrUpdatedCount,
+        removedCount,
+        updatedBy: row.updated_by || '',
+        updatedByName: resolveDisplayName(nameMap, row.updated_by, row.updated_by_name),
+        updatedAt: row.updated_at || ''
+      };
+    }
+
     const allProjects = Array.from(projectStats.values()).sort((a, b) =>
       String(b.lastUpdatedAt).localeCompare(String(a.lastUpdatedAt))
     );
     const recentProjects = allProjects.slice(0, 10).map(p => p.projectTag);
 
-    return jsonResponse({ specs, recentProjects, allProjects }, 200, corsHeaders);
+    return jsonResponse({ specs, recentProjects, allProjects, baselines }, 200, corsHeaders);
   }
 
   // GET /api/specs/:id/revisions
@@ -521,6 +598,79 @@ export async function handleSpecsRequest(request, env, corsHeaders, user) {
           contentHash,
           docVersionLabel: incomingMeta.docVersionLabel,
           docDate: incomingMeta.docDate
+        }
+      },
+      200,
+      corsHeaders
+    );
+  }
+
+  // POST / PUT /api/specs/baseline — 建立或更新標案階段一審查基準（全組共用）
+  if ((request.method === 'POST' || request.method === 'PUT') && path === '/api/specs/baseline') {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return jsonResponse({ error: '請求格式錯誤' }, 400, corsHeaders);
+    }
+
+    const projectTag = String(body.projectTag || '').trim().slice(0, 80);
+    const baselineText = String(body.baselineText || '').trim().slice(0, 80000);
+    if (!projectTag || !baselineText) {
+      return jsonResponse({ error: '請填寫標案名稱與審查基準內容' }, 400, corsHeaders);
+    }
+
+    const [{ results: projRows }, nameMap] = await Promise.all([
+      env.DB.prepare(
+        `SELECT id, title, file_name, version, char_count, content_hash, updated_at
+         FROM tender_specs WHERE project_tag = ?`
+      )
+        .bind(projectTag)
+        .all(),
+      loadUserNameMap(env.DB)
+    ]);
+
+    const currentSpecs = projRows || [];
+    const coveredList = currentSpecs.map(r => ({
+      id: Number(r.id),
+      title: r.title || '',
+      fileName: r.file_name || '',
+      version: Math.max(1, Number(r.version || 1)),
+      charCount: Number(r.char_count || 0)
+    }));
+    const specFingerprint = computeProjectSpecFingerprint(currentSpecs);
+    const now = new Date().toISOString();
+    const updaterName = resolveDisplayName(nameMap, userEmail, user?.name || '');
+
+    await env.DB.prepare(
+      `INSERT INTO tender_project_baselines
+        (project_tag, baseline_text, covered_specs_json, spec_fingerprint, updated_by, updated_by_name, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(project_tag) DO UPDATE SET
+         baseline_text = excluded.baseline_text,
+         covered_specs_json = excluded.covered_specs_json,
+         spec_fingerprint = excluded.spec_fingerprint,
+         updated_by = excluded.updated_by,
+         updated_by_name = excluded.updated_by_name,
+         updated_at = excluded.updated_at`
+    )
+      .bind(projectTag, baselineText, JSON.stringify(coveredList), specFingerprint, userEmail, updaterName, now)
+      .run();
+
+    return jsonResponse(
+      {
+        baseline: {
+          projectTag,
+          baselineText,
+          coveredSpecs: coveredList,
+          specFingerprint,
+          currentFingerprint: specFingerprint,
+          isStale: false,
+          newOrUpdatedCount: 0,
+          removedCount: 0,
+          updatedBy: userEmail,
+          updatedByName: updaterName,
+          updatedAt: now
         }
       },
       200,

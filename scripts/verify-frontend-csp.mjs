@@ -192,6 +192,12 @@ async function main() {
     const failedAssets = [];
     let lastAiRequestBody = null;
     let reviewRunCount = 0;
+    const mockBaselines = {};
+    const mockSpecsList = [
+      { id: 101, projectTag: '測試標案A', title: '技術規範第一章', fileName: 'specA1.pdf', charCount: 2400, version: 1, uploadedBy: 'e2e@example.com', uploadedByName: '測試員', updatedAt: '2026-12-20T01:00:00.000Z', contentText: '契約工作說明書第8條：須每日酒測、勤前教育及資安合規。' },
+      { id: 102, projectTag: '測試標案A', title: '技術規範第二章', fileName: 'specA2.pdf', charCount: 3100, version: 2, uploadedBy: 'e2e@example.com', uploadedByName: '測試員', updatedAt: '2026-12-21T01:00:00.000Z', contentText: '嚴禁使用大陸廠牌資通訊設備，須辦理 FAT/SAT/SIT 與燒機測試。' },
+      { id: 201, projectTag: '測試標案B', title: '施工規範', fileName: 'specB1.pdf', charCount: 1500, version: 1, uploadedBy: 'e2e@example.com', uploadedByName: '測試員', updatedAt: '2026-12-19T01:00:00.000Z', contentText: '施工期間須依交維計畫辦理夜間封道。' }
+    ];
 
     await page.addInitScript(() => {
       window.__cspViolations = [];
@@ -254,78 +260,119 @@ async function main() {
           body: JSON.stringify({ id: 'mock-hist-1' })
         });
       }
+      if (reqUrl.includes('/api/specs/baseline') && (method === 'POST' || method === 'PUT')) {
+        const body = JSON.parse(route.request().postData() || '{}');
+        const projSpecs = mockSpecsList.filter(sp => sp.projectTag === body.projectTag);
+        const baselineObj = {
+          projectTag: body.projectTag,
+          baselineText: body.baselineText || '',
+          coveredSpecs: projSpecs.map(sp => ({ id: sp.id, title: sp.title, fileName: sp.fileName, version: sp.version, charCount: sp.charCount })),
+          specFingerprint: 'mock-fp',
+          currentFingerprint: 'mock-fp',
+          isStale: false,
+          newOrUpdatedCount: 0,
+          removedCount: 0,
+          updatedBy: 'e2e@example.com',
+          updatedByName: '測試員',
+          updatedAt: new Date().toISOString()
+        };
+        mockBaselines[body.projectTag] = baselineObj;
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ baseline: baselineObj })
+        });
+      }
+      const specDetailMatch = reqUrl.match(/\/api\/specs\/(\d+)(?:\?|$)/);
+      if (specDetailMatch && method === 'GET') {
+        const target = mockSpecsList.find(sp => sp.id === Number(specDetailMatch[1]));
+        return route.fulfill({
+          status: target ? 200 : 404,
+          contentType: 'application/json',
+          body: JSON.stringify(target ? { spec: target } : { error: 'Not found' })
+        });
+      }
       if (reqUrl.includes('/api/specs') && method === 'GET') {
         return route.fulfill({
           status: 200,
           contentType: 'application/json',
           body: JSON.stringify({
-            specs: [
-              { id: 101, projectTag: '測試標案A', title: '技術規範第一章', fileName: 'specA1.pdf', charCount: 2400, version: 1, uploadedBy: 'e2e@example.com', uploadedByName: '測試員', updatedAt: '2026-12-20T01:00:00.000Z' },
-              { id: 102, projectTag: '測試標案A', title: '技術規範第二章', fileName: 'specA2.pdf', charCount: 3100, version: 2, uploadedBy: 'e2e@example.com', uploadedByName: '測試員', updatedAt: '2026-12-21T01:00:00.000Z' },
-              { id: 201, projectTag: '測試標案B', title: '施工規範', fileName: 'specB1.pdf', charCount: 1500, version: 1, uploadedBy: 'e2e@example.com', uploadedByName: '測試員', updatedAt: '2026-12-19T01:00:00.000Z' }
-            ],
+            specs: mockSpecsList.map(({ contentText: _omit, ...rest }) => rest),
             recentProjects: ['測試標案A', '測試標案B'],
             allProjects: [
               { projectTag: '測試標案A', count: 2, lastUpdatedAt: '2026-12-21T01:00:00.000Z' },
               { projectTag: '測試標案B', count: 1, lastUpdatedAt: '2026-12-19T01:00:00.000Z' }
-            ]
+            ],
+            baselines: mockBaselines
           })
         });
       }
       if (method === 'POST' && /workers\.dev\/?$/.test(reqUrl)) {
         lastAiRequestBody = JSON.parse(route.request().postData() || '{}');
         const promptTxt = JSON.stringify(lastAiRequestBody);
-        const isReviewReq = promptTxt.includes('專業工程師／執業技師實質技術審查');
+        const isBaselineReq = promptTxt.includes('階段一：建立審查基準');
+        const isReviewReq = !isBaselineReq && promptTxt.includes('五大聯席審查維度');
         if (isReviewReq) reviewRunCount += 1;
-        const mockParsed = isReviewReq
-          ? reviewRunCount === 2
-            ? {
-                score: 62,
-                status: '建議退回修正重送',
-                openingGreeting: '已完成專業工程審查（無 reviewSheet 測試）',
-                summary: '【審查結論：建議退回修正重送】測試缺少 reviewSheet 時前端自動兜底。',
-                securityAlerts: [],
-                imageAnomalies: [],
-                metrics: { structure: '缺資安章節', tone: '1 項重大缺失', typosCount: '重大 1', privacy: '無紅線風險' },
-                issues: [
-                  {
-                    category: 'P.10 風險矩陣',
-                    severity: '重大缺失',
-                    originalText: '缺資安項目',
-                    comment: '漏未納入資通安全風險。',
-                    recommendation: '請補列資安防護與連線管制措施。'
-                  }
-                ],
-                typos: [],
-                improvedText: '審查結論簡要摘要文字',
-                procurementNote: ''
-              }
-            : {
-                score: 68,
-                status: '建議退回修正重送',
-                openingGreeting: '已完成專業工程審查',
-                summary: '【審查結論：建議退回修正重送】品管組織不符規定且缺少契約檢驗標準。',
-                securityAlerts: [],
-                imageAnomalies: [],
-                metrics: { structure: '缺停留點', tone: '2 項不符', typosCount: '重大 1 / 契約不符 1', privacy: '無紅線風險' },
-                issues: [],
-                typos: [],
-                improvedText: '審查摘要文字',
-                reviewSheet: {
-                  submitDate: '115年12月15日',
-                  submitVersion: '第1版',
-                  projectName: '測試工程',
-                  agencyName: '測試機關',
-                  supervisorUnit: '台灣世曦工程顧問股份有限公司',
-                  contractorName: '測試廠商',
-                  reviewItem: '施工品質計畫書',
-                  items: [
-                    { seq: 1, pageRef: 'P.5 第二章', comment: '品管人員不得兼任工地主任。', remark: '重大缺失' },
-                    { seq: 2, pageRef: 'P.12 第三章', comment: '請補附出廠證明及試驗報告。', remark: '契約不符' }
-                  ]
-                },
-                procurementNote: ''
-              }
+        const mockParsed = isBaselineReq
+          ? {
+              baselineMarkdown: '### 一、已確認接收之基準文件清單\n1. 技術規範第一章 (v1)\n2. 技術規範第二章 (v2)\n### 二、本案關鍵履約要件總表\n- 標案名稱：測試標案A\n- 工期：365日曆天'
+            }
+          : isReviewReq
+            ? reviewRunCount === 2
+              ? {
+                  score: 62,
+                  status: '退回重送',
+                  reviewRecommendation: '退回重送',
+                  topCriticalFindings: ['漏未納入資通安全風險（依據：資通安全管理法）'],
+                  openingGreeting: '已完成專家委員會審查（無 reviewSheet 測試）',
+                  summary: '【總體審查結論：退回重送】測試缺少 reviewSheet 時前端自動兜底。',
+                  securityAlerts: [],
+                  imageAnomalies: [],
+                  metrics: { structure: '缺資安章節', tone: '1 項重大缺失', typosCount: '重大 1', privacy: '無紅線風險' },
+                  issues: [
+                    {
+                      category: 'P.10 風險矩陣',
+                      severity: '重大缺失',
+                      originalText: '缺資安項目',
+                      comment: '漏未納入資通安全風險。【依據：資通安全管理法】',
+                      recommendation: '請補列資安防護與連線管制措施。'
+                    }
+                  ],
+                  typos: [],
+                  improvedText: '審查結論簡要摘要文字',
+                  procurementNote: ''
+                }
+              : {
+                  score: 68,
+                  status: '退回重送',
+                  reviewRecommendation: '退回重送',
+                  topCriticalFindings: [
+                    '品管人員違規兼任工地主任【依據：品管要點第4點】',
+                    '缺少原廠出廠證明與試驗報告【依據：技術規範第二章】'
+                  ],
+                  openingGreeting: '已完成產官學專家審查委員會聯席審查',
+                  summary: '【總體審查結論：退回重送】品管組織不符規定且缺少契約檢驗標準。',
+                  securityAlerts: [],
+                  imageAnomalies: [],
+                  metrics: { structure: '缺停留點', tone: '2 項不符', typosCount: '重大 1 / 契約不符 1', privacy: '無紅線風險' },
+                  issues: [],
+                  typos: [],
+                  improvedText: '審查摘要文字',
+                  reviewSheet: {
+                    submitDate: '115年12月15日',
+                    submitVersion: '第1版',
+                    projectName: '測試工程',
+                    agencyName: '測試機關',
+                    supervisorUnit: '台灣世曦工程顧問股份有限公司',
+                    contractorName: '測試廠商',
+                    reviewItem: '施工品質計畫書',
+                    items: [
+                      { seq: 1, pageRef: 'P.5 第二章', comment: '品管人員不得兼任工地主任。【依據：品管要點第4點】', remark: '重大缺失' },
+                      { seq: 2, pageRef: 'P.12 第三章', comment: '請補附出廠證明及試驗報告。【依據：技術規範第二章】', remark: '契約不符' }
+                    ]
+                  },
+                  procurementNote: ''
+                }
           : {
               score: 96,
               status: '合規通過',
@@ -478,22 +525,43 @@ async function main() {
     assert(diffText.includes('沿用') && diffText.includes('異動'), 'Revision diff badges missing');
     console.log('PASS [2/5]: Official 5 forms, .xlsx AI payload check, inline field editing & revision diff table');
 
-    // ─── Scenario 3: Review tab — per-tab file isolation, hidden extras, PE review UI & tender specs ───
+    // ─── Scenario 3: Review tab — default 通案模式, Stage 1 baseline, Stage 2 5-dim review & top 3 findings ───
     await page.click('#mode-btn-review');
     await page.evaluate(() => {
       const d = document.getElementById('tender-specs-box');
       if (d) d.open = true;
     });
-    await page.waitForSelector('#tender-specs-current-title', { timeout: 10000 });
+    await page.waitForSelector('#spec-filter-project-input', { timeout: 10000 });
     await page.waitForTimeout(300);
     // Files uploaded in Official must NOT leak into Review; extras section must be hidden
     assert((await page.locator('[data-upload-role-select]').count()) === 0, 'Expected uploaded files isolated per tab');
     assert(await page.locator('#official-extras-group').evaluate(el => el.classList.contains('hidden')), 'Expected extras group hidden in Review mode');
     assert((await page.textContent('#tab-label-improved')).includes('計畫審查意見表'), 'Expected engineering tab label in Review mode');
 
+    // Verify default state is 通案模式 (no project pre-selected)
+    const defaultFilterVal = await page.inputValue('#spec-filter-project-input');
+    assert(defaultFilterVal.includes('不套用標案'), `Expected default filter '不套用標案', got '${defaultFilterVal}'`);
+    assert((await page.textContent('#tender-specs-count')).includes('通案模式'), 'Expected 通案模式 badge before picking a project');
+
+    // Open dropdown, verify first option is 不套用標案, then pick 測試標案A
+    await page.click('#spec-filter-project-input');
+    await page.waitForSelector('#spec-filter-project-menu:not(.hidden)', { timeout: 5000 });
+    const firstOptText = await page.locator('#spec-filter-project-menu [data-pick-spec-project]').first().textContent();
+    assert(firstOptText.includes('不套用標案'), `Expected first dropdown option to be 不套用標案, got '${firstOptText}'`);
+    await page.locator('#spec-filter-project-menu [data-pick-spec-project="測試標案A"]').click();
+    await page.waitForSelector('#tender-specs-current-title', { timeout: 5000 });
+
     const titleAfterLoad = await page.textContent('#tender-specs-current-title');
-    assert(titleAfterLoad.includes('已套用 2 / 2 份'), `Expected default auto-apply '2 / 2', got '${titleAfterLoad}'`);
+    assert(titleAfterLoad.includes('已套用 2 / 2 份'), `Expected auto-apply '2 / 2' after selecting project, got '${titleAfterLoad}'`);
     assert(await page.locator('#tender-specs-list').evaluate(el => el.classList.contains('hidden')), 'Expected spec list collapsed by default');
+
+    // Build Stage 1 baseline and verify UI updates to 已建審查基準
+    await page.waitForSelector('#btn-build-project-baseline', { timeout: 5000 });
+    await page.click('#btn-build-project-baseline');
+    await page.waitForFunction(
+      () => (document.getElementById('tender-baseline-panel')?.textContent || '').includes('已建審查基準'),
+      { timeout: 10000 }
+    );
 
     await page.click('#btn-toggle-spec-list-expand');
     assert(!(await page.locator('#tender-specs-list').evaluate(el => el.classList.contains('hidden'))), 'Expected spec list visible after expand');
@@ -502,12 +570,14 @@ async function main() {
     await page.click('#btn-select-all-project-specs');
     assert((await page.textContent('#tender-specs-current-title')).includes('已套用 2 / 2 份'), 'Expected 2 / 2 after select all');
 
-    // Run Review sample and assert required schema, NO blank box above reviewSheet & engineering status badge
+    // Run Review Stage 2 sample and assert required schema, top 3 findings box, NO blank box above reviewSheet & status badge
     await page.click('#btn-load-sample');
     await page.click('#run-audit-btn');
     await page.waitForSelector('#review-sheet-editor-container table', { timeout: 10000 });
     const reviewSchema = lastAiRequestBody?.generationConfig?.responseSchema || {};
     assert(Array.isArray(reviewSchema.required) && reviewSchema.required.includes('reviewSheet'), 'Expected reviewSheet required in review responseSchema');
+    assert(reviewSchema.required.includes('reviewRecommendation'), 'Expected reviewRecommendation required in review responseSchema');
+    assert(reviewSchema.required.includes('topCriticalFindings'), 'Expected topCriticalFindings required in review responseSchema');
     assert(
       Array.isArray(reviewSchema.properties?.reviewSheet?.required) && reviewSchema.properties.reviewSheet.required.includes('items'),
       'Expected reviewSheet.items required in review responseSchema'
@@ -515,7 +585,9 @@ async function main() {
     assert(!reviewSchema.properties?.companyForm, 'Expected companyForm omitted from review responseSchema');
     assert(await page.locator('#improved-text-box').evaluate(el => el.classList.contains('hidden')), 'Expected #improved-text-box hidden when review sheet is rendered');
     assert(await page.locator('#improved-header-row').evaluate(el => el.classList.contains('hidden')), 'Expected duplicate header row hidden when review sheet is rendered');
-    assert((await page.textContent('#audit-status-badge')).includes('建議退回修正'), 'Expected engineering severity status badge');
+    assert(!(await page.locator('#review-top-findings-box').evaluate(el => el.classList.contains('hidden'))), 'Expected #review-top-findings-box visible in Review mode');
+    assert((await page.textContent('#review-top-findings-box')).includes('品管人員違規兼任'), 'Expected top critical findings rendered');
+    assert((await page.textContent('#audit-status-badge')).includes('退回重送'), 'Expected 退回重送 status badge');
 
     // Run Review a second time where AI omits reviewSheet — verify frontend fallback still renders the 4-column table
     await page.click('#run-audit-btn');
@@ -524,8 +596,8 @@ async function main() {
     const fallbackRows = await page.locator('#review-sheet-editor-container table tbody tr[data-review-row]').count();
     assert(fallbackRows >= 1, `Expected fallback reviewSheet rows >= 1, got ${fallbackRows}`);
     assert(await page.locator('#improved-text-box').evaluate(el => el.classList.contains('hidden')), 'Expected #improved-text-box hidden on review fallback');
-    assert((await page.textContent('#audit-status-badge')).includes('建議退回修正'), 'Expected engineering status badge on review fallback');
-    console.log('PASS [3/5]: Review isolation, hidden extras, tender specs, required schema & fallback reviewSheet UI');
+    assert((await page.textContent('#audit-status-badge')).includes('退回重送'), 'Expected 退回重送 badge on review fallback');
+    console.log('PASS [3/5]: Review default 通案模式, Stage 1 baseline, required schema, top 3 findings & fallback reviewSheet UI');
 
     // Return to Official briefly to verify uploaded files were preserved
     await page.click('#mode-btn-official');

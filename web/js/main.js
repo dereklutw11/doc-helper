@@ -76,7 +76,7 @@ import {
 } from './permissions.js';
 import {
   bindTenderSpecsEvents,
-  getSelectedTenderSpecsText,
+  getSelectedTenderSpecsContext,
   loadTenderSpecsList,
   uploadPdfToGeminiFilesApi
 } from './review-specs.js';
@@ -822,9 +822,10 @@ async function runDocumentInspection({ overrideText = null } = {}) {
       basisParts.push(`【依據檔案 ${idx + 1}（${doc.name}）】：\n${doc.text}`);
     });
   }
+  let specCtx = { isProjectMode: false, activeProjectTag: '', combinedSpecText: '' };
   if (appState.currentMode === 'review') {
-    const specText = await getSelectedTenderSpecsText();
-    if (specText) basisParts.unshift(specText);
+    specCtx = await getSelectedTenderSpecsContext();
+    if (specCtx.combinedSpecText) basisParts.unshift(specCtx.combinedSpecText);
   }
   const combinedBasisText = basisParts.join('\n\n');
 
@@ -871,7 +872,9 @@ async function runDocumentInspection({ overrideText = null } = {}) {
       combinedAttachmentText,
       isMissingAttachment,
       pdfFileDatas,
-      uploadedImages
+      uploadedImages,
+      hasProjectSpecs: specCtx.isProjectMode,
+      activeProjectTag: specCtx.activeProjectTag
     });
 
     const { parsed: result, usedModel, fallbackUsed } = await requestCloudAiProxy(

@@ -19,6 +19,71 @@ export function parseMultipleUrls(rawStr) {
     .filter(s => s.length > 0);
 }
 
+export function buildBaselineExtractionPayload({ projectTag, specs = [] }) {
+  const TOTAL_BUDGET = 180000;
+  const count = Math.max(1, specs.length);
+  const perFileBudget = Math.max(8000, Math.floor(TOTAL_BUDGET / count));
+  const manifestLines = specs.map((sp, idx) => {
+    const ver = Math.max(1, Number(sp.version || 1));
+    return `${idx + 1}. ${sp.title || '未命名規範'}（檔名：${sp.fileName || '未記錄'}｜版次：v${ver}｜字數：${Number(sp.charCount || (sp.contentText || '').length).toLocaleString('zh-TW')} 字）`;
+  });
+  const contentsBlock = specs
+    .map((sp, idx) => {
+      const ver = Math.max(1, Number(sp.version || 1));
+      const body = String(sp.contentText || '').slice(0, perFileBudget);
+      return `【檔案 ${idx + 1}：${sp.title || '未命名規範'}（${sp.fileName || ''} / v${ver}）】\n${body}`;
+    })
+    .join('\n\n');
+
+  const prompt = `【階段一：建立審查基準（標案：${projectTag}）】
+請擔任由產、官、學三界 20 年以上經驗專家組成之公共工程審查委員會，深度研讀以下已上傳之招標／契約基準文件，建構全組共用之結構化《本案審查基準》。
+
+請以繁體中文 Markdown 格式輸出於 baselineMarkdown 欄位，必須包含：
+### 一、已確認接收之基準文件清單
+（逐筆列出檔名、標題、版次與主要涵蓋章節）
+
+### 二、本案關鍵履約要件總表
+（每項請盡量標註出處檔名與章節；若文件未提及則明確寫「本批文件未載明」，嚴禁憑空臆測）
+- **標案名稱與主辦機關**：
+- **工期與開竣工要件**：
+- **重要里程碑與交付期程**：
+- **特殊技術規格（含機電／交控設備、通訊協定、FAT/SAT/SIT/Burn-in 要求）**：
+- **罰則與扣款重點**：
+- **品管人員／職安衛人員配置規定**：
+- **資通安全與禁用品項規定（含原產地查核）**：
+- **其他特殊契約／保固／備品／教育訓練條件**：
+
+【檔案清單】：
+${manifestLines.join('\n')}
+
+【文件內容】：
+${contentsBlock}`;
+
+  return {
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    systemInstruction: {
+      parts: [
+        {
+          text: '你是精通《政府採購法》、《公共工程施工品質管理作業要點》、機電交控與資通安全規範的公共工程專家審查委員會。請嚴格忠實依據上傳文件萃取契約履約要件，不可捏造條款或數字。'
+        }
+      ]
+    },
+    generationConfig: {
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: 'OBJECT',
+        properties: {
+          baselineMarkdown: {
+            type: 'STRING',
+            description: '完整結構化之《本案審查基準》Markdown 文字'
+          }
+        },
+        required: ['baselineMarkdown']
+      }
+    }
+  };
+}
+
 export function buildInspectionPayload({
   currentMode,
   officialSubType = 'letter',
@@ -34,7 +99,9 @@ export function buildInspectionPayload({
   uploadedImageBase64 = '',
   pdfFileData = null,
   pdfFileDatas = [],
-  uploadedImages = []
+  uploadedImages = [],
+  hasProjectSpecs = false,
+  activeProjectTag = ''
 }) {
   const normalizedPdfs = Array.isArray(pdfFileDatas) && pdfFileDatas.length > 0
     ? pdfFileDatas
@@ -68,24 +135,40 @@ export function buildInspectionPayload({
     };
     const docTypeHint = docTypeLabelMap[reviewDocType] || docTypeLabelMap.auto;
     const focusChecklist = checklistByType[reviewDocType] || checklistByType.auto;
-    modeSpecificPrompt = `【功能：專業工程師／執業技師實質技術審查（目標類型：${docTypeHint}）】
-請嚴格遵循以下專業審查標準：
+    const scopeDirective = hasProjectSpecs
+      ? `【審查模式：個案契約審查（標案：${activeProjectTag || '已套用指定規範'}）】— 必須優先比對上方【階段一：本案已建檔審查基準】與【標案招標規範／契約依據】（含尚未納入基準之新檔原文），每筆意見務必標註具體依據來源（例：「【依據：工作說明書第8條】」「【依據：品管要點第4點】」）。`
+      : `【審查模式：通案法規審查（未選取特定標案）】— 僅依國家法令與公共工程通案規範進行審查，嚴禁憑空臆測或捏造未上傳之標案契約條款；每筆意見標註對應法規或工程標準依據。`;
+    modeSpecificPrompt = `【功能：階段二 — 產官學專家審查委員會聯席實質技術審查（目標類型：${docTypeHint}）】
+${scopeDirective}
+請綜合產（顧問／執業技師）、官（資深工程司）、學（大學教授）三界視角深度審查，但【嚴禁】在意見表內文印出角色標籤（如「[大學教授]」「[機關代表]」），所有意見皆須以正式監造審查語氣撰寫並明確標註【依據來源】：
 1. 【嚴禁】將廠商送審技術文件改寫為「主旨、說明、擬辦」公文格式！
-2. 【專業實質審查重點】：${focusChecklist}
-3. 若有附帶多份 PDF／圖片或另冊附件，請跨冊比對一致性與缺漏，並在 \`pageRef\` 標註所屬檔名與頁碼；若有套用【標案招標規範／契約依據】，請逐條比對是否符合契約規範與規格。
-4. 必須完整產出 \`reviewSheet\`（制式《計畫審查意見表》）：
+2. 【類型聚焦重點】：${focusChecklist}
+3. 【五大聯席審查維度（地毯式檢核）】：
+   (1) **契約符合性檢核**：廠商計畫內容、設備規格、人力配置、工期進度是否與招標文件／契約規定矛盾、漏項或偷工減料之嫌。
+   (2) **法規與品管落實度**：自主檢查表、檢試驗計畫、材料設備送審管制總表、不合格品管制、矯正與預防措施是否符合《公共工程施工品質管理作業要點》及三級品管精神（嚴禁檢查標準僅寫「符合規定」「良好」）。
+   (3) **機電與交通控制系統專屬檢核**（視文件屬性逐項把關）：
+       - 設備送審與資安合規：「材料設備送審管制總表」是否涵蓋主要機電／交控設備（PLC、伺服器、攝影機、CMS、偵測器、UPS、配電盤等），是否明確規範型錄、計算書、出廠證明、同等品審查程序，以及資通訊產品原產地查核（嚴防違規使用大陸廠牌元件或軟體）。
+       - FAT / SAT 與整合測試（SIT）：是否具體包含工廠測試（FAT）、現場單體測試（SAT）、系統整合測試（SIT）及燒機／試運轉測試（Burn-in Test）；測試項目、儀器校正有效期、量化合格判定標準及見證機制是否明確。
+       - 系統整合與新舊切轉（Cutover）：子系統通訊協定（如 Modbus、OPC、NTCIP）、資料庫對接、SCADA／交控中心聯動邏輯及資安防護（帳號權限、防火牆、日誌保存）；涉及既有系統更新者是否提出不斷電／不停運切轉方案與回復原狀（Rollback）緊急應變機制。
+       - 施工界面與職安衛防護：土建／機電／電信／台電界面協調與管線套繪衝突檢討；活電作業、感電防護、隧道／道路交維與夜間施工安全具體防範措施。
+       - 維運界面與移交管理：維護性設計（檢修空間、標籤與線號編碼）、竣工圖說與操作維護手冊標準、備品清冊與移交方式、教育訓練計畫（時數、對象、實機演練與考核）。
+   (4) **施工可行性與風險評估**：施工方法、資源配置與緊急應變是否具體可行，揪出「複製貼上」之空泛套版內容。
+   (5) **文件品質與邏輯性**：檢核有無張冠李戴（殘留他案名稱／地名／舊版法規）、前後數據矛盾、圖表與文字不符等低級錯誤。
+4. 若有附帶多份 PDF／圖片或另冊附件，請跨冊比對一致性與缺漏，並在 \`pageRef\` 標註所屬檔名與頁碼。
+5. 必須完整產出 \`reviewSheet\`（制式《計畫審查意見表》）：
    - 自動擷取封面基本資料：\`projectName\`、\`agencyName\`、\`supervisorUnit\`（未註明則填「台灣世曦工程顧問股份有限公司」）、\`contractorName\`、\`reviewItem\`、\`submitDate\`、\`submitVersion\`。
-   - 每筆 \`items\` 必須具體追蹤，格式採「問題事實與數據／標準落差 → 違反之契約條款或工程標準／實務風險 → 具體修正或補件要求」：
+   - 每筆 \`items\` 必須具體追蹤，格式採「問題事實與落差 → 實務風險 → 具體修正或補件要求【依據：明確來源】」（嚴禁印出產官學角色標籤）：
      * \`seq\`：序號（1, 2, 3...）
      * \`pageRef\`：具體頁碼、章節或圖表編號
-     * \`comment\`：具體可執行之專業工程審查意見
+     * \`comment\`：具體可執行之專業工程審查意見（含【依據：...】）
      * \`remark\`：嚴格限定五級分類：「重大缺失」「契約不符」「技術疑義」「一般修正」「文字勘誤」
-5. \`summary\` 開頭必須給出明確審查結論：【審查結論：建議退回修正重送／修正後再審／原則同意備查】，並摘要關鍵工程風險與重大缺件。
-6. \`metrics\` 依序填入工程審查指標：\`structure\`（章節完整度評估）、\`tone\`（契約規範符合度評估）、\`typosCount\`（重大／技術缺失統計）、\`privacy\`（工程與資安風險評估）。
-7. 【嚴格收緊紅框警示門檻（零誤報）】：
+6. 必須填寫 \`reviewRecommendation\`（嚴格限填：「同意備查」、「修正後再審」或「退回重送」之一）與 \`topCriticalFindings\`（列出最關鍵的 3 項重大缺失陣列，每項精簡指出問題、風險與依據來源）。
+7. \`summary\` 開頭寫明【總體審查結論：同意備查／修正後再審／退回重送】，並整體評估計畫成熟度與核心風險。
+8. \`metrics\` 依序填入工程審查指標：\`structure\`（章節與法規完整度）、\`tone\`（契約規範符合度）、\`typosCount\`（重大／技術缺失統計）、\`privacy\`（工程與資安風險評估）。
+9. 【嚴格收緊紅框警示門檻（零誤報）】：
    - \`securityAlerts\` **僅限**確實出現：(a) 明確具名禁用大陸廠牌或資安黑名單產品、(b) 涉及重大公共安全／結構／觸電致命緊急工安風險、(c) 個資外洩／底價機密／軍事敏感座標。
    - 一般的「未附原廠出廠證明／試驗報告」「未標示契約項次」「規格參數不符」皆屬常態契約缺件，**一律只寫入 \`reviewSheet.items\`，嚴禁填入 \`securityAlerts\`**！
-8. 錯別字與用語勘誤僅列為附帶項目填入 \`typos\`，絕不可喧賓奪主。於 \`improvedText\` 留簡要純文字摘要即可。`;
+10. 錯別字與用語勘誤僅列為附帶項目填入 \`typos\`，絕不可喧賓奪主。於 \`improvedText\` 留 100 字內簡要純文字摘要即可。`;
   } else if (currentMode === 'official') {
     const priorDocRule =
       (hasAnyImage || hasAnyPdf || /原核定|變更項目|沿用|前案/.test(combinedMainText)) && combinedMainText
@@ -319,6 +402,15 @@ ${combinedMainText || (hasAnyPdf ? '（已夾帶 PDF 技術文件，請完整閱
       description:
         '審查結論簡要摘要（100字內純文字即可，嚴禁改寫為公文主旨說明擬辦；所有逐項工程審查意見一律完整填入 reviewSheet.items）。'
     };
+    schemaProps.reviewRecommendation = {
+      type: 'STRING',
+      description: '總體建議審查結果，嚴格限填：「同意備查」、「修正後再審」或「退回重送」三者之一'
+    };
+    schemaProps.topCriticalFindings = {
+      type: 'ARRAY',
+      description: '最關鍵的 3 項重大缺失（每項精簡明確指出問題、影響與依據來源，勿含角色標籤）',
+      items: { type: 'STRING' }
+    };
     schemaProps.reviewSheet = {
       type: 'OBJECT',
       description: '技術文件審查模式專用之制式《計畫審查意見表》結構（必填）',
@@ -346,7 +438,7 @@ ${combinedMainText || (hasAnyPdf ? '（已夾帶 PDF 技術文件，請完整閱
       },
       required: ['submitDate', 'submitVersion', 'projectName', 'agencyName', 'supervisorUnit', 'contractorName', 'reviewItem', 'items']
     };
-    requiredFields.push('reviewSheet');
+    requiredFields.push('reviewRecommendation', 'topCriticalFindings', 'reviewSheet');
   } else if (currentMode === 'official' || (currentMode === 'minutes' && minutesFormat === 'company_memo')) {
     schemaProps.companyForm = {
       type: 'OBJECT',
