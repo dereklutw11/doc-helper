@@ -376,8 +376,13 @@ async function main() {
           : {
               score: 96,
               status: '合規通過',
+              reviewRecommendation: '修正後發文',
+              topCriticalFindings: [
+                '主旨語氣已調整為正式上行／平行公文用語',
+                '補齊原核定文號沿用對照'
+              ],
               openingGreeting: '已完成 E2E 模擬檢核',
-              summary: '【函(書函)稿】已完成公司表單欄位產出與舊案差異比對。',
+              summary: '【總體檢核結論：修正後發文】已完成公司表單欄位產出與舊案差異比對。',
               securityAlerts: [],
               imageAnomalies: [],
               metrics: { structure: '完整', tone: '合宜', typosCount: '0 處', privacy: '無風險' },
@@ -505,7 +510,13 @@ async function main() {
     assert(!sentPrompt.includes('PK\\u0003\\u0004'), 'Raw ZIP binary leaked into AI request payload');
     const officialSchema = lastAiRequestBody?.generationConfig?.responseSchema || {};
     assert(Array.isArray(officialSchema.required) && officialSchema.required.includes('companyForm'), 'Expected companyForm required in official responseSchema');
+    assert(officialSchema.required.includes('reviewRecommendation'), 'Expected reviewRecommendation required in official responseSchema');
+    assert(officialSchema.required.includes('topCriticalFindings'), 'Expected topCriticalFindings required in official responseSchema');
     assert(!officialSchema.properties?.reviewSheet, 'Expected reviewSheet omitted from official responseSchema');
+    assert((await page.textContent('#audit-status-badge')).includes('總體結論：修正後發文'), 'Expected unified official conclusion badge');
+    assert(!(await page.locator('#review-top-findings-box').evaluate(el => el.classList.contains('hidden'))), 'Expected top findings card visible in Official mode');
+    assert((await page.textContent('#review-top-findings-box')).includes('關鍵修訂重點'), 'Expected official key revision points heading');
+    assert(!(await page.content()).includes('涵蓋 14124 蘇花'), 'Expected work tab subtitle removed');
 
     // Confirm letter defaults exportIncludeInternalNote unchecked
     const includeInternalChecked = await page.isChecked('#chk-export-include-internal');

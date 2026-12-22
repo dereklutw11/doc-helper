@@ -176,6 +176,11 @@ ${scopeDirective}
         : '';
 
     const commonOcrRule = `抓出所有錯別字、語境同音字（含圖片 OCR 二次複核：陳請核示≠陳請核心、擬辦≠擬版、鈞長≠均長、私事待辦≠私事代辦、計畫≠計晝、請查照、請鑒核），逐一列入 typos 與 issues 陣列。省道路線維持「台」字；圖片國安審查（國旗放行、攔截中共殲-10/20鴨翼與基地標示）。`;
+    const officialConclusionRule = `\n【總體檢核結論與嚴格紅框規則】：
+- 必須填寫 \`reviewRecommendation\`，嚴格限填：「可直接發文／呈核」、「修正後發文」或「建議大幅修訂」三者之一。
+- 必須填寫 \`topCriticalFindings\`（列出最關鍵的前 3 項公文修訂重點陣列，如上下行稱謂、語氣體例、重要錯字或漏項；若無明顯缺失可留空陣列）。
+- \`summary\` 開頭寫明【總體檢核結論：可直接發文／呈核／修正後發文／建議大幅修訂】，簡要評估格式、語氣與完整度。
+- \`securityAlerts\` 僅限真實個資外洩、底價機密、禁用大陸廠牌資通訊產品或明確國安影像特徵；一般錯字、語氣不當或漏附件一律只寫入 issues／typos，嚴禁填入 securityAlerts。`;
 
     if (officialSubType === 'memo') {
       modeSpecificPrompt = `【功能：公文 — 公司「簽辦單」】
@@ -184,7 +189,7 @@ ${scopeDirective}
    - \`{ key: "subject", label: "主旨", isInternal: false }\`
    - \`{ key: "body", label: "說明", isInternal: false }\`（條列使用 \\n 換行）
    - \`{ key: "action", label: "擬辦", isInternal: false }\`（結語如「陳請核示」「陳請鑒核」）
-3. 同步於 \`improvedText\` 輸出對應純文字版（含清楚換行）。${priorDocRule}`;
+3. 同步於 \`improvedText\` 輸出對應純文字版（含清楚換行）。${priorDocRule}${officialConclusionRule}`;
     } else if (officialSubType === 'memorandum') {
       modeSpecificPrompt = `【功能：公文 — 公司「備忘錄稿」】
 1. ${commonOcrRule}
@@ -196,7 +201,7 @@ ${scopeDirective}
    - \`{ key: "attachments", label: "發文附件", isInternal: false }\`
    - \`{ key: "subject", label: "主旨", isInternal: false }\`
    - \`{ key: "body", label: "說明", isInternal: false }\`（條列使用 \\n 換行）
-3. 同步於 \`improvedText\` 輸出對應純文字版（含清楚換行）。${priorDocRule}`;
+3. 同步於 \`improvedText\` 輸出對應純文字版（含清楚換行）。${priorDocRule}${officialConclusionRule}`;
     } else if (officialSubType === 'meeting_notice') {
       modeSpecificPrompt = `【功能：公文 — 公司「開會通知單稿」】
 1. ${commonOcrRule}
@@ -209,7 +214,7 @@ ${scopeDirective}
    - \`{ key: "host", label: "主持人", isInternal: false }\`
    - \`{ key: "attendees", label: "出列席人員", isInternal: false }\`
    - \`{ key: "notes", label: "備註", isInternal: false }\`
-3. 同步於 \`improvedText\` 輸出對應純文字版（含清楚換行）。${priorDocRule}`;
+3. 同步於 \`improvedText\` 輸出對應純文字版（含清楚換行）。${priorDocRule}${officialConclusionRule}`;
     } else {
       modeSpecificPrompt = `【功能：公文 — 公司「函(書函)稿」】
 1. ${commonOcrRule}
@@ -221,7 +226,7 @@ ${scopeDirective}
    - \`{ key: "cc", label: "副本", isInternal: false }\`
    - \`{ key: "subject", label: "主旨", isInternal: false }\`
    - \`{ key: "body", label: "說明", isInternal: false }\`（條列使用 \\n 換行）
-3. 同步於 \`improvedText\` 輸出對應純文字版（含清楚換行）。${priorDocRule}`;
+3. 同步於 \`improvedText\` 輸出對應純文字版（含清楚換行）。${priorDocRule}${officialConclusionRule}`;
     }
   } else if (currentMode === 'minutes' && minutesFormat === 'company_memo') {
     modeSpecificPrompt = `【功能：紀錄 — 公司「洽公／會議／電話紀要」】
@@ -235,7 +240,12 @@ ${scopeDirective}
    - \`{ key: "participants", label: "人員", isInternal: false }\`
    - \`{ key: "summary", label: "摘要／結論", isInternal: false }\`（清楚條列並標註權責單位與期限）
    - \`{ key: "action", label: "擬辦", isInternal: false }\`
-3. 同步於 \`improvedText\` 輸出對應純文字版（含清楚換行）。省道路線維持「台」字；圖片國安審查。`;
+3. 同步於 \`improvedText\` 輸出對應純文字版（含清楚換行）。省道路線維持「台」字；圖片國安審查。
+【總體檢核結論與嚴格紅框規則】：
+- 必須填寫 \`reviewRecommendation\`，嚴格限填：「可直接陳核／發送」、「微調後陳核」或「建議補齊要項」三者之一。
+- 必須填寫 \`topCriticalFindings\`（列出最關鍵的前 3 項紀錄補強重點，如決議缺漏、權責單位、辦理期限或重要勘誤；若無明顯缺失可留空陣列）。
+- \`summary\` 開頭寫明【總體檢核結論：可直接陳核／發送／微調後陳核／建議補齊要項】，簡要評估完整性。
+- \`securityAlerts\` 僅限真實個資外洩、底價機密、禁用大陸廠牌資通訊產品或明確國安影像特徵；一般錯字或漏期限一律只寫入 issues／typos，嚴禁填入 securityAlerts。`;
   } else {
     modeSpecificPrompt = `【功能：會議紀錄（${currentSpec.tag}）】
 請依照行政院《文書處理手冊》標準會議紀錄格式進行整理與檢核：
@@ -264,7 +274,12 @@ ${scopeDirective}
 ...
 
 伍、散會：...
-4. 省道路線維持「台」字（台9線）；圖片國安審查（國旗放行、攔截中共殲-10/20鴨翼與基地標示）。`;
+4. 省道路線維持「台」字（台9線）；圖片國安審查（國旗放行、攔截中共殲-10/20鴨翼與基地標示）。
+【總體檢核結論與嚴格紅框規則】：
+- 必須填寫 \`reviewRecommendation\`，嚴格限填：「可直接陳核／發送」、「微調後陳核」或「建議補齊要項」三者之一。
+- 必須填寫 \`topCriticalFindings\`（列出最關鍵的前 3 項紀錄補強重點，如決議缺漏、權責單位、辦理期限或重要勘誤；若無明顯缺失可留空陣列）。
+- \`summary\` 開頭寫明【總體檢核結論：可直接陳核／發送／微調後陳核／建議補齊要項】，簡要評估完整性。
+- \`securityAlerts\` 僅限真實個資外洩、底價機密、禁用大陸廠牌資通訊產品或明確國安影像特徵；一般錯字或漏期限一律只寫入 issues／typos，嚴禁填入 securityAlerts。`;
   }
 
   const mediaManifestLines = [];
@@ -440,6 +455,20 @@ ${combinedMainText || (hasAnyPdf ? '（已夾帶 PDF 技術文件，請完整閱
     };
     requiredFields.push('reviewRecommendation', 'topCriticalFindings', 'reviewSheet');
   } else if (currentMode === 'official' || (currentMode === 'minutes' && minutesFormat === 'company_memo')) {
+    const isOfficial = currentMode === 'official';
+    schemaProps.reviewRecommendation = {
+      type: 'STRING',
+      description: isOfficial
+        ? '總體檢核結論，嚴格限填：「可直接發文／呈核」、「修正後發文」或「建議大幅修訂」三者之一'
+        : '總體檢核結論，嚴格限填：「可直接陳核／發送」、「微調後陳核」或「建議補齊要項」三者之一'
+    };
+    schemaProps.topCriticalFindings = {
+      type: 'ARRAY',
+      description: isOfficial
+        ? '最關鍵的 3 項公文修訂重點（上下行稱謂、語氣體例、重要錯字或漏項）'
+        : '最關鍵的 3 項紀錄補強重點（決議缺漏、權責單位、辦理期限或重要勘誤）',
+      items: { type: 'STRING' }
+    };
     schemaProps.companyForm = {
       type: 'OBJECT',
       description: '公司創稿表單與洽公紀要專用之結構化欄位資料（必填，供分欄編輯與一鍵複製）',
@@ -462,9 +491,9 @@ ${combinedMainText || (hasAnyPdf ? '（已夾帶 PDF 技術文件，請完整閱
       },
       required: ['formType', 'formTitle', 'fields']
     };
-    requiredFields.push('companyForm');
+    requiredFields.push('reviewRecommendation', 'topCriticalFindings', 'companyForm');
 
-    if (currentMode === 'official') {
+    if (isOfficial) {
       schemaProps.revisionDiff = {
         type: 'ARRAY',
         description: '以舊檔變更生稿時之原案沿用 vs 本次異動欄位對照表',
@@ -480,6 +509,17 @@ ${combinedMainText || (hasAnyPdf ? '（已夾帶 PDF 技術文件，請完整閱
         }
       };
     }
+  } else {
+    schemaProps.reviewRecommendation = {
+      type: 'STRING',
+      description: '總體檢核結論，嚴格限填：「可直接陳核／發送」、「微調後陳核」或「建議補齊要項」三者之一'
+    };
+    schemaProps.topCriticalFindings = {
+      type: 'ARRAY',
+      description: '最關鍵的 3 項紀錄補強重點（決議缺漏、權責單位、辦理期限或重要勘誤）',
+      items: { type: 'STRING' }
+    };
+    requiredFields.push('reviewRecommendation', 'topCriticalFindings');
   }
 
   return {

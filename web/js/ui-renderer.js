@@ -493,13 +493,19 @@ export function renderAuditDashboard(result, customTimestamp = null) {
   const typoCount = Array.isArray(result.typos) ? result.typos.length : 0;
   const imgAnomalyCount = Array.isArray(result.imageAnomalies) ? result.imageAnomalies.length : 0;
   const issueCount = Array.isArray(result.issues) ? result.issues.length : 0;
-  if (result.securityAlerts && result.securityAlerts.length > 0) {
-    statusBadge.textContent = isReviewMode ? '重大風險警示' : '國安／機敏告警';
-    statusBadge.className = 'px-2 py-0.5 text-[0.8125rem] font-semibold rounded-md bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300';
-  } else if (isReviewMode && Array.isArray(result.reviewSheet?.items)) {
-    const revItems = result.reviewSheet.items;
+  const hasSecAlerts = Array.isArray(result.securityAlerts) && result.securityAlerts.length > 0;
+  const rawRec = String(result.reviewRecommendation || '').trim();
+  const hasHighIssue =
+    Array.isArray(result.issues) &&
+    result.issues.some(it => /重大|嚴重|高|退回|失當/.test(String(it?.severity || '')));
+  const totalFixCount = typoCount + imgAnomalyCount + issueCount;
+
+  let badgeTier = 'ok';
+  let badgeText = '';
+
+  if (isReviewMode) {
+    const revItems = Array.isArray(result.reviewSheet?.items) ? result.reviewSheet.items : [];
     const majorCnt = revItems.filter(it => /重大缺失|契約不符/.test(String(it?.remark || ''))).length;
-    const rawRec = String(result.reviewRecommendation || '').trim();
     const recLabel = /退回重送|退回修正/.test(rawRec)
       ? '退回重送'
       : /修正後再審/.test(rawRec)
@@ -512,32 +518,83 @@ export function renderAuditDashboard(result, customTimestamp = null) {
               ? '修正後再審'
               : '同意備查';
     if (recLabel === '退回重送') {
-      statusBadge.textContent = `總體結論：退回重送（${revItems.length} 項意見｜重大／不符 ${majorCnt} 項）`;
-      statusBadge.className = 'px-2 py-0.5 text-[0.8125rem] font-semibold rounded-md bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300';
+      badgeTier = 'danger';
+      badgeText = `總體結論：退回重送（${revItems.length} 項意見｜重大／不符 ${majorCnt} 項）`;
     } else if (recLabel === '修正後再審') {
-      statusBadge.textContent = `總體結論：修正後再審（共 ${revItems.length} 項意見）`;
-      statusBadge.className = 'px-2 py-0.5 text-[0.8125rem] font-semibold rounded-md bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300';
+      badgeTier = 'warn';
+      badgeText = `總體結論：修正後再審（共 ${revItems.length} 項意見）`;
     } else {
-      statusBadge.textContent = '總體結論：同意備查';
-      statusBadge.className = 'px-2 py-0.5 text-[0.8125rem] font-semibold rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300';
+      badgeTier = 'ok';
+      badgeText = '總體結論：同意備查';
     }
-  } else if (typoCount + imgAnomalyCount > 0) {
-    statusBadge.textContent = `發現 ${typoCount + imgAnomalyCount} 處異常`;
-    statusBadge.className = 'px-2 py-0.5 text-[0.8125rem] font-semibold rounded-md bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300';
+  } else if (appState.currentMode === 'minutes') {
+    const recLabel = /建議補齊要項|補齊/.test(rawRec)
+      ? '建議補齊要項'
+      : /微調後陳核|微調/.test(rawRec)
+        ? '微調後陳核'
+        : /可直接陳核|可直接發送/.test(rawRec)
+          ? '可直接陳核／發送'
+          : hasHighIssue || scoreVal < 70
+            ? '建議補齊要項'
+            : totalFixCount > 0 || result._missingAttachment
+              ? '微調後陳核'
+              : '可直接陳核／發送';
+    if (recLabel === '建議補齊要項') {
+      badgeTier = 'danger';
+      badgeText = totalFixCount > 0 ? `總體結論：建議補齊要項（共 ${totalFixCount} 項）` : '總體結論：建議補齊要項';
+    } else if (recLabel === '微調後陳核') {
+      badgeTier = 'warn';
+      badgeText = totalFixCount > 0 ? `總體結論：微調後陳核（共 ${totalFixCount} 項）` : '總體結論：微調後陳核';
+    } else {
+      badgeTier = 'ok';
+      badgeText = '總體結論：可直接陳核／發送';
+    }
   } else {
-    statusBadge.textContent = result.status || '合規通過';
-    statusBadge.className = 'px-2 py-0.5 text-[0.8125rem] font-semibold rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300';
+    const recLabel = /建議大幅修訂|大幅修訂/.test(rawRec)
+      ? '建議大幅修訂'
+      : /修正後發文/.test(rawRec)
+        ? '修正後發文'
+        : /可直接發文|可直接呈核/.test(rawRec)
+          ? '可直接發文／呈核'
+          : hasHighIssue || scoreVal < 70
+            ? '建議大幅修訂'
+            : totalFixCount > 0 || result._missingAttachment
+              ? '修正後發文'
+              : '可直接發文／呈核';
+    if (recLabel === '建議大幅修訂') {
+      badgeTier = 'danger';
+      badgeText = totalFixCount > 0 ? `總體結論：建議大幅修訂（共 ${totalFixCount} 項修訂）` : '總體結論：建議大幅修訂';
+    } else if (recLabel === '修正後發文') {
+      badgeTier = 'warn';
+      badgeText = totalFixCount > 0 ? `總體結論：修正後發文（共 ${totalFixCount} 項修訂）` : '總體結論：修正後發文';
+    } else {
+      badgeTier = 'ok';
+      badgeText = '總體結論：可直接發文／呈核';
+    }
   }
 
-  // 2. Summary, Top 3 Critical Findings (Review UI only) & Timestamp
+  if (hasSecAlerts) {
+    badgeTier = 'danger';
+    badgeText = `${badgeText}｜含機敏警示`;
+  }
+
+  statusBadge.textContent = badgeText;
+  statusBadge.className =
+    badgeTier === 'danger'
+      ? 'px-2 py-0.5 text-[0.8125rem] font-semibold rounded-md bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300'
+      : badgeTier === 'warn'
+        ? 'px-2 py-0.5 text-[0.8125rem] font-semibold rounded-md bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300'
+        : 'px-2 py-0.5 text-[0.8125rem] font-semibold rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300';
+
+  // 2. Summary, Top 3 Key Findings (Unified across Review / Official / Minutes, web-only) & Timestamp
   document.getElementById('audit-summary').textContent = result.summary || result.openingGreeting || '';
   const topFindingsBox = document.getElementById('review-top-findings-box');
   if (topFindingsBox) {
-    if (isReviewMode) {
-      let findings = Array.isArray(result.topCriticalFindings)
-        ? result.topCriticalFindings.map(s => String(s || '').trim()).filter(Boolean).slice(0, 3)
-        : [];
-      if (findings.length === 0 && Array.isArray(result.reviewSheet?.items) && result.reviewSheet.items.length > 0) {
+    let findings = Array.isArray(result.topCriticalFindings)
+      ? result.topCriticalFindings.map(s => String(s || '').trim()).filter(Boolean).slice(0, 3)
+      : [];
+    if (findings.length === 0) {
+      if (isReviewMode && Array.isArray(result.reviewSheet?.items) && result.reviewSheet.items.length > 0) {
         const prioritized = [...result.reviewSheet.items].sort((a, b) => {
           const rank = r => (/重大缺失/.test(r) ? 0 : /契約不符/.test(r) ? 1 : /技術疑義/.test(r) ? 2 : 3);
           return rank(String(a?.remark || '')) - rank(String(b?.remark || ''));
@@ -546,22 +603,53 @@ export function renderAuditDashboard(result, customTimestamp = null) {
           .slice(0, 3)
           .map(it => `${it.pageRef ? `[${it.pageRef}] ` : ''}${String(it.comment || '').trim()}`)
           .filter(Boolean);
-      }
-      if (findings.length > 0) {
-        topFindingsBox.classList.remove('hidden');
-        topFindingsBox.innerHTML = `
-          <div class="text-xs font-bold text-rose-800 dark:text-rose-200 flex items-center gap-1">
-            <i class="ph-fill ph-warning-circle text-sm"></i>
-            <span>最關鍵重大缺失（前 ${findings.length} 項｜僅供網頁檢視，匯出維持純淨原範本）</span>
-          </div>
-          <ol class="list-decimal list-inside space-y-0.5 text-[0.8125rem] text-rose-900 dark:text-rose-100 leading-relaxed">
-            ${findings.map(item => `<li>${escapeHtml(item)}</li>`).join('')}
-          </ol>
-        `;
       } else {
-        topFindingsBox.classList.add('hidden');
-        topFindingsBox.innerHTML = '';
+        const issueCandidates = Array.isArray(result.issues)
+          ? [...result.issues]
+              .sort((a, b) => {
+                const rank = s => (/重大|嚴重|高/.test(s) ? 0 : /中/.test(s) ? 1 : 2);
+                return rank(String(a?.severity || '')) - rank(String(b?.severity || ''));
+              })
+              .map(it => {
+                const msg = [it?.comment, it?.recommendation ? `建議：${it.recommendation}` : ''].filter(Boolean).join(' ');
+                return it?.category ? `[${it.category}] ${msg}` : msg;
+              })
+              .filter(Boolean)
+          : [];
+        const typoCandidates = Array.isArray(result.typos)
+          ? result.typos
+              .map(t => (t?.original && t?.suggested ? `「${t.original}」→「${t.suggested}」（${t.errorCategory || '勘誤'}）` : ''))
+              .filter(Boolean)
+          : [];
+        findings = [...issueCandidates, ...typoCandidates].slice(0, 3);
       }
+    }
+
+    if (findings.length > 0) {
+      const headingLabel = isReviewMode
+        ? `最關鍵重大缺失（前 ${findings.length} 項｜僅供網頁檢視，匯出維持純淨原範本）`
+        : appState.currentMode === 'minutes'
+          ? `關鍵補強重點（前 ${findings.length} 項｜僅供網頁檢視，不影響複製與匯出）`
+          : `關鍵修訂重點（前 ${findings.length} 項｜僅供網頁審稿，不影響複製與匯出）`;
+      const isDangerBox = isReviewMode || badgeTier === 'danger';
+      topFindingsBox.className = isDangerBox
+        ? 'mt-2.5 p-2.5 rounded-lg bg-rose-50/60 dark:bg-rose-950/35 border border-rose-200/80 dark:border-rose-800/60 space-y-1'
+        : 'mt-2.5 p-2.5 rounded-lg bg-amber-50/65 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/60 space-y-1';
+      const titleCls = isDangerBox
+        ? 'text-xs font-bold text-rose-800 dark:text-rose-200 flex items-center gap-1'
+        : 'text-xs font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1';
+      const listCls = isDangerBox
+        ? 'list-decimal list-inside space-y-0.5 text-[0.8125rem] text-rose-900 dark:text-rose-100 leading-relaxed'
+        : 'list-decimal list-inside space-y-0.5 text-[0.8125rem] text-amber-950 dark:text-amber-100 leading-relaxed';
+      topFindingsBox.innerHTML = `
+        <div class="${titleCls}">
+          <i class="ph-fill ph-warning-circle text-sm"></i>
+          <span>${escapeHtml(headingLabel)}</span>
+        </div>
+        <ol class="${listCls}">
+          ${findings.map(item => `<li>${escapeHtml(item)}</li>`).join('')}
+        </ol>
+      `;
     } else {
       topFindingsBox.classList.add('hidden');
       topFindingsBox.innerHTML = '';
