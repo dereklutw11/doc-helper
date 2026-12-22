@@ -9,13 +9,17 @@ export function createEmptyModeWorkspace() {
     refinementMessages: [],
     isManuallyEdited: false,
     textInput: '',
-    fromMinutesLink: false
+    fromMinutesLink: false,
+    uploadedItems: [],
+    basisDocuments: [],
+    uploadedAttachments: [],
+    referenceLinks: ''
   };
 }
 
 export const appState = {
   currentMode: 'official',     // 'official' (公文) | 'review' (審查) | 'minutes' (紀錄)
-  officialSubType: 'auto',     // 'auto' | 'letter' | 'memo' | 'memorandum' | 'meeting_notice'
+  officialSubType: 'letter',   // 'letter' | 'memo' | 'memorandum' | 'meeting_notice'
   minutesFormat: 'formal',     // 'formal' (正式會議紀錄) | 'company_memo' (公司洽公／會議／電話紀要)
   exportIncludeInternalNote: false, // 匯出 Word/PDF 時是否附印內部「簽稿說明」
   reviewDocType: 'auto',       // 'auto' | 'construction' | 'quality' | 'catalog' | 'safety' | 'general'

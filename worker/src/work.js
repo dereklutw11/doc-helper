@@ -1384,12 +1384,20 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
     return jsonResponse({ task: updatedTask, dueApprovalRequested }, 200, corsHeaders);
   }
 
-  // DELETE /api/work/:id
+  // DELETE /api/work/:id — 開放負責此案之主管（計畫工程師以上，限負責範圍內）與管理員刪除
   if (request.method === 'DELETE' && idMatch) {
-    if (!workUser.isAdmin) {
-      return jsonResponse({ error: 'Forbidden: 僅管理員可刪除工作事項' }, 403, corsHeaders);
-    }
     const taskId = Number(idMatch[1]);
+    const existing = await env.DB.prepare('SELECT * FROM work_tasks WHERE id = ?').bind(taskId).first();
+    if (!existing) {
+      return jsonResponse({ error: '找不到指定的工作事項' }, 404, corsHeaders);
+    }
+    if (!workUser.isAdmin && !isSupervisorInTaskScope(workUser, existing)) {
+      return jsonResponse(
+        { error: 'Forbidden: 僅負責此案之計畫工程師以上主管或管理員可刪除工作事項' },
+        403,
+        corsHeaders
+      );
+    }
     await env.DB.prepare('DELETE FROM work_task_logs WHERE task_id = ?').bind(taskId).run();
     await env.DB.prepare('DELETE FROM work_tasks WHERE id = ?').bind(taskId).run();
     return jsonResponse({ deleted: true, id: taskId }, 200, corsHeaders);

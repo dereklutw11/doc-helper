@@ -589,6 +589,7 @@ async function renderWorkDetailPanel(task) {
   const canAssignOthers = cachedWorkUser.isAdmin || cachedWorkUser.orgLevel !== 'engineer';
   const canEdit = canEditTaskClient(task);
   const canSubmit = canSubmitTaskClient(task);
+  const canDelete = cachedWorkUser.isAdmin || isSupervisorInTaskScopeClient(task);
   const editDisabledAttr = canEdit ? '' : 'disabled';
   const assigneeDisabledAttr = !canEdit || !canAssignOthers ? 'disabled' : '';
   const levelDisabledAttr = !canEdit || !canAssignOthers ? 'disabled' : '';
@@ -759,7 +760,7 @@ async function renderWorkDetailPanel(task) {
           <textarea name="progressNote" rows="4" ${editDisabledAttr} class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 resize-y leading-relaxed disabled:opacity-60">${escapeHtml(task.progressNote)}</textarea>
         </label>
         <div class="col-span-2 sm:col-span-4 flex items-center justify-between pt-1">
-          ${cachedWorkUser.isAdmin ? `<button type="button" id="btn-delete-work-task" class="px-2.5 py-1.5 rounded-md text-sm text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50">刪除此工作</button>` : '<span></span>'}
+          ${canDelete ? `<button type="button" id="btn-delete-work-task" class="px-2.5 py-1.5 rounded-md text-sm text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50">刪除此工作</button>` : '<span></span>'}
           ${canEdit ? `<button type="submit" class="px-4 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold">儲存修改</button>` : ''}
         </div>
       </form>

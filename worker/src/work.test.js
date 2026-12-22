@@ -170,6 +170,14 @@ function createMockWorkDB({ tasks = [], members = [], settings = {} } = {}) {
           }
           return { meta: { changes: row ? 1 : 0 } };
         }
+        if (sql.includes('DELETE FROM work_task_logs WHERE task_id = ?')) {
+          return { meta: { changes: 0 } };
+        }
+        if (sql.includes('DELETE FROM work_tasks WHERE id = ?')) {
+          const idx = tasks.findIndex(t => t.id === args[0]);
+          if (idx >= 0) tasks.splice(idx, 1);
+          return { meta: { changes: idx >= 0 ? 1 : 0 } };
+        }
         if (sql.includes('INSERT INTO unit_settings')) {
           settingsMap.set(args[0], args[1]);
           return { meta: { changes: 1 } };
@@ -734,5 +742,31 @@ describe('Work Teams 1-on-1 DM, 3-Stage Alerts & Intranet Source Tracking', () =
     );
     expect(rPmDue.status).toBe(200);
     expect((await rPmDue.json()).task.dueDate).toBe('2027-01-10');
+
+    // 7. Deletion: regular engineer & out-of-scope PE get 403; in-scope PE succeeds
+    const rEngDel = await handleWorkRequest(
+      req('/api/work/2', 'DELETE'),
+      env,
+      {},
+      { email: 'eng@ceci.com.tw' }
+    );
+    expect(rEngDel.status).toBe(403);
+
+    const rOutScopeDel = await handleWorkRequest(
+      req('/api/work/2', 'DELETE'),
+      env,
+      {},
+      { email: 'pe_other@ceci.com.tw' }
+    );
+    expect(rOutScopeDel.status).toBe(403);
+
+    const rPeDel = await handleWorkRequest(
+      req('/api/work/2', 'DELETE'),
+      env,
+      {},
+      { email: 'pe@ceci.com.tw' }
+    );
+    expect(rPeDel.status).toBe(200);
+    expect(db._tasks.some(t => t.id === 2)).toBe(false);
   });
 });

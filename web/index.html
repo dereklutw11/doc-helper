@@ -153,8 +153,7 @@
 
           <!-- Official Mode Sub-Type Switcher (Auto / Letter / Memo) -->
           <div id="official-subtype-tabs" class="flex flex-wrap gap-1 p-1 rounded-lg bg-stone-100 dark:bg-stone-800/80 border border-stone-200/80 dark:border-stone-700/70 mt-0.5">
-            <button type="button" data-official-subtype="auto" class="flex-1 min-w-[4.5rem] py-1.5 px-2 rounded-md text-sm font-semibold whitespace-nowrap bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-300 dark:ring-1 dark:ring-brand-400/50 shadow-2xs transition">自動判斷</button>
-            <button type="button" data-official-subtype="letter" class="flex-1 min-w-[4.5rem] py-1.5 px-2 rounded-md text-sm font-medium whitespace-nowrap text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">函(書函)稿</button>
+            <button type="button" data-official-subtype="letter" class="flex-1 min-w-[4.5rem] py-1.5 px-2 rounded-md text-sm font-semibold whitespace-nowrap bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-300 dark:ring-1 dark:ring-brand-400/50 shadow-2xs transition">函(書函)稿</button>
             <button type="button" data-official-subtype="memo" class="flex-1 min-w-[3.75rem] py-1.5 px-2 rounded-md text-sm font-medium whitespace-nowrap text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">簽辦單</button>
             <button type="button" data-official-subtype="memorandum" class="flex-1 min-w-[4.5rem] py-1.5 px-2 rounded-md text-sm font-medium whitespace-nowrap text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">備忘錄稿</button>
             <button type="button" data-official-subtype="meeting_notice" class="flex-1 min-w-[5.25rem] py-1.5 px-2 rounded-md text-sm font-medium whitespace-nowrap text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">開會通知單稿</button>
@@ -239,10 +238,6 @@
                 <i class="ph ph-sparkle text-brand-600 dark:text-brand-400"></i>
                 <span>帶入範例</span>
               </button>
-              <button type="button" id="btn-load-brief-example" class="hidden px-2 py-1 rounded-md bg-brand-50 dark:bg-brand-900/40 hover:bg-brand-100 dark:hover:bg-brand-900/60 text-brand-700 dark:text-brand-400 text-[0.8125rem] font-medium flex items-center gap-1 transition">
-                <i class="ph ph-magic-wand"></i>
-                <span>簡述生稿範例</span>
-              </button>
               <button type="button" id="btn-load-revision-template" class="hidden px-2 py-1 rounded-md bg-sky-50 dark:bg-sky-950/50 hover:bg-sky-100 dark:hover:bg-sky-900/60 text-sky-800 dark:text-sky-300 text-[0.8125rem] font-medium flex items-center gap-1 transition" title="載入以原核定文件為基礎的變更生稿範本">
                 <i class="ph ph-git-diff"></i>
                 <span>以舊檔變更生稿</span>
@@ -322,8 +317,26 @@
           </div>
         </div>
 
-        <!-- Collapsible Reference Basis & Attachments (Letter / Memo / Minutes only) -->
+        <!-- Collapsible Attachments & Reference Basis (Official & Minutes only; hidden in Review mode) -->
         <div id="official-extras-group" class="hidden space-y-2">
+          <details id="attachment-upload-section" class="rounded-lg border border-stone-200 dark:border-stone-700/80 bg-stone-50/50 dark:bg-stone-800/40">
+            <summary class="px-3 py-2 cursor-pointer flex items-center justify-between text-sm font-medium text-stone-700 dark:text-stone-200 select-none">
+              <span class="flex items-center gap-1.5">
+                <i class="ph ph-files text-stone-600 dark:text-stone-300"></i>
+                隨文附件（選填，支援漏傳偵測）
+              </span>
+              <i class="ph ph-caret-down chevron-rotate text-stone-600 dark:text-stone-300 transition-transform"></i>
+            </summary>
+            <div class="px-3 pb-3 pt-1 space-y-2">
+              <label id="attachment-dropzone" for="attachment-file-input" class="cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-dashed border-stone-300 dark:border-stone-700 hover:border-brand-500 dark:hover:border-brand-400 hover:bg-white dark:hover:bg-stone-900/60 transition text-[0.8125rem] text-stone-600 dark:text-stone-300">
+                <i class="ph ph-upload-simple text-sm shrink-0"></i>
+                <span>點擊或拖拉上傳隨文附件（PDF / Word / Excel / ODF / 簡報 / 圖片，單檔 50MB）</span>
+                <input id="attachment-file-input" type="file" accept=".pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.txt,image/*" multiple class="hidden" />
+              </label>
+              <div id="attachment-list-container" class="space-y-1"></div>
+            </div>
+          </details>
+
           <details id="reference-basis-section" class="rounded-lg border border-stone-200 dark:border-stone-700/80 bg-stone-50/50 dark:bg-stone-800/40">
             <summary class="px-3 py-2 cursor-pointer flex items-center justify-between text-sm font-medium text-stone-700 dark:text-stone-200 select-none">
               <span class="flex items-center gap-1.5">
@@ -345,24 +358,6 @@
                 <input id="basis-files-input" type="file" accept=".pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.txt,image/*" multiple class="hidden" />
               </label>
               <div id="basis-files-list-container" class="space-y-1"></div>
-            </div>
-          </details>
-
-          <details id="attachment-upload-section" class="rounded-lg border border-stone-200 dark:border-stone-700/80 bg-stone-50/50 dark:bg-stone-800/40">
-            <summary class="px-3 py-2 cursor-pointer flex items-center justify-between text-sm font-medium text-stone-700 dark:text-stone-200 select-none">
-              <span class="flex items-center gap-1.5">
-                <i class="ph ph-files text-stone-600 dark:text-stone-300"></i>
-                隨文附件（選填，支援漏傳偵測）
-              </span>
-              <i class="ph ph-caret-down chevron-rotate text-stone-600 dark:text-stone-300 transition-transform"></i>
-            </summary>
-            <div class="px-3 pb-3 pt-1 space-y-2">
-              <label id="attachment-dropzone" for="attachment-file-input" class="cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-dashed border-stone-300 dark:border-stone-700 hover:border-brand-500 dark:hover:border-brand-400 hover:bg-white dark:hover:bg-stone-900/60 transition text-[0.8125rem] text-stone-600 dark:text-stone-300">
-                <i class="ph ph-upload-simple text-sm shrink-0"></i>
-                <span>點擊或拖拉上傳隨文附件（PDF / Word / Excel / ODF / 簡報 / 圖片，單檔 50MB）</span>
-                <input id="attachment-file-input" type="file" accept=".pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.txt,image/*" multiple class="hidden" />
-              </label>
-              <div id="attachment-list-container" class="space-y-1"></div>
             </div>
           </details>
         </div>
@@ -388,8 +383,8 @@
       <div id="audit-loading" class="hidden surface-card p-12 flex flex-col items-center justify-center text-center gap-3">
         <div class="w-9 h-9 rounded-full border-2 border-stone-200 dark:border-stone-700 border-t-brand-600 dark:border-t-brand-400 animate-spin"></div>
         <div>
-          <p class="text-sm font-semibold text-stone-800 dark:text-stone-100">正在檢核內容...</p>
-          <p class="text-sm text-stone-600 dark:text-stone-300 mt-0.5">比對語意錯字、用語規範與敏感特徵中</p>
+          <p id="audit-loading-title" class="text-sm font-semibold text-stone-800 dark:text-stone-100">正在檢核內容...</p>
+          <p id="audit-loading-desc" class="text-sm text-stone-600 dark:text-stone-300 mt-0.5">比對語意錯字、用語規範與敏感特徵中</p>
         </div>
       </div>
 
@@ -464,14 +459,14 @@
           <!-- 3-Tab Navigation Bar -->
           <div role="tablist" aria-label="檢核結果分頁" class="px-4 border-b border-stone-200 dark:border-stone-800 flex items-center gap-5 bg-white dark:bg-stone-900">
             <button type="button" role="tab" id="tab-btn-improved" data-result-tab="improved" aria-selected="true" class="result-tab-btn py-2.5 text-sm text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 flex items-center gap-1.5">
-              <span>修正全文</span>
+              <span id="tab-label-improved">修正全文</span>
             </button>
             <button type="button" role="tab" id="tab-btn-typos" data-result-tab="typos" aria-selected="false" class="result-tab-btn py-2.5 text-sm text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 flex items-center gap-1.5">
-              <span>勘誤對照</span>
+              <span id="tab-label-typos">勘誤對照</span>
               <span id="tab-badge-typos" class="px-1.5 py-0.2 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 text-xs font-semibold">0</span>
             </button>
             <button type="button" role="tab" id="tab-btn-issues" data-result-tab="issues" aria-selected="false" class="result-tab-btn py-2.5 text-sm text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 flex items-center gap-1.5">
-              <span>診斷重點</span>
+              <span id="tab-label-issues">診斷重點</span>
               <span id="tab-badge-issues" class="px-1.5 py-0.2 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 text-xs font-semibold">0</span>
             </button>
             <button type="button" role="tab" id="tab-btn-transcript" data-result-tab="transcript" aria-selected="false" class="hidden result-tab-btn py-2.5 text-sm text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 flex items-center gap-1.5">
@@ -482,7 +477,7 @@
 
           <!-- TAB 1: Improved Full Text (Supports Manual Editing & Confirm-to-Export) -->
           <div id="tab-panel-improved" role="tabpanel" class="p-4 flex flex-col gap-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
+            <div id="improved-header-row" class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-2 flex-wrap">
                 <span id="improved-text-title" class="text-sm font-semibold text-stone-700 dark:text-stone-200">校對修正後全文</span>
                 <span id="manual-edited-badge" class="hidden px-1.5 py-0.5 rounded-md bg-brand-50 dark:bg-brand-900/50 border border-brand-200/80 dark:border-brand-700/60 text-brand-700 dark:text-brand-400 text-xs font-semibold">已手動修訂</span>
@@ -634,11 +629,11 @@
                 <div id="metric-tone" class="text-sm font-semibold text-stone-800 dark:text-stone-100 mt-0.5">待檢核</div>
               </div>
               <div class="p-2.5 rounded-lg bg-stone-50 dark:bg-stone-800/50 border border-stone-200/70 dark:border-stone-800">
-                <div class="text-[0.8125rem] text-stone-600 dark:text-stone-300">勘誤與用字</div>
+                <div id="label-metric-3" class="text-[0.8125rem] text-stone-600 dark:text-stone-300">勘誤與用字</div>
                 <div id="metric-typos" class="text-sm font-semibold text-stone-800 dark:text-stone-100 mt-0.5">待檢核</div>
               </div>
               <div class="p-2.5 rounded-lg bg-stone-50 dark:bg-stone-800/50 border border-stone-200/70 dark:border-stone-800">
-                <div class="text-[0.8125rem] text-stone-600 dark:text-stone-300">機敏與國安</div>
+                <div id="label-metric-4" class="text-[0.8125rem] text-stone-600 dark:text-stone-300">機敏與國安</div>
                 <div id="metric-privacy" class="text-sm font-semibold text-stone-800 dark:text-stone-100 mt-0.5">待檢核</div>
               </div>
             </div>

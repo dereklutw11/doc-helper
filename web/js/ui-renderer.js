@@ -395,6 +395,7 @@ export function resetAuditDashboardUI() {
   document.getElementById('typo-tbody').innerHTML = `<tr><td colspan="4" class="py-8 text-center text-stone-600 dark:text-stone-300">尚無勘誤項目</td></tr>`;
   document.getElementById('issues-list').innerHTML = `<div class="p-6 rounded-lg bg-stone-50 dark:bg-stone-800/40 text-stone-600 dark:text-stone-300 text-center">尚無診斷項目</div>`;
   document.getElementById('improved-text-box').textContent = '尚未產出修訂內容。';
+  document.getElementById('improved-header-row')?.classList.remove('hidden');
   renderReviewSheetEditor(null);
   renderCompanyFormEditor(null);
   renderRevisionDiffCard(null);
@@ -420,9 +421,23 @@ export function renderAuditDashboard(result, customTimestamp = null) {
   const imgAnomalyCount = Array.isArray(result.imageAnomalies) ? result.imageAnomalies.length : 0;
   const issueCount = Array.isArray(result.issues) ? result.issues.length : 0;
 
+  const isReviewMode = appState.currentMode === 'review';
   if (result.securityAlerts && result.securityAlerts.length > 0) {
-    statusBadge.textContent = '國安／機敏告警';
+    statusBadge.textContent = isReviewMode ? '重大風險警示' : '國安／機敏告警';
     statusBadge.className = 'px-2 py-0.5 text-[0.8125rem] font-semibold rounded-md bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300';
+  } else if (isReviewMode && Array.isArray(result.reviewSheet?.items)) {
+    const revItems = result.reviewSheet.items;
+    const majorCnt = revItems.filter(it => /重大缺失|契約不符/.test(String(it?.remark || ''))).length;
+    if (majorCnt > 0) {
+      statusBadge.textContent = `建議退回修正（${revItems.length} 項意見｜重大／不符 ${majorCnt} 項）`;
+      statusBadge.className = 'px-2 py-0.5 text-[0.8125rem] font-semibold rounded-md bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300';
+    } else if (revItems.length > 0) {
+      statusBadge.textContent = `修正後再審（共 ${revItems.length} 項意見）`;
+      statusBadge.className = 'px-2 py-0.5 text-[0.8125rem] font-semibold rounded-md bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300';
+    } else {
+      statusBadge.textContent = '原則同意備查';
+      statusBadge.className = 'px-2 py-0.5 text-[0.8125rem] font-semibold rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300';
+    }
   } else if (typoCount + imgAnomalyCount > 0) {
     statusBadge.textContent = `發現 ${typoCount + imgAnomalyCount} 處異常`;
     statusBadge.className = 'px-2 py-0.5 text-[0.8125rem] font-semibold rounded-md bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300';
@@ -501,9 +516,11 @@ export function renderAuditDashboard(result, customTimestamp = null) {
     }
   }
   setManualEditMode(false);
-  if (isCompanyFormMode) {
+  // 審查意見表與公司分欄表單皆取代純文字框，避免 setManualEditMode(false) 把空白框重新顯示出來
+  if (isCompanyFormMode || isReviewSheetMode) {
     document.getElementById('improved-text-box')?.classList.add('hidden');
   }
+  document.getElementById('improved-header-row')?.classList.toggle('hidden', isReviewSheetMode);
 
   const hasImprovedText = !isReviewSheetMode && !isCompanyFormMode && Boolean(formattedImproved && formattedImproved.trim());
   document.getElementById('btn-edit-improved')?.classList.toggle('hidden', !hasImprovedText);

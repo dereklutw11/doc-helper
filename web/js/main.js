@@ -166,6 +166,11 @@ function saveCurrentModeWorkspace() {
   ws.revisionHistory = [...appState.revisionHistory];
   ws.refinementMessages = [...appState.refinementMessages];
   ws.isManuallyEdited = appState.isManuallyEdited;
+  ws.uploadedItems = [...(appState.uploadedItems || [])];
+  ws.basisDocuments = [...(appState.basisDocuments || [])];
+  ws.uploadedAttachments = [...(appState.uploadedAttachments || [])];
+  const refLinkEl = document.getElementById('reference-link-input');
+  ws.referenceLinks = refLinkEl ? refLinkEl.value : '';
   const textEl = document.getElementById('document-text');
   if (textEl) ws.textInput = textEl.value;
 }
@@ -208,8 +213,8 @@ function setMinutesInputMode(sourceMode) {
 }
 
 function setOfficialSubType(subType) {
-  const valid = ['auto', 'letter', 'memo', 'memorandum', 'meeting_notice'];
-  appState.officialSubType = valid.includes(subType) ? subType : 'auto';
+  const valid = ['letter', 'memo', 'memorandum', 'meeting_notice'];
+  appState.officialSubType = valid.includes(subType) ? subType : 'letter';
   document.querySelectorAll('[data-official-subtype]').forEach(btn => {
     const active = btn.dataset.officialSubtype === appState.officialSubType;
     btn.className = active
@@ -306,24 +311,42 @@ function switchMode(rawModeKey, { skipToast = false, preserveInput = false } = {
 
   const m1Label = document.getElementById('label-metric-1');
   const m2Label = document.getElementById('label-metric-2');
+  const m3Label = document.getElementById('label-metric-3');
+  const m4Label = document.getElementById('label-metric-4');
+  const tabImp = document.getElementById('tab-label-improved');
+  const tabTyp = document.getElementById('tab-label-typos');
+  const tabIss = document.getElementById('tab-label-issues');
+  const loadTitle = document.getElementById('audit-loading-title');
+  const loadDesc = document.getElementById('audit-loading-desc');
   if (modeKey === 'review') {
-    if (m1Label) m1Label.textContent = '章節與完整度';
-    if (m2Label) m2Label.textContent = '規範符合性';
+    if (m1Label) m1Label.textContent = '章節完整度';
+    if (m2Label) m2Label.textContent = '契約規範符合度';
+    if (m3Label) m3Label.textContent = '重大／技術缺失';
+    if (m4Label) m4Label.textContent = '工程與資安風險';
+    if (tabImp) tabImp.textContent = '計畫審查意見表';
+    if (tabTyp) tabTyp.textContent = '文字與圖說勘誤';
+    if (tabIss) tabIss.textContent = '審查總評與風險';
+    if (loadTitle) loadTitle.textContent = '正在進行專業工程實質審查...';
+    if (loadDesc) loadDesc.textContent = '比對契約規範、工程標準、量化指標與施工／職安風險中';
   } else {
     if (m1Label) m1Label.textContent = '結構與附件';
     if (m2Label) m2Label.textContent = '稱謂與法規';
+    if (m3Label) m3Label.textContent = '勘誤與用字';
+    if (m4Label) m4Label.textContent = '機敏與國安';
+    if (tabImp) tabImp.textContent = modeKey === 'official' ? '修正全文' : '會議紀錄';
+    if (tabTyp) tabTyp.textContent = '勘誤對照';
+    if (tabIss) tabIss.textContent = '診斷重點';
+    if (loadTitle) loadTitle.textContent = '正在檢核內容...';
+    if (loadDesc) loadDesc.textContent = '比對語意錯字、用語規範與敏感特徵中';
   }
 
-  const briefBtn = document.getElementById('btn-load-brief-example');
-  if (briefBtn) {
-    briefBtn.classList.toggle('hidden', modeKey !== 'official');
-  }
   const revTplBtn = document.getElementById('btn-load-revision-template');
   if (revTplBtn) {
     revTplBtn.classList.toggle('hidden', modeKey !== 'official');
   }
 
-  const showOfficialSections = modeKey === 'official' || modeKey === 'minutes' || modeKey === 'review';
+  // 審查分頁已具備「標案招標規範庫」與多檔「待檢核／參考依據」切換，隱藏下方重複折疊區
+  const showOfficialSections = modeKey === 'official' || modeKey === 'minutes';
   document.getElementById('official-extras-group')?.classList.toggle('hidden', !showOfficialSections);
   updateMinutesSourceUI();
 
@@ -337,7 +360,7 @@ function switchMode(rawModeKey, { skipToast = false, preserveInput = false } = {
           : '修正後正式會議紀錄';
   }
 
-  // 還原目標模式各自獨立保存的工作台狀態
+  // 還原目標模式各自獨立保存的工作台狀態（含上傳檔案、依據、附件與法規連結）
   const targetWs = appState.modeWorkspaces[modeKey];
   if (!preserveInput && targetWs) {
     const textEl = document.getElementById('document-text');
@@ -345,6 +368,14 @@ function switchMode(rawModeKey, { skipToast = false, preserveInput = false } = {
       textEl.value = targetWs.textInput || '';
       updateCharCounter();
     }
+    const refLinkEl = document.getElementById('reference-link-input');
+    if (refLinkEl) refLinkEl.value = targetWs.referenceLinks || '';
+    appState.uploadedItems = [...(targetWs.uploadedItems || [])];
+    appState.basisDocuments = [...(targetWs.basisDocuments || [])];
+    appState.uploadedAttachments = [...(targetWs.uploadedAttachments || [])];
+    renderUploadedFilesList();
+    renderBasisFilesList();
+    renderAttachmentList();
     appState.revisionHistory = [...targetWs.revisionHistory];
     appState.refinementMessages = [...targetWs.refinementMessages];
     appState.isManuallyEdited = Boolean(targetWs.isManuallyEdited);
@@ -715,11 +746,12 @@ async function restoreHistoryById(id) {
 async function runDocumentInspection({ overrideText = null } = {}) {
   const textVal =
     overrideText !== null ? String(overrideText).trim() : document.getElementById('document-text').value.trim();
-  const rawRefLinks = (document.getElementById('reference-link-input')?.value || '').trim();
+  const isReviewMode = appState.currentMode === 'review';
+  const rawRefLinks = isReviewMode ? '' : (document.getElementById('reference-link-input')?.value || '').trim();
   const refLinks = parseMultipleUrls(rawRefLinks);
   const uploadedItems = appState.uploadedItems || [];
-  const hasBasisFiles = appState.basisDocuments.length > 0;
-  const hasAttachments = appState.uploadedAttachments.length > 0;
+  const hasBasisFiles = !isReviewMode && appState.basisDocuments.length > 0;
+  const hasAttachments = !isReviewMode && appState.uploadedAttachments.length > 0;
 
   if (!textVal && uploadedItems.length === 0 && !hasAttachments) {
     showToast('請先輸入文字、Ctrl+V 貼圖，或上傳檔案');
@@ -764,9 +796,11 @@ async function runDocumentInspection({ overrideText = null } = {}) {
   }
   const combinedBasisText = basisParts.join('\n\n');
 
-  const combinedAttachmentText = appState.uploadedAttachments
-    .map((a, i) => `【附件 ${i + 1}：${a.name}】\n${a.text}`)
-    .join('\n\n');
+  const combinedAttachmentText = isReviewMode
+    ? ''
+    : appState.uploadedAttachments
+        .map((a, i) => `【附件 ${i + 1}：${a.name}】\n${a.text}`)
+        .join('\n\n');
 
   const mentionsAttachment = checkAttachmentMentions(combinedMainText);
   const isMissingAttachment = appState.currentMode !== 'review' && mentionsAttachment && !hasAttachments;
@@ -1212,11 +1246,34 @@ function bindEvents() {
   document.getElementById('btn-load-sample')?.addEventListener('click', () => {
     const spec = MODE_SPECS[appState.currentMode];
     const textarea = document.getElementById('document-text');
-    if (textarea && spec) {
-      textarea.value = spec.sampleText;
-      updateCharCounter();
-      showToast(`已帶入【${spec.title}】測試範例！`);
+    if (!textarea || !spec) return;
+    let chosen = spec.sampleText;
+    let label = spec.title;
+    if (appState.currentMode === 'official' && spec.samples) {
+      const key = appState.officialSubType || 'letter';
+      chosen = spec.samples[key] || spec.sampleText;
+      const nameMap = { letter: '函(書函)稿', memo: '簽辦單', memorandum: '備忘錄稿', meeting_notice: '開會通知單稿' };
+      label = nameMap[key] || spec.title;
+    } else if (appState.currentMode === 'minutes' && spec.samples) {
+      const key = appState.minutesFormat || 'formal';
+      chosen = spec.samples[key] || spec.sampleText;
+      label = key === 'company_memo' ? '公司洽公／會議／電話紀要' : '正式會議紀錄';
+    } else if (appState.currentMode === 'review' && spec.samples) {
+      const key = appState.reviewDocType || 'auto';
+      chosen = spec.samples[key] || spec.sampleText;
+      const nameMap = {
+        auto: '技術文件審查',
+        construction: '施工計畫書',
+        quality: '品質計畫書',
+        catalog: '送審型錄',
+        safety: '職安衛／交維計畫',
+        general: '一般工程報告'
+      };
+      label = nameMap[key] || spec.title;
     }
+    textarea.value = chosen;
+    updateCharCounter();
+    showToast(`已帶入【${label}】測試範例！`);
   });
 
   document.getElementById('ai-quick-model')?.addEventListener('change', e => {
@@ -1575,20 +1632,25 @@ function bindEvents() {
     }
   });
 
-  // Drag & Drop support for main file, reference basis, and attachments
+  // Drag & Drop support for main file, reference basis, and attachments (stopPropagation prevents double-add bubbling)
   function attachDropZone(elementId, onFilesDropped) {
     const el = document.getElementById(elementId);
     if (!el) return;
     const highlightClasses = ['border-brand-600', 'bg-brand-50/40', 'dark:bg-brand-900/25'];
     el.addEventListener('dragover', e => {
       e.preventDefault();
+      e.stopPropagation();
       el.classList.add(...highlightClasses);
     });
-    el.addEventListener('dragleave', () => {
-      el.classList.remove(...highlightClasses);
+    el.addEventListener('dragleave', e => {
+      e.stopPropagation();
+      if (!el.contains(e.relatedTarget)) {
+        el.classList.remove(...highlightClasses);
+      }
     });
     el.addEventListener('drop', e => {
       e.preventDefault();
+      e.stopPropagation();
       el.classList.remove(...highlightClasses);
       const files = Array.from(e.dataTransfer?.files || []);
       if (files.length > 0) onFilesDropped(files);
@@ -1599,9 +1661,6 @@ function bindEvents() {
     handleFileUpload({ target: { files, value: '' } });
   });
   attachDropZone('basis-dropzone', files => {
-    handleBasisFilesUpload({ target: { files, value: '' } });
-  });
-  attachDropZone('basis-files-input', files => {
     handleBasisFilesUpload({ target: { files, value: '' } });
   });
   attachDropZone('reference-basis-section', files => {
@@ -1623,6 +1682,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   initFontSizePreference();
   const current = getActiveModelName();
   syncModelSelectors(current);
+  setOfficialSubType(appState.officialSubType);
   bindEvents();
   bindProjectsEvents();
   bindPermissionsEvents();

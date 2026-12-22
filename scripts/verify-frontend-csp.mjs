@@ -273,34 +273,63 @@ async function main() {
       }
       if (method === 'POST' && /workers\.dev\/?$/.test(reqUrl)) {
         lastAiRequestBody = JSON.parse(route.request().postData() || '{}');
-        const mockParsed = {
-          score: 96,
-          status: '合規通過',
-          openingGreeting: '已完成 E2E 模擬檢核',
-          summary: '【函(書函)稿】已完成公司表單欄位產出與舊案差異比對。',
-          securityAlerts: [],
-          imageAnomalies: [],
-          metrics: { structure: '完整', tone: '合宜', typosCount: '0 處', privacy: '無風險' },
-          issues: [],
-          typos: [],
-          improvedText: '主旨：檢送修正後測試計畫書\n\n說明：\n一、依原核定文號續辦。',
-          companyForm: {
-            formType: 'letter',
-            formTitle: '函(書函)稿',
-            fields: [
-              { key: 'internalNote', label: '簽稿說明', value: '本案係依前案核定函辦理變更，呈請核閱。', isInternal: true },
-              { key: 'docType', label: '文別', value: '函', isInternal: false },
-              { key: 'to', label: '正本', value: '測試機關', isInternal: false },
-              { key: 'subject', label: '主旨', value: '檢送修正後測試計畫書，請查照。', isInternal: false },
-              { key: 'body', label: '說明', value: '一、依原核定文號續辦。\n二、調整承辦聯絡窗口如附件。', isInternal: false }
-            ]
-          },
-          revisionDiff: [
-            { field: '原核定文號', previousVal: '字第1150001號', updatedVal: '字第1150001號', changeType: '沿用' },
-            { field: '預計完成日', previousVal: '115年12月31日', updatedVal: '116年3月31日', changeType: '異動' }
-          ],
-          procurementNote: ''
-        };
+        const promptTxt = JSON.stringify(lastAiRequestBody);
+        const isReviewReq = promptTxt.includes('專業工程師／執業技師實質技術審查');
+        const mockParsed = isReviewReq
+          ? {
+              score: 68,
+              status: '建議退回修正重送',
+              openingGreeting: '已完成專業工程審查',
+              summary: '【審查結論：建議退回修正重送】品管組織不符規定且缺少契約檢驗標準。',
+              securityAlerts: [],
+              imageAnomalies: [],
+              metrics: { structure: '缺停留點', tone: '2 項不符', typosCount: '重大 1 / 契約不符 1', privacy: '無紅線風險' },
+              issues: [],
+              typos: [],
+              improvedText: '審查摘要文字',
+              reviewSheet: {
+                submitDate: '115年12月15日',
+                submitVersion: '第1版',
+                projectName: '測試工程',
+                agencyName: '測試機關',
+                supervisorUnit: '台灣世曦工程顧問股份有限公司',
+                contractorName: '測試廠商',
+                reviewItem: '施工品質計畫書',
+                items: [
+                  { seq: 1, pageRef: 'P.5 第二章', comment: '品管人員不得兼任工地主任。', remark: '重大缺失' },
+                  { seq: 2, pageRef: 'P.12 第三章', comment: '請補附出廠證明及試驗報告。', remark: '契約不符' }
+                ]
+              },
+              procurementNote: ''
+            }
+          : {
+              score: 96,
+              status: '合規通過',
+              openingGreeting: '已完成 E2E 模擬檢核',
+              summary: '【函(書函)稿】已完成公司表單欄位產出與舊案差異比對。',
+              securityAlerts: [],
+              imageAnomalies: [],
+              metrics: { structure: '完整', tone: '合宜', typosCount: '0 處', privacy: '無風險' },
+              issues: [],
+              typos: [],
+              improvedText: '主旨：檢送修正後測試計畫書\n\n說明：\n一、依原核定文號續辦。',
+              companyForm: {
+                formType: 'letter',
+                formTitle: '函(書函)稿',
+                fields: [
+                  { key: 'internalNote', label: '簽稿說明', value: '本案係依前案核定函辦理變更，呈請核閱。', isInternal: true },
+                  { key: 'docType', label: '文別', value: '函', isInternal: false },
+                  { key: 'to', label: '正本', value: '測試機關', isInternal: false },
+                  { key: 'subject', label: '主旨', value: '檢送修正後測試計畫書，請查照。', isInternal: false },
+                  { key: 'body', label: '說明', value: '一、依原核定文號續辦。\n二、調整承辦聯絡窗口如附件。', isInternal: false }
+                ]
+              },
+              revisionDiff: [
+                { field: '原核定文號', previousVal: '字第1150001號', updatedVal: '字第1150001號', changeType: '沿用' },
+                { field: '預計完成日', previousVal: '115年12月31日', updatedVal: '116年3月31日', changeType: '異動' }
+              ],
+              procurementNote: ''
+            };
         return route.fulfill({
           status: 200,
           contentType: 'application/json',
@@ -332,23 +361,50 @@ async function main() {
     const updatedRole = await page.locator('[data-upload-role-select]').first().inputValue();
     assert(updatedRole === 'basis', `Expected role select to persist as 'basis', got '${updatedRole}'`);
 
-    // Verify dashed dropzones exist for both basis & attachments and accept uploads
+    // Verify DOM order: 隨文附件 above 檢核依據
+    const attBeforeBasis = await page.evaluate(() => {
+      const att = document.getElementById('attachment-upload-section');
+      const basis = document.getElementById('reference-basis-section');
+      if (!att || !basis) return false;
+      return Boolean(att.compareDocumentPosition(basis) & Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+    assert(attBeforeBasis, 'Expected #attachment-upload-section BEFORE #reference-basis-section');
+
+    // Verify dashed dropzones exist and synthetic DragEvent('drop') adds EXACTLY 1 item (no bubbling double-add)
     assert((await page.locator('#basis-dropzone').count()) === 1, 'Missing #basis-dropzone');
     assert((await page.locator('#attachment-dropzone').count()) === 1, 'Missing #attachment-dropzone');
-    await page.setInputFiles('#basis-files-input', [
-      { name: '法規依據.txt', mimeType: 'text/plain', buffer: Buffer.from('測試法規第1條', 'utf8') }
-    ]);
-    await page.setInputFiles('#attachment-file-input', [
-      { name: '附件一.txt', mimeType: 'text/plain', buffer: Buffer.from('測試附件內容', 'utf8') }
-    ]);
-    await page.waitForTimeout(300);
-    assert((await page.locator('#basis-files-list-container').textContent()).includes('法規依據.txt'), 'Basis upload failed');
-    assert((await page.locator('#attachment-list-container').textContent()).includes('附件一.txt'), 'Attachment upload failed');
-    console.log('PASS [1/5]: Multi-file upload, .xlsx parsing, role <select> switch & dashed dropzones');
+    await page.evaluate(() => {
+      const fireDrop = (id, name, text) => {
+        const dt = new DataTransfer();
+        dt.items.add(new File([text], name, { type: 'text/plain' }));
+        const ev = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt });
+        document.getElementById(id)?.dispatchEvent(ev);
+      };
+      fireDrop('basis-dropzone', '拖拉依據.txt', '測試依據內容');
+      fireDrop('attachment-dropzone', '拖拉附件.txt', '測試附件內容');
+    });
+    await page.waitForTimeout(400);
+    const basisCount = await page.locator('#basis-files-list-container [data-remove-basis]').count();
+    const attCount = await page.locator('#attachment-list-container [data-remove-attachment]').count();
+    assert(basisCount === 1, `Expected 1 basis file after single drop (no double-add), got ${basisCount}`);
+    assert(attCount === 1, `Expected 1 attachment file after single drop (no double-add), got ${attCount}`);
+    console.log('PASS [1/5]: Multi-file upload, .xlsx parsing, role <select>, order swap & single-drop check');
 
-    // ─── Scenario 2: Official tab — 5 company forms + revision template + inline cards + diff table ───
+    // ─── Scenario 2: Official tab — 4 forms (default letter), distinct samples, revision template, cards & diff ───
     const subtypeCount = await page.locator('[data-official-subtype]').count();
-    assert(subtypeCount === 5, `Expected 5 official subtype buttons, got ${subtypeCount}`);
+    assert(subtypeCount === 4, `Expected 4 official subtype buttons (no 自動判斷), got ${subtypeCount}`);
+    assert((await page.locator('#btn-load-brief-example').count()) === 0, 'Expected #btn-load-brief-example removed');
+    const letterCls = await page.getAttribute('[data-official-subtype="letter"]', 'class');
+    assert(letterCls.includes('font-semibold'), 'Expected letter form selected by default');
+
+    await page.click('#btn-load-sample');
+    const sampleLetter = await page.inputValue('#document-text');
+    await page.click('[data-official-subtype="meeting_notice"]');
+    await page.click('#btn-load-sample');
+    const sampleMeeting = await page.inputValue('#document-text');
+    assert(sampleLetter !== sampleMeeting, 'Expected different sample text per official form type');
+    await page.click('[data-official-subtype="letter"]');
+
     await page.click('#btn-load-revision-template');
     const tplText = await page.inputValue('#document-text');
     assert(tplText.includes('以舊檔變更生稿'), 'Revision template did not load');
@@ -379,7 +435,7 @@ async function main() {
     assert(diffText.includes('沿用') && diffText.includes('異動'), 'Revision diff badges missing');
     console.log('PASS [2/5]: Official 5 forms, .xlsx AI payload check, inline field editing & revision diff table');
 
-    // ─── Scenario 3: Review tab — Tender specs default auto-apply + collapse/expand + select/clear all ───
+    // ─── Scenario 3: Review tab — per-tab file isolation, hidden extras, PE review UI & tender specs ───
     await page.click('#mode-btn-review');
     await page.evaluate(() => {
       const d = document.getElementById('tender-specs-box');
@@ -387,6 +443,11 @@ async function main() {
     });
     await page.waitForSelector('#tender-specs-current-title', { timeout: 10000 });
     await page.waitForTimeout(300);
+    // Files uploaded in Official must NOT leak into Review; extras section must be hidden
+    assert((await page.locator('[data-upload-role-select]').count()) === 0, 'Expected uploaded files isolated per tab');
+    assert(await page.locator('#official-extras-group').evaluate(el => el.classList.contains('hidden')), 'Expected extras group hidden in Review mode');
+    assert((await page.textContent('#tab-label-improved')).includes('計畫審查意見表'), 'Expected engineering tab label in Review mode');
+
     const titleAfterLoad = await page.textContent('#tender-specs-current-title');
     assert(titleAfterLoad.includes('已套用 2 / 2 份'), `Expected default auto-apply '2 / 2', got '${titleAfterLoad}'`);
     assert(await page.locator('#tender-specs-list').evaluate(el => el.classList.contains('hidden')), 'Expected spec list collapsed by default');
@@ -397,7 +458,19 @@ async function main() {
     assert((await page.textContent('#tender-specs-current-title')).includes('已套用 0 / 2 份'), 'Expected 0 / 2 after clear all');
     await page.click('#btn-select-all-project-specs');
     assert((await page.textContent('#tender-specs-current-title')).includes('已套用 2 / 2 份'), 'Expected 2 / 2 after select all');
-    console.log('PASS [3/5]: Tender specs default auto-apply, collapsed list & select-all/clear-all toolbar');
+
+    // Run Review sample and assert NO blank box above reviewSheet + engineering status badge
+    await page.click('#btn-load-sample');
+    await page.click('#run-audit-btn');
+    await page.waitForSelector('#review-sheet-editor-container table', { timeout: 10000 });
+    assert(await page.locator('#improved-text-box').evaluate(el => el.classList.contains('hidden')), 'Expected #improved-text-box hidden when review sheet is rendered');
+    assert(await page.locator('#improved-header-row').evaluate(el => el.classList.contains('hidden')), 'Expected duplicate header row hidden when review sheet is rendered');
+    assert((await page.textContent('#audit-status-badge')).includes('建議退回修正'), 'Expected engineering severity status badge');
+    console.log('PASS [3/5]: Review isolation, hidden extras, tender specs & PE review sheet UI');
+
+    // Return to Official briefly to verify uploaded files were preserved
+    await page.click('#mode-btn-official');
+    assert((await page.locator('[data-upload-role-select]').count()) === 2, 'Expected Official uploaded files preserved on return');
 
     // ─── Scenario 4: Minutes tab — dual format switcher ───
     await page.click('#mode-btn-minutes');

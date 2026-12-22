@@ -21,7 +21,7 @@ export function parseMultipleUrls(rawStr) {
 
 export function buildInspectionPayload({
   currentMode,
-  officialSubType = 'auto',
+  officialSubType = 'letter',
   minutesFormat = 'formal',
   reviewDocType = 'auto',
   currentSpec,
@@ -51,27 +51,41 @@ export function buildInspectionPayload({
   let modeSpecificPrompt = '';
   if (currentMode === 'review') {
     const docTypeLabelMap = {
-      auto: '自動判斷文件類型（施工計畫書／品質計畫書／送審型錄／職安衛或交維計畫／一般報告）',
+      auto: '自動判別文件類型（施工計畫書／品質計畫書／送審型錄／職安衛或交維計畫／一般工程報告）',
       construction: '施工計畫書',
       quality: '品質計畫書',
       catalog: '送審型錄／材料設備審查',
       safety: '職安衛／交通維持計畫',
-      general: '一般工程報告／簡報／表單資料檢核'
+      general: '一般工程報告／設計成果／簡報'
+    };
+    const checklistByType = {
+      construction: '重點查核：工法可行性與工序邏輯、吊裝／機具噸數與淨空檢核、關鍵路徑（Critical Path）與網圖合理性、人機料配置、跨專業界面（機電／交控／消防／照明通風／土木／既有管線）、營運中施工影響、停電切換窗口與緊急應變程序。',
+      quality: '重點查核：依《公共工程施工品質管理作業要點》逐章查核品管組織專任性（品管人員不得兼任工地主任）、施工要領、量化品質管理標準（具體數值、容許誤差、試驗頻率與 CNS/IEC/ASTM 標準）、檢驗停留點（Hold Point）、自主檢查表量化指標（嚴禁僅寫「符合規定」「良好」）、不合格品管制與矯正預防措施。',
+      catalog: '重點查核：逐項比對契約規範規格（如工作溫度、防護等級 IP、傳輸速率、耐候／防雷／EMC 等）是否低於契約要求、是否對應詳細價目表項次、原廠授權書／出廠證明／TAF 或第三方試驗報告、保固年限與備品清單、資通安全與禁用廠牌查核。',
+      safety: '重點查核：高風險作業（夜間封道、隧道、高架、活電 LOTO 上鎖掛牌、局限空間氣體偵測、高處防墜）防護計畫、交維漸變段尺寸計算、錐桶間距與 LED 導引警示配置圖說、緊急聯防與醫療通報網。',
+      general: '重點查核：技術論證完整性、計算公式與圖表數值前後一致性、引用法規與工程標準是否為最新版次、風險評估與改善措施可行性。',
+      auto: '先判斷送審文件類型，再切換對應執業技師視角深度審查工法可行性、參數與標準合規性、跨專業界面衝突、量化驗收標準、檢驗停留點與職安／交維風險。'
     };
     const docTypeHint = docTypeLabelMap[reviewDocType] || docTypeLabelMap.auto;
-    modeSpecificPrompt = `【功能：技術文件審查（目標類型：${docTypeHint}）】
-請嚴格遵循以下要求：
-1. 【嚴禁】將廠商送審技術文件或報告改寫為「主旨、說明、擬辦」公文格式！
-2. 逐頁、逐章節、逐表審查送審文件（若有附帶 PDF 檔案或圖片，請完整閱讀各頁內容、圖表與表格；若同時夾帶主計畫書與多份另冊／附件，請跨冊比對一致性與缺漏，並在 \`pageRef\` 標註所屬檔名與頁碼；若有套用【標案招標規範／契約依據】，請優先逐條比對是否符合契約規範與規格）。
-3. 必須完整產出 \`reviewSheet\`（對應貴組制式《計畫審查意見表》）：
-   - 自動從文件封面／首頁擷取：\`projectName\`（工程名稱）、\`agencyName\`（主辦機關）、\`supervisorUnit\`（監造單位，未註明則填「台灣世曦工程顧問股份有限公司」）、\`contractorName\`（承攬廠商）、\`reviewItem\`（審查項目，如「施工品質計畫書」）、\`submitDate\`（送審日期）、\`submitVersion\`（送審版次）。
-   - \`items\` 陣列列出所有具體審查意見，每筆包含：
+    const focusChecklist = checklistByType[reviewDocType] || checklistByType.auto;
+    modeSpecificPrompt = `【功能：專業工程師／執業技師實質技術審查（目標類型：${docTypeHint}）】
+請嚴格遵循以下專業審查標準：
+1. 【嚴禁】將廠商送審技術文件改寫為「主旨、說明、擬辦」公文格式！
+2. 【專業實質審查重點】：${focusChecklist}
+3. 若有附帶多份 PDF／圖片或另冊附件，請跨冊比對一致性與缺漏，並在 \`pageRef\` 標註所屬檔名與頁碼；若有套用【標案招標規範／契約依據】，請逐條比對是否符合契約規範與規格。
+4. 必須完整產出 \`reviewSheet\`（制式《計畫審查意見表》）：
+   - 自動擷取封面基本資料：\`projectName\`、\`agencyName\`、\`supervisorUnit\`（未註明則填「台灣世曦工程顧問股份有限公司」）、\`contractorName\`、\`reviewItem\`、\`submitDate\`、\`submitVersion\`。
+   - 每筆 \`items\` 必須具體追蹤，格式採「問題事實與數據／標準落差 → 違反之契約條款或工程標準／實務風險 → 具體修正或補件要求」：
      * \`seq\`：序號（1, 2, 3...）
-     * \`pageRef\`：具體頁碼或章節／圖表編號（如「P.5 第二章」「P.18 表4-1」「第3頁型錄」）
-     * \`comment\`：具體明確之監造審查意見與修正要求
-     * \`remark\`：分類標註（如「重大缺失」「契約不符」「一般修正」「文字勘誤」）
-4. 同時將所有錯別字、語境同音誤用（如私事代辦➔私事待辦）、簡體字、大陸用語（質量➔品質、項目➔專案）列入 \`typos\`，並把圖片／資安／國安異常列入 \`securityAlerts\` 與 \`imageAnomalies\`。
-5. 於 \`improvedText\` 輸出整理後的純文字版審查意見總表摘要（方便複製貼上）。`;
+     * \`pageRef\`：具體頁碼、章節或圖表編號
+     * \`comment\`：具體可執行之專業工程審查意見
+     * \`remark\`：嚴格限定五級分類：「重大缺失」「契約不符」「技術疑義」「一般修正」「文字勘誤」
+5. \`summary\` 開頭必須給出明確審查結論：【審查結論：建議退回修正重送／修正後再審／原則同意備查】，並摘要關鍵工程風險與重大缺件。
+6. \`metrics\` 依序填入工程審查指標：\`structure\`（章節完整度評估）、\`tone\`（契約規範符合度評估）、\`typosCount\`（重大／技術缺失統計）、\`privacy\`（工程與資安風險評估）。
+7. 【嚴格收緊紅框警示門檻（零誤報）】：
+   - \`securityAlerts\` **僅限**確實出現：(a) 明確具名禁用大陸廠牌或資安黑名單產品、(b) 涉及重大公共安全／結構／觸電致命緊急工安風險、(c) 個資外洩／底價機密／軍事敏感座標。
+   - 一般的「未附原廠出廠證明／試驗報告」「未標示契約項次」「規格參數不符」皆屬常態契約缺件，**一律只寫入 \`reviewSheet.items\`，嚴禁填入 \`securityAlerts\`**！
+8. 錯別字與用語勘誤僅列為附帶項目填入 \`typos\`，絕不可喧賓奪主。於 \`improvedText\` 留簡要純文字摘要即可。`;
   } else if (currentMode === 'official') {
     const priorDocRule =
       (hasAnyImage || hasAnyPdf || /原核定|變更項目|沿用|前案/.test(combinedMainText)) && combinedMainText
@@ -80,19 +94,7 @@ export function buildInspectionPayload({
 
     const commonOcrRule = `抓出所有錯別字、語境同音字（含圖片 OCR 二次複核：陳請核示≠陳請核心、擬辦≠擬版、鈞長≠均長、私事待辦≠私事代辦、計畫≠計晝、請查照、請鑒核），逐一列入 typos 與 issues 陣列。省道路線維持「台」字；圖片國安審查（國旗放行、攔截中共殲-10/20鴨翼與基地標示）。`;
 
-    if (officialSubType === 'letter') {
-      modeSpecificPrompt = `【功能：公文 — 公司「函(書函)稿」】
-1. ${commonOcrRule}
-2. 務必完整填寫 \`companyForm\`（\`formType: "letter"\`, \`formTitle: "函(書函)稿"\`），省略公司系統自動帶入欄位（發文日期、發文字號、聯絡電話／地址），\`fields\` 依序包含：
-   - \`{ key: "internalNote", label: "簽稿說明", isInternal: true }\`（自動代擬簡要內部呈核說明，明確標註供內部簽核用）
-   - \`{ key: "docType", label: "文別", isInternal: false }\`（填「函」或「書函」）
-   - \`{ key: "attachments", label: "發文附件", isInternal: false }\`
-   - \`{ key: "to", label: "正本", isInternal: false }\`
-   - \`{ key: "cc", label: "副本", isInternal: false }\`
-   - \`{ key: "subject", label: "主旨", isInternal: false }\`
-   - \`{ key: "body", label: "說明", isInternal: false }\`（條列使用 \\n 換行）
-3. 同步於 \`improvedText\` 輸出對應純文字版（含清楚換行）。${priorDocRule}`;
-    } else if (officialSubType === 'memo') {
+    if (officialSubType === 'memo') {
       modeSpecificPrompt = `【功能：公文 — 公司「簽辦單」】
 1. ${commonOcrRule}
 2. 務必完整填寫 \`companyForm\`（\`formType: "memo"\`, \`formTitle: "簽辦單"\`），\`fields\` 依序包含：
@@ -126,17 +128,19 @@ export function buildInspectionPayload({
    - \`{ key: "notes", label: "備註", isInternal: false }\`
 3. 同步於 \`improvedText\` 輸出對應純文字版（含清楚換行）。${priorDocRule}`;
     } else {
-      modeSpecificPrompt = `【功能：公文 — 自動判斷公司 4 種創稿表單（函(書函)稿／簽辦單／備忘錄稿／開會通知單稿）】
-請先自動判別屬於哪一種公司表單：
-- 有對外受文者／檢送／請查照 → \`letter\`（函(書函)稿：含內部簽稿說明、文別、發文附件、正本、副本、主旨、說明）
-- 內部陳請核示／簽核 → \`memo\`（簽辦單：主旨、說明、擬辦）
-- 公司內部或特定對象備忘聯繫 → \`memorandum\`（備忘錄稿：含內部簽稿說明、需受文者回覆、正本、副本、發文附件、主旨、說明）
-- 召開會議通知 → \`meeting_notice\`（開會通知單稿：含內部簽稿說明、對外發文、會議主題、開會時間、開會地點、主持人、出列席人員、備註）
+      modeSpecificPrompt = `【功能：公文 — 公司「函(書函)稿」】
 1. ${commonOcrRule}
-2. 務必完整填寫 \`companyForm\`（含對應 \`formType\`、\`formTitle\` 與 \`fields\` 陣列；含「簽稿說明」者務必標記 \`isInternal: true\` 並自動代擬簡要呈核說明），並於 \`summary\` 開頭註明判別表單類型。
+2. 務必完整填寫 \`companyForm\`（\`formType: "letter"\`, \`formTitle: "函(書函)稿"\`），省略公司系統自動帶入欄位（發文日期、發文字號、聯絡電話／地址），\`fields\` 依序包含：
+   - \`{ key: "internalNote", label: "簽稿說明", isInternal: true }\`（自動代擬簡要內部呈核說明，明確標註供內部簽核用）
+   - \`{ key: "docType", label: "文別", isInternal: false }\`（填「函」或「書函」）
+   - \`{ key: "attachments", label: "發文附件", isInternal: false }\`
+   - \`{ key: "to", label: "正本", isInternal: false }\`
+   - \`{ key: "cc", label: "副本", isInternal: false }\`
+   - \`{ key: "subject", label: "主旨", isInternal: false }\`
+   - \`{ key: "body", label: "說明", isInternal: false }\`（條列使用 \\n 換行）
 3. 同步於 \`improvedText\` 輸出對應純文字版（含清楚換行）。${priorDocRule}`;
     }
-  } else if (minutesFormat === 'company_memo') {
+  } else if (currentMode === 'minutes' && minutesFormat === 'company_memo') {
     modeSpecificPrompt = `【功能：紀錄 — 公司「洽公／會議／電話紀要」】
 1. 抓出原稿與圖片中所有錯別字、語境同音字（列入 typos 與 issues）。
 2. 務必完整填寫 \`companyForm\`（\`formType: "company_memo"\`, \`formTitle: "洽公／會議／電話紀要"\`），\`fields\` 依序包含：
