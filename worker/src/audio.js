@@ -5,6 +5,8 @@
  * - POST /api/audio/status ：查詢上傳檔案是否已轉為 ACTIVE 狀態可供轉錄
  */
 
+import { extractGeminiUsage, recordTokenUsage } from './usage.js';
+
 const MAX_AUDIO_BYTES = 200 * 1024 * 1024; // 200MB
 const MAX_CHUNK_BYTES = 10 * 1024 * 1024;  // 單塊上限 10MB（Google Resumable Upload 規定每塊須為 8MB 整數倍）
 const ALLOWED_TRANSCRIBE_MODELS = ['gemini-transcribe-1', 'gemini-3.5-transcribe'];
@@ -32,7 +34,7 @@ function getPrimaryKey(env) {
   return keys;
 }
 
-export async function handleAudioRequest(request, env, corsHeaders) {
+export async function handleAudioRequest(request, env, corsHeaders, user = null, ctx = null) {
   if (request.method !== 'POST') {
     return jsonResponse({ error: 'Method Not Allowed' }, 405, corsHeaders);
   }
@@ -194,7 +196,9 @@ export async function handleAudioRequest(request, env, corsHeaders) {
       return jsonResponse({ error: '無效的檔案識別碼' }, 400, corsHeaders);
     }
 
-    const apiKey = keys[keyIndex] || keys[0];
+    const effectiveKeyIndex =
+      Number.isInteger(keyIndex) && keyIndex >= 0 && keyIndex < keys.length ? keyIndex : 0;
+    const apiKey = keys[effectiveKeyIndex];
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/${fileName}?key=${encodeURIComponent(apiKey)}`
     );
@@ -230,7 +234,10 @@ export async function handleAudioRequest(request, env, corsHeaders) {
       ? requestedModel
       : 'gemini-transcribe-1';
 
-    const apiKey = keys[keyIndex] || keys[0];
+    const effectiveKeyIndex =
+      Number.isInteger(keyIndex) && keyIndex >= 0 && keyIndex < keys.length ? keyIndex : 0;
+    const isFreeKey = keys.length === 1 || effectiveKeyIndex < keys.length - 1;
+    const apiKey = keys[effectiveKeyIndex];
     const candidateModels =
       targetModel === 'gemini-transcribe-1'
         ? ['gemini-transcribe-1', 'gemini-3.5-transcribe']
@@ -271,6 +278,19 @@ export async function handleAudioRequest(request, env, corsHeaders) {
       lastStatus = res.status;
       if (res.ok) {
         const data = await res.json();
+        const usage = extractGeminiUsage(data);
+        const logPromise = recordTokenUsage(env.DB, {
+          email: user?.email,
+          keyTier: isFreeKey ? 'free' : 'paid',
+          promptTokens: usage.promptTokens,
+          outputTokens: usage.outputTokens,
+          totalTokens: usage.totalTokens
+        });
+        if (ctx && typeof ctx.waitUntil === 'function') {
+          ctx.waitUntil(logPromise);
+        } else {
+          await logPromise;
+        }
         return jsonResponse({ interaction: data, usedModel: modelName }, 200, corsHeaders);
       }
 

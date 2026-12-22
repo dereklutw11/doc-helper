@@ -243,7 +243,174 @@ async function main() {
         return route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ role: 'engineer', canViewWork: false, canViewProjects: false, canManagePermissions: false })
+          body: JSON.stringify({ role: 'admin', canViewWork: false, canViewProjects: false, canManagePermissions: true })
+        });
+      }
+      if (reqUrl.includes('/api/permissions') && method === 'GET') {
+        const emptyBucket = {
+          companyTotal: 0,
+          companyPrompt: 0,
+          companyOutput: 0,
+          companyRequests: 0,
+          freeTotal: 0,
+          freeRequests: 0,
+          paidTotal: 0,
+          paidRequests: 0,
+          customTotal: 0,
+          customPrompt: 0,
+          customOutput: 0,
+          customRequests: 0
+        };
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            users: [
+              {
+                email: 'alice@example.com',
+                empNo: 'A002',
+                displayName: '王小明',
+                isInUnit: true,
+                canAccessWork: true,
+                role: 'pm',
+                assignedProjects: ['14124'],
+                orgLevel: 'pe',
+                workProjectScope: ['14124'],
+                workSpecialty: ['機電'],
+                updatedAt: '2026-12-22T01:00:00.000Z',
+                tokenUsage: {
+                  month: {
+                    companyTotal: 125400,
+                    companyPrompt: 95000,
+                    companyOutput: 30400,
+                    companyRequests: 18,
+                    freeTotal: 100400,
+                    freeRequests: 15,
+                    paidTotal: 25000,
+                    paidRequests: 3,
+                    customTotal: 4200,
+                    customPrompt: 3000,
+                    customOutput: 1200,
+                    customRequests: 2
+                  },
+                  quarter: {
+                    companyTotal: 380000,
+                    companyPrompt: 290000,
+                    companyOutput: 90000,
+                    companyRequests: 54,
+                    freeTotal: 320000,
+                    freeRequests: 48,
+                    paidTotal: 60000,
+                    paidRequests: 6,
+                    customTotal: 4200,
+                    customPrompt: 3000,
+                    customOutput: 1200,
+                    customRequests: 2
+                  },
+                  year: {
+                    companyTotal: 1420000,
+                    companyPrompt: 1100000,
+                    companyOutput: 320000,
+                    companyRequests: 210,
+                    freeTotal: 1200000,
+                    freeRequests: 185,
+                    paidTotal: 220000,
+                    paidRequests: 25,
+                    customTotal: 12000,
+                    customPrompt: 9000,
+                    customOutput: 3000,
+                    customRequests: 5
+                  }
+                }
+              },
+              {
+                email: 'bob@example.com',
+                empNo: 'A001',
+                displayName: '陳大華',
+                isInUnit: true,
+                canAccessWork: true,
+                role: 'user',
+                assignedProjects: [],
+                orgLevel: 'engineer',
+                workProjectScope: [],
+                workSpecialty: ['交控'],
+                updatedAt: '2026-12-22T01:00:00.000Z',
+                tokenUsage: {
+                  month: { ...emptyBucket },
+                  quarter: { ...emptyBucket, companyTotal: 5200, companyPrompt: 4000, companyOutput: 1200, companyRequests: 2, freeTotal: 5200, freeRequests: 2 },
+                  year: { ...emptyBucket, companyTotal: 5200, companyPrompt: 4000, companyOutput: 1200, companyRequests: 2, freeTotal: 5200, freeRequests: 2 }
+                }
+              }
+            ],
+            settings: {
+              unitName: '營運管理組',
+              unitHeadcountLimit: 52,
+              unitMemberCount: 2,
+              directoryLastSyncedAt: '2026-12-22T01:00:00.000Z'
+            },
+            zeroTrustConfigured: true,
+            tokenUsageSummary: {
+              periods: {
+                monthStart: '2026-12-01',
+                quarterStart: '2026-10-01',
+                yearStart: '2026-01-01',
+                labelMonth: '2026/12',
+                labelQuarter: '2026 Q4',
+                labelYear: '2026 年'
+              },
+              teamTotals: {
+                month: {
+                  companyTotal: 125400,
+                  companyPrompt: 95000,
+                  companyOutput: 30400,
+                  companyRequests: 18,
+                  freeTotal: 100400,
+                  freeRequests: 15,
+                  paidTotal: 25000,
+                  paidRequests: 3,
+                  customTotal: 4200,
+                  customPrompt: 3000,
+                  customOutput: 1200,
+                  customRequests: 2
+                },
+                quarter: {
+                  companyTotal: 385200,
+                  companyPrompt: 294000,
+                  companyOutput: 91200,
+                  companyRequests: 56,
+                  freeTotal: 325200,
+                  freeRequests: 50,
+                  paidTotal: 60000,
+                  paidRequests: 6,
+                  customTotal: 4200,
+                  customPrompt: 3000,
+                  customOutput: 1200,
+                  customRequests: 2
+                },
+                year: {
+                  companyTotal: 1425200,
+                  companyPrompt: 1104000,
+                  companyOutput: 321200,
+                  companyRequests: 212,
+                  freeTotal: 1205200,
+                  freeRequests: 187,
+                  paidTotal: 220000,
+                  paidRequests: 25,
+                  customTotal: 12000,
+                  customPrompt: 9000,
+                  customOutput: 3000,
+                  customRequests: 5
+                }
+              }
+            }
+          })
+        });
+      }
+      if (reqUrl.includes('/api/projects') && !reqUrl.includes('/api/projects/me') && method === 'GET') {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ projects: [{ projNo: '14124' }] })
         });
       }
       if (reqUrl.includes('/api/history') && method === 'GET') {
@@ -691,18 +858,63 @@ async function main() {
     await page.waitForSelector('#letter-from-minutes-banner:not(.hidden)', { timeout: 10000 });
     console.log('PASS [4/5]: Minutes dual format, strict proofread, actionItems, chat refinement & memo->letter fix');
 
-    // ─── Scenario 5: Clean CSP, runtime errors & assets ───
+    // ─── Scenario 5: Permissions tab — Token usage switcher (月/季/年), default-hidden Email toggle, sort & 390px overflow ───
+    await page.click('#mode-btn-permissions');
+    await page.waitForSelector('#permissions-table-body table tbody tr[data-edit-user]', { timeout: 10000 });
+
+    const permTableDefaultText = await page.textContent('#permissions-table-body');
+    assert(!permTableDefaultText.includes('alice@example.com'), 'Expected Email column hidden by default in Permissions table');
+    assert(permTableDefaultText.includes('125.4K'), 'Expected monthly token usage 125.4K rendered by default');
+    assert(permTableDefaultText.includes('自備 4.2K'), 'Expected separate custom key badge rendered');
+    assert((await page.textContent('#perm-usage-team-summary')).includes('本月'), 'Expected team summary for 本月');
+
+    // Toggle Email column on & off
+    await page.click('#btn-toggle-perm-email');
+    await page.waitForTimeout(150);
+    assert((await page.textContent('#permissions-table-body')).includes('alice@example.com'), 'Expected Email column visible after clicking toggle');
+    assert((await page.textContent('#btn-toggle-perm-email-label')).includes('隱藏 Email'), 'Expected toggle label switched to 隱藏 Email');
+    await page.click('#btn-toggle-perm-email');
+    await page.waitForTimeout(150);
+    assert(!(await page.textContent('#permissions-table-body')).includes('alice@example.com'), 'Expected Email column hidden again after second toggle');
+
+    // Switch period: quarter -> year
+    await page.click('[data-perm-usage-period="quarter"]');
+    await page.waitForTimeout(150);
+    assert((await page.textContent('#permissions-table-body')).includes('380K'), 'Expected quarterly token usage 380K');
+    assert((await page.textContent('#perm-usage-team-summary')).includes('本季'), 'Expected team summary for 本季');
+
+    await page.click('[data-perm-usage-period="year"]');
+    await page.waitForTimeout(150);
+    assert((await page.textContent('#permissions-table-body')).includes('1.42M'), 'Expected yearly token usage 1.42M');
+    assert((await page.textContent('#perm-usage-team-summary')).includes('本年'), 'Expected team summary for 本年');
+
+    // Sort by tokenUsage (first click sorts desc -> 王小明 first)
+    await page.click('[data-sort-perm="tokenUsage"]');
+    await page.waitForTimeout(150);
+    const firstPermRowText = await page.locator('#permissions-table-body tbody tr').first().textContent();
+    assert(firstPermRowText.includes('王小明'), `Expected highest token consumer 王小明 first after sort, got '${firstPermRowText}'`);
+
+    // Mobile 390px overflow check on Permissions tab
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(150);
+    const permOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert(permOverflow <= 0, `Expected 0px mobile overflow on Permissions tab, got +${permOverflow}px`);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(150);
+    console.log('PASS [5/6]: Permissions tab token usage (月/季/年), hidden Email toggle, sort & mobile zero-overflow');
+
+    // ─── Scenario 6: Clean CSP, runtime errors & assets ───
     const domViolations = await page.evaluate(() => window.__cspViolations || []);
     for (const v of domViolations) cspViolations.push(v);
 
     if (cspViolations.length > 0 || pageErrors.length > 0 || failedAssets.length > 0) {
-      console.error('PASS [5/5] FAILED — CSP / runtime / asset issues detected:');
+      console.error('PASS [6/6] FAILED — CSP / runtime / asset issues detected:');
       if (cspViolations.length > 0) console.error('CSP violations:', JSON.stringify(cspViolations, null, 2));
       if (pageErrors.length > 0) console.error('Page errors:', JSON.stringify(pageErrors, null, 2));
       if (failedAssets.length > 0) console.error('Failed assets:', JSON.stringify(failedAssets, null, 2));
       process.exitCode = 1;
     } else {
-      console.log('PASS [5/5]: No CSP violations, uncaught JS errors, or failed CSS/JS/font assets detected.');
+      console.log('PASS [6/6]: No CSP violations, uncaught JS errors, or failed CSS/JS/font assets detected.');
     }
   } finally {
     if (browser) await browser.close();

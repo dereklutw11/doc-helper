@@ -11,6 +11,9 @@ import { buildAuthHeaders } from './auth-client.js';
 import { escapeHtml, showToast } from './ui-renderer.js';
 
 let cachedUsers = [];
+let cachedUsageSummary = null;
+let usagePeriod = 'month'; // 'month' | 'quarter' | 'year'
+let showEmailColumn = false;
 let cachedUnitSettings = {
   unitName: '營運管理組',
   unitHeadcountLimit: 52,
@@ -52,6 +55,7 @@ export async function loadPermissionsDashboard() {
     }
 
     cachedUsers = Array.isArray(permData.users) ? permData.users : [];
+    cachedUsageSummary = permData.tokenUsageSummary || null;
     if (permData.settings) cachedUnitSettings = permData.settings;
 
     if (projRes.ok) {
@@ -104,6 +108,110 @@ function renderAssignProjectCheckboxes(selected = []) {
     .join('');
 }
 
+function formatTokenCount(n) {
+  const num = Math.max(0, Math.round(Number(n) || 0));
+  if (num >= 1_000_000) {
+    return `${(num / 1_000_000).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')}M`;
+  }
+  if (num >= 1_000) {
+    return `${(num / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
+  }
+  return num.toLocaleString('zh-TW');
+}
+
+function getUsageBucket(userOrTotals, period = usagePeriod) {
+  const source = userOrTotals?.tokenUsage ? userOrTotals.tokenUsage : userOrTotals;
+  const b = source?.[period] || {};
+  return {
+    companyTotal: Number(b.companyTotal || 0),
+    companyPrompt: Number(b.companyPrompt || 0),
+    companyOutput: Number(b.companyOutput || 0),
+    companyRequests: Number(b.companyRequests || 0),
+    freeTotal: Number(b.freeTotal || 0),
+    freeRequests: Number(b.freeRequests || 0),
+    paidTotal: Number(b.paidTotal || 0),
+    paidRequests: Number(b.paidRequests || 0),
+    customTotal: Number(b.customTotal || 0),
+    customPrompt: Number(b.customPrompt || 0),
+    customOutput: Number(b.customOutput || 0),
+    customRequests: Number(b.customRequests || 0)
+  };
+}
+
+function getPeriodMeta(period = usagePeriod) {
+  const periods = cachedUsageSummary?.periods || {};
+  if (period === 'quarter') {
+    return {
+      shortLabel: '本季',
+      colLabel: 'Token 用量（本季）',
+      rangeLabel: periods.labelQuarter ? `本季 (${periods.labelQuarter})` : '本季'
+    };
+  }
+  if (period === 'year') {
+    return {
+      shortLabel: '本年',
+      colLabel: 'Token 用量（本年）',
+      rangeLabel: periods.labelYear ? `本年 (${periods.labelYear})` : '本年'
+    };
+  }
+  return {
+    shortLabel: '本月',
+    colLabel: 'Token 用量（本月）',
+    rangeLabel: periods.labelMonth ? `本月 (${periods.labelMonth})` : '本月'
+  };
+}
+
+function renderUsageSummaryBar() {
+  const summaryEl = document.getElementById('perm-usage-team-summary');
+  const meta = getPeriodMeta(usagePeriod);
+
+  document.querySelectorAll('[data-perm-usage-period]').forEach(btn => {
+    const active = btn.dataset.permUsagePeriod === usagePeriod;
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    btn.className = active
+      ? 'px-2.5 py-1 rounded-md font-semibold bg-brand-600 text-white transition'
+      : 'px-2.5 py-1 rounded-md font-medium text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 transition';
+  });
+
+  const emailToggleBtn = document.getElementById('btn-toggle-perm-email');
+  const emailToggleLabel = document.getElementById('btn-toggle-perm-email-label');
+  if (emailToggleBtn) {
+    emailToggleBtn.setAttribute('aria-pressed', showEmailColumn ? 'true' : 'false');
+    emailToggleBtn.className = showEmailColumn
+      ? 'px-2.5 py-1.5 rounded-lg border border-brand-500 dark:border-brand-500 bg-brand-50 dark:bg-brand-900/40 text-brand-800 dark:text-brand-200 font-semibold text-xs transition inline-flex items-center gap-1 whitespace-nowrap'
+      : 'px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-200 font-medium text-xs transition inline-flex items-center gap-1 whitespace-nowrap';
+  }
+  if (emailToggleLabel) {
+    emailToggleLabel.textContent = showEmailColumn ? '隱藏 Email' : '顯示 Email';
+  }
+
+  if (!summaryEl) return;
+  const totals = getUsageBucket(cachedUsageSummary?.teamTotals, usagePeriod);
+  if (totals.companyTotal === 0 && totals.companyRequests === 0) {
+    const customHint = totals.customTotal > 0
+      ? `｜另計自備 Key：${formatTokenCount(totals.customTotal)} (${totals.customRequests} 次)`
+      : '';
+    summaryEl.innerHTML = `
+      <div><strong class="font-semibold text-stone-900 dark:text-stone-100">全組${escapeHtml(meta.rangeLabel)}：</strong>尚無公司金鑰用量紀錄${escapeHtml(customHint)}</div>
+      <div class="text-stone-600 dark:text-stone-400">自啟用日起累計，滑鼠移至個人用量可檢視輸入／輸出與金鑰明細</div>
+    `;
+    return;
+  }
+  const freePct = totals.companyTotal > 0 ? Math.round((totals.freeTotal / totals.companyTotal) * 100) : 0;
+  const paidPct = totals.companyTotal > 0 ? 100 - freePct : 0;
+  const customHint = totals.customTotal > 0
+    ? `｜另計自備 Key：<span class="font-mono">${escapeHtml(formatTokenCount(totals.customTotal))}</span>（${totals.customRequests} 次）`
+    : '';
+  summaryEl.innerHTML = `
+    <div>
+      <strong class="font-semibold text-stone-900 dark:text-stone-100">全組${escapeHtml(meta.rangeLabel)}：</strong>
+      <span class="font-mono font-bold text-brand-700 dark:text-brand-300 tabular-nums">${escapeHtml(formatTokenCount(totals.companyTotal))}</span> tokens
+      （免費池 ${freePct}% ／ 付費備援 ${paidPct}%｜${totals.companyRequests.toLocaleString('zh-TW')} 次）${customHint}
+    </div>
+    <div class="text-stone-600 dark:text-stone-400">自啟用日起累計，滑鼠移至個人用量可檢視輸入／輸出與金鑰明細</div>
+  `;
+}
+
 function getSortedUsers(list) {
   const copy = [...list];
   const dir = sortDir === 'asc' ? 1 : -1;
@@ -133,6 +241,12 @@ function getSortedUsers(list) {
     } else if (sortCol === 'assignedProjects') {
       va = a.role === 'admin' ? '00000_ALL' : (a.assignedProjects || []).join(',') || 'ZZZZZZ';
       vb = b.role === 'admin' ? '00000_ALL' : (b.assignedProjects || []).join(',') || 'ZZZZZZ';
+    } else if (sortCol === 'tokenUsage') {
+      const ua = getUsageBucket(a, usagePeriod);
+      const ub = getUsageBucket(b, usagePeriod);
+      const tokenDiff = ua.companyTotal - ub.companyTotal;
+      if (tokenDiff !== 0) return tokenDiff * dir;
+      return (ua.companyRequests - ub.companyRequests) * dir;
     }
     return String(va).localeCompare(String(vb), 'zh-Hant', { numeric: true }) * dir;
   });
@@ -146,6 +260,7 @@ function sortHeader(colKey, label) {
 }
 
 function renderPermissionsTable() {
+  renderUsageSummaryBar();
   const container = document.getElementById('permissions-table-body');
   if (!container) return;
 
@@ -209,6 +324,24 @@ function renderPermissionsTable() {
         ...(u.workSpecialty || [])
       ].join(' / ');
 
+      const b = getUsageBucket(u, usagePeriod);
+      const freePct = b.companyTotal > 0 ? Math.round((b.freeTotal / b.companyTotal) * 100) : 0;
+      const paidPct = b.companyTotal > 0 ? 100 - freePct : 0;
+      const customTooltip = b.customRequests > 0
+        ? `｜自備 Key 另計 ${b.customTotal.toLocaleString('zh-TW')} (${b.customRequests} 次)`
+        : '';
+      const usageTooltip = `輸入 ${b.companyPrompt.toLocaleString('zh-TW')} ／ 輸出 ${b.companyOutput.toLocaleString('zh-TW')} tokens｜免費池 ${formatTokenCount(b.freeTotal)} (${freePct}%) ／ 付費備援 ${formatTokenCount(b.paidTotal)} (${paidPct}%)｜呼叫 ${b.companyRequests} 次${customTooltip}`;
+      const customBadge = b.customTotal > 0
+        ? `<div class="text-[0.6875rem] text-sky-700 dark:text-sky-300 font-mono">自備 ${escapeHtml(formatTokenCount(b.customTotal))}</div>`
+        : '';
+      const usageCellHtml = b.companyTotal === 0 && b.companyRequests === 0
+        ? `<span class="text-stone-400 dark:text-stone-500 font-mono tabular-nums">0</span>${customBadge}`
+        : `<div class="font-mono font-semibold text-stone-900 dark:text-stone-100 tabular-nums">${escapeHtml(formatTokenCount(b.companyTotal))}</div><div class="text-xs text-stone-600 dark:text-stone-300 tabular-nums">${b.companyRequests.toLocaleString('zh-TW')} 次</div>${customBadge}`;
+
+      const emailCell = showEmailColumn
+        ? `<td class="py-2.5 px-2.5 text-sm font-mono text-stone-800 dark:text-stone-100">${escapeHtml(u.email)}</td>`
+        : '';
+
       const isSelected = selectedEditEmail === u.email;
       const rowCls = isSelected
         ? 'bg-brand-50/60 dark:bg-brand-900/25 border-l-4 border-l-brand-600 cursor-pointer transition'
@@ -217,7 +350,7 @@ function renderPermissionsTable() {
       return `
         <tr data-edit-user="${escapeHtml(u.email)}" title="點擊帶入上方表單編輯或移除" class="${rowCls}">
           <td class="py-2.5 px-3 text-sm font-mono font-semibold text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(u.empNo || '-')}</td>
-          <td class="py-2.5 px-2.5 text-sm font-mono text-stone-800 dark:text-stone-100">${escapeHtml(u.email)}</td>
+          ${emailCell}
           <td class="py-2.5 px-2.5 text-sm text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(u.displayName || '-')}</td>
           <td class="py-2.5 px-2.5 whitespace-nowrap">${unitPill}</td>
           <td class="py-2.5 px-2.5 whitespace-nowrap">${roleBadge(u.role)}</td>
@@ -225,27 +358,34 @@ function renderPermissionsTable() {
             ${orgLevelBadge(u.orgLevel)}
             ${workMeta ? `<div class="text-xs text-stone-600 dark:text-stone-300 mt-0.5">${escapeHtml(workMeta)}</div>` : ''}
           </td>
-          <td class="py-2.5 px-3">${projs}</td>
+          <td class="py-2.5 px-2.5">${projs}</td>
+          <td class="py-2.5 px-3 whitespace-nowrap text-right text-sm" title="${escapeHtml(usageTooltip)}">${usageCellHtml}</td>
         </tr>
       `;
     })
     .join('');
 
+  const periodMeta = getPeriodMeta(usagePeriod);
+  const emailHeader = showEmailColumn
+    ? `<th class="py-2.5 px-2.5">${sortHeader('email', '帳號 Email')}</th>`
+    : '';
+
   container.innerHTML = `
     <div class="px-3 py-1.5 bg-stone-50/40 dark:bg-stone-800/20 border-b border-stone-200/70 dark:border-stone-800 text-[0.8125rem] text-stone-600 dark:text-stone-300">
-      💡 直接點擊任一人員列，即可自動帶入上方表單進行編輯或移除；點各欄位名稱可排序
+      💡 直接點擊任一人員列，即可自動帶入上方表單進行編輯（含完整 Email）或移除；點各欄位名稱可排序
     </div>
     <div class="overflow-x-auto max-h-[68vh] overflow-y-auto custom-scrollbar">
       <table class="w-full text-left border-collapse">
         <thead>
           <tr class="sticky top-0 z-10 border-b border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-[0.8125rem] text-stone-600 dark:text-stone-300">
             <th class="py-2.5 px-3">${sortHeader('empNo', '員工編號')}</th>
-            <th class="py-2.5 px-2.5">${sortHeader('email', '帳號 Email')}</th>
+            ${emailHeader}
             <th class="py-2.5 px-2.5">${sortHeader('displayName', '姓名')}</th>
             <th class="py-2.5 px-2.5">${sortHeader('isInUnit', '所屬組別')}</th>
             <th class="py-2.5 px-2.5">${sortHeader('role', '系統角色')}</th>
             <th class="py-2.5 px-2.5">${sortHeader('orgLevel', '組內職階／專業')}</th>
-            <th class="py-2.5 px-3">${sortHeader('assignedProjects', '可檢視計畫')}</th>
+            <th class="py-2.5 px-2.5">${sortHeader('assignedProjects', '可檢視計畫')}</th>
+            <th class="py-2.5 px-3 text-right whitespace-nowrap">${sortHeader('tokenUsage', periodMeta.colLabel)}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-stone-100 dark:divide-stone-800">
@@ -430,7 +570,7 @@ export function bindPermissionsEvents() {
     }
   });
 
-  // Filter & Search
+  // Filter & Search + Email Toggle + Token Usage Period Switcher
   document.getElementById('perm-filter-unit')?.addEventListener('change', e => {
     permFilterUnit = e.target.value;
     renderPermissionsTable();
@@ -438,6 +578,22 @@ export function bindPermissionsEvents() {
   document.getElementById('perm-search-input')?.addEventListener('input', e => {
     permSearchKw = e.target.value;
     renderPermissionsTable();
+  });
+  document.getElementById('btn-toggle-perm-email')?.addEventListener('click', () => {
+    showEmailColumn = !showEmailColumn;
+    if (!showEmailColumn && sortCol === 'email') {
+      sortCol = 'empNo';
+      sortDir = 'asc';
+    }
+    renderPermissionsTable();
+  });
+  document.querySelectorAll('[data-perm-usage-period]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const nextPeriod = btn.dataset.permUsagePeriod;
+      if (!['month', 'quarter', 'year'].includes(nextPeriod) || usagePeriod === nextPeriod) return;
+      usagePeriod = nextPeriod;
+      renderPermissionsTable();
+    });
   });
 
   // Table header sorting + Edit / Delete row delegation
@@ -449,7 +605,7 @@ export function bindPermissionsEvents() {
         sortDir = sortDir === 'asc' ? 'desc' : 'asc';
       } else {
         sortCol = col;
-        sortDir = 'asc';
+        sortDir = col === 'tokenUsage' ? 'desc' : 'asc';
       }
       renderPermissionsTable();
       return;

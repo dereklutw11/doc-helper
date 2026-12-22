@@ -10,7 +10,7 @@
 | :--- | :--- |
 | **前端（Cloudflare Pages）** | `https://doc-checker-7el.pages.dev`（原始碼位於 `web/`，模組化 Vanilla JS + Tailwind CSS；所有 API 請求透過 `web/js/auth-client.js` 自動攜帶 `Cf-Access-Jwt-Assertion` JWT；支援 WCAG AA 高對比度、個人「字：標準／大字」切換、手機版卡片清單與長表格固定表頭） |
 | **後端代理與 API（Cloudflare Worker）** | `https://doc-ai-proxy.derek-lutw11.workers.dev`（原始碼位於 `worker/src/`；已啟用 Web Crypto RS256 Cloudflare Access JWT 加密驗證 `CF_ACCESS_JWT_REQUIRED = "true"`） |
-| **資料庫（Cloudflare D1）** | `doc-checker-history`（遷移檔位於 `worker/migrations/0001` ～ `0015`，部署時由 CI 自動執行） |
+| **資料庫（Cloudflare D1）** | `doc-checker-history`（遷移檔位於 `worker/migrations/0001` ～ `0016`，部署時由 CI 自動執行） |
 | **GitHub 倉庫與 CI/CD** | `https://github.com/dereklutw11/doc-helper`（**Public 公開倉庫**）；推送至 `main` 自動執行 Gitleaks 密鑰掃描、npm audit、ESLint、Worker 單元測試、CodeQL、Playwright 無頭瀏覽器 CSP／錯誤巡檢（`scripts/verify-frontend-csp.mjs`）、D1 遷移與 Cloudflare 部署（Pages 先行、Worker 後上） |
 | **身份驗證（Cloudflare Zero Trust）** | 整合 `CECI-M365` SSO 與 `Google` OAuth，登入有效期間 **24 小時**；允許名單由網頁「權限」分頁透過 Cloudflare API 自動同步至 Zero Trust Access Policy；Worker 後端親自驗簽 RS256 JWKS，杜絕偽造 `X-User-Email` |
 | **AI 模型策略** | 免費金鑰池優先、遇 429/503 自動切付費保底＋跨區節點備援；支援 `gemini-3.5-flash-lite`（預設）與 `gemini-helium`（高精度） |
@@ -45,6 +45,7 @@
    - **What-if 試算**：即時試算不改資料庫，含 03/08 月報進度與應付委外調整，並支援暫時套用至全組總覽檢視影響。
 6. **`權限`（管理員專用）**
    - Chrome 書籤一鍵同步公司通訊錄（統一走 `#sync_dir=` 安全橋接導回公文小老師攜帶 JWT 寫入，含彈窗攔截備援按鈕）、自動同步 Cloudflare Zero Trust 大門名單、設定組內主管職階／負責計畫／負責專業，以及個別授權其他組別同仁使用「工作」分頁。
+   - **AI Token 用量統計與 Email 欄位折疊**：依台灣時間每日彙整（D1 `ai_token_usage_daily`）全部雲端 AI 呼叫（公文／審查／紀錄／對話微調／OCR／語音轉錄），提供 **`本月｜本季｜本年`** 切換器與全組總計摘要列、可排序 **`Token 用量`** 欄（顯示公司總 Token 與呼叫次數，懸停顯示輸入／輸出與免費池／付費備援拆解；自備 API Key 另行統計不混入公司配額）；人員清單預設隱藏 `帳號 Email` 欄節省橫向空間，並提供 **`顯示 Email`／`隱藏 Email`** 切換鈕。
 
 ---
 

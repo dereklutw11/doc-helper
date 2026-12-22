@@ -13,6 +13,7 @@ import { handleAudioRequest } from './audio.js';
 import { handleHistoryRequest } from './history.js';
 import { handlePermissionsRequest, handleProjectsRequest } from './projects.js';
 import { handleSpecsRequest } from './specs.js';
+import { extractGeminiUsage, handleUsageReportRequest, recordTokenUsage } from './usage.js';
 import { handleWorkRequest, sendTeamsDueReminder } from './work.js';
 
 const MAX_PAYLOAD_BYTES = 20 * 1024 * 1024; // 20MB (對齊 Google generateContent inline 上限)
@@ -145,7 +146,7 @@ async function callWithLocationFallback(apiKey, targetModel, clientPayload) {
   return { ok: false, status: lastStatus, data: lastData };
 }
 
-async function handleGeminiProxy(request, env, corsHeaders) {
+async function handleGeminiProxy(request, env, corsHeaders, user = null, ctx = null) {
   if (request.method !== 'POST') {
     return jsonError('Method Not Allowed. 請使用 POST 發送請求。', 405, corsHeaders);
   }
@@ -216,6 +217,19 @@ async function handleGeminiProxy(request, env, corsHeaders) {
     lastStatus = attempt.status;
 
     if (attempt.ok) {
+      const usage = extractGeminiUsage(attempt.data);
+      const logPromise = recordTokenUsage(env.DB, {
+        email: user?.email,
+        keyTier: candidate.isFree ? 'free' : 'paid',
+        promptTokens: usage.promptTokens,
+        outputTokens: usage.outputTokens,
+        totalTokens: usage.totalTokens
+      });
+      if (ctx && typeof ctx.waitUntil === 'function') {
+        ctx.waitUntil(logPromise);
+      } else {
+        await logPromise;
+      }
       return new Response(JSON.stringify(attempt.data), {
         status: 200,
         headers: {
@@ -291,7 +305,7 @@ export default {
       }
 
       if (pathname.startsWith('/api/audio/')) {
-        return await handleAudioRequest(request, env, corsHeaders);
+        return await handleAudioRequest(request, env, corsHeaders, auth.user, ctx);
       }
 
       if (pathname === '/api/history' || pathname.startsWith('/api/history/')) {
@@ -314,8 +328,12 @@ export default {
         return await handleWorkRequest(request, env, corsHeaders, auth.user, ctx);
       }
 
+      if (pathname === '/api/usage/report' && request.method === 'POST') {
+        return await handleUsageReportRequest(request, env, corsHeaders, auth.user);
+      }
+
       if (pathname === '/') {
-        return await handleGeminiProxy(request, env, corsHeaders);
+        return await handleGeminiProxy(request, env, corsHeaders, auth.user, ctx);
       }
 
       return jsonError('Not Found', 404, corsHeaders);

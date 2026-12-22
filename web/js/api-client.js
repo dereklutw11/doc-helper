@@ -666,6 +666,16 @@ export async function requestCloudAiProxy(modelId, payload, userApiKey) {
         throw new Error(`Google API 回傳錯誤 (${res.status}): ${errText.slice(0, 200)}`);
       }
       const data = await res.json();
+      const meta = data?.usageMetadata || {};
+      fetch(`${PROXY_BASE_URL}/api/usage/report`, {
+        method: 'POST',
+        headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          promptTokens: Number(meta.promptTokenCount || 0),
+          outputTokens: Number(meta.candidatesTokenCount || 0),
+          totalTokens: Number(meta.totalTokenCount || 0)
+        })
+      }).catch(() => {});
       const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text;
       if (!rawJson) throw new Error('模型未回傳有效內文，請重試');
       return { parsed: JSON.parse(rawJson), usedModel: targetModel, fallbackUsed: false };

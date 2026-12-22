@@ -976,13 +976,27 @@
     <!-- Users Table Card -->
     <div class="surface-card overflow-hidden">
       <div class="p-3 border-b border-stone-200 dark:border-stone-800 flex flex-wrap items-center justify-between gap-2 bg-stone-50/50 dark:bg-stone-800/30 text-sm">
-        <input type="text" id="perm-search-input" placeholder="搜尋信箱、姓名或計畫編號..." class="w-64 px-3 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950" />
-        <select id="perm-filter-unit" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">
-          <option value="all">全部組別</option>
-          <option value="unit">僅顯示：營運管理組</option>
-          <option value="other">僅顯示：其他組別</option>
-        </select>
+        <div class="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+          <input type="text" id="perm-search-input" placeholder="搜尋信箱、姓名或計畫編號..." class="w-full sm:w-60 px-3 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950" />
+          <select id="perm-filter-unit" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">
+            <option value="all">全部組別</option>
+            <option value="unit">僅顯示：營運管理組</option>
+            <option value="other">僅顯示：其他組別</option>
+          </select>
+          <button type="button" id="btn-toggle-perm-email" aria-pressed="false" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-200 font-medium text-xs transition inline-flex items-center gap-1 whitespace-nowrap">
+            <i class="ph ph-envelope-simple text-sm"></i>
+            <span id="btn-toggle-perm-email-label">顯示 Email</span>
+          </button>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Token 用量統計期間" class="inline-flex rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 p-0.5 text-xs">
+            <button type="button" data-perm-usage-period="month" aria-pressed="true" class="px-2.5 py-1 rounded-md font-semibold bg-brand-600 text-white transition">本月</button>
+            <button type="button" data-perm-usage-period="quarter" aria-pressed="false" class="px-2.5 py-1 rounded-md font-medium text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 transition">本季</button>
+            <button type="button" data-perm-usage-period="year" aria-pressed="false" class="px-2.5 py-1 rounded-md font-medium text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 transition">本年</button>
+          </div>
+        </div>
       </div>
+      <div id="perm-usage-team-summary" class="px-3 py-1.5 border-b border-stone-200/80 dark:border-stone-800 bg-emerald-50/40 dark:bg-emerald-950/20 text-xs text-stone-700 dark:text-stone-300 flex flex-wrap items-center justify-between gap-2"></div>
       <div id="permissions-table-body"></div>
     </div>
   </section>

@@ -6,6 +6,8 @@
  *   * user ：無法存取任何計畫或權限資料（403 Forbidden）
  */
 
+import { createEmptyUserUsage, loadTokenUsageSummaries } from './usage.js';
+
 const DEFAULT_ADMIN_EMAILS = ['derek.lu@ceci.com.tw'];
 const DEFAULT_ACCESS_POLICY_NAME = '公文小老師允許名單';
 
@@ -687,27 +689,46 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '');
 
-  // GET /api/permissions — 取得所有人員權限清單、組別人數與設定
+  // GET /api/permissions — 取得所有人員權限清單、組別人數、設定與 AI Token 用量彙整
   if (request.method === 'GET' && path === '/api/permissions') {
-    const { results } = await env.DB.prepare(
-      'SELECT email, emp_no, display_name, is_in_unit, can_access_work, role, assigned_projects, org_level, work_project_scope, work_specialty, updated_at FROM user_permissions ORDER BY is_in_unit DESC, emp_no ASC, email ASC'
-    ).all();
-    const users = (results || []).map(r => ({
-      email: r.email,
-      empNo: r.emp_no || '',
-      displayName: r.display_name,
-      isInUnit: Boolean(r.is_in_unit),
-      canAccessWork: Boolean(r.can_access_work),
-      role: r.role,
-      assignedProjects: parseJsonSafe(r.assigned_projects, []),
-      orgLevel: r.org_level || 'engineer',
-      workProjectScope: parseJsonSafe(r.work_project_scope, []),
-      workSpecialty: parseJsonSafe(r.work_specialty, []),
-      updatedAt: r.updated_at
-    }));
-    const settings = await getUnitSettingsMap(env.DB);
+    const [{ results }, settings, usageSummary] = await Promise.all([
+      env.DB.prepare(
+        'SELECT email, emp_no, display_name, is_in_unit, can_access_work, role, assigned_projects, org_level, work_project_scope, work_specialty, updated_at FROM user_permissions ORDER BY is_in_unit DESC, emp_no ASC, email ASC'
+      ).all(),
+      getUnitSettingsMap(env.DB),
+      loadTokenUsageSummaries(env.DB)
+    ]);
+    const users = (results || []).map(r => {
+      const normalizedEmail = String(r.email || '').trim().toLowerCase();
+      return {
+        email: r.email,
+        empNo: r.emp_no || '',
+        displayName: r.display_name,
+        isInUnit: Boolean(r.is_in_unit),
+        canAccessWork: Boolean(r.can_access_work),
+        role: r.role,
+        assignedProjects: parseJsonSafe(r.assigned_projects, []),
+        orgLevel: r.org_level || 'engineer',
+        workProjectScope: parseJsonSafe(r.work_project_scope, []),
+        workSpecialty: parseJsonSafe(r.work_specialty, []),
+        updatedAt: r.updated_at,
+        tokenUsage: usageSummary.byEmail[normalizedEmail] || createEmptyUserUsage()
+      };
+    });
     const zeroTrustConfigured = Boolean((env?.CF_ACCESS_SYNC_TOKEN || '').trim() && (env?.CF_ACCOUNT_ID || '').trim());
-    return jsonResponse({ users, settings, zeroTrustConfigured }, 200, corsHeaders);
+    return jsonResponse(
+      {
+        users,
+        settings,
+        zeroTrustConfigured,
+        tokenUsageSummary: {
+          periods: usageSummary.periods,
+          teamTotals: usageSummary.teamTotals
+        }
+      },
+      200,
+      corsHeaders
+    );
   }
 
   // POST /api/permissions/sync-directory — Chrome 書籤一鍵同步公司通訊錄（營運管理組全員）
