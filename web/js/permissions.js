@@ -92,10 +92,11 @@ function renderAssignProjectCheckboxes(selected = []) {
   if (!box) return;
   const selSet = new Set(selected);
   box.innerHTML = cachedAllProjectNos
+    .filter(Boolean)
     .map(
       no => `
       <label class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 text-[0.8125rem] cursor-pointer">
-        <input type="checkbox" name="assignedProjects" value="${escapeHtml(no)}" ${selSet.has(no) ? 'checked' : ''} class="accent-brand-600" />
+        <input type="checkbox" name="assignedProjects" value="${escapeHtml(no)}" aria-label="指派可檢視計畫 ${escapeHtml(no)}" ${selSet.has(no) ? 'checked' : ''} class="accent-brand-600" />
         <span class="font-mono font-medium">${escapeHtml(no)}</span>
       </label>
     `

@@ -38,10 +38,12 @@
               50: '#ecfdf5',
               100: '#d1fae5',
               200: '#a7f3d0',
+              300: '#6ee7b7',
               400: '#34d399',
               500: '#10b981',
               600: '#007a53',
               700: '#006242',
+              800: '#065f46',
               900: '#064e3b'
             }
           }
@@ -145,13 +147,9 @@
     <!-- LEFT COLUMN: Clean Input Workbench (5 cols) -->
     <section class="min-w-0 w-full lg:col-span-5 flex flex-col gap-3 lg:sticky lg:top-20">
       <div class="surface-card p-4 flex flex-col gap-3">
-        <!-- Compact Header & 1-Line Mode Hint -->
+        <!-- Compact Mode Controls -->
         <div class="flex flex-col gap-1.5">
-          <p id="mode-description" class="text-sm text-stone-600 dark:text-stone-300 leading-snug">
-            整併「對外函稿」與「內部簽辦」：可貼上草稿檢核、輸入簡述生稿，或貼上前次核定截圖＋變更說明產出新版公文。
-          </p>
-
-          <!-- Official Mode Sub-Type Switcher (Auto / Letter / Memo) -->
+          <!-- Official Mode Sub-Type Switcher (4 company forms) -->
           <div id="official-subtype-tabs" class="flex flex-wrap gap-1 p-1 rounded-lg bg-stone-100 dark:bg-stone-800/80 border border-stone-200/80 dark:border-stone-700/70 mt-0.5">
             <button type="button" data-official-subtype="letter" class="flex-1 min-w-[4.5rem] py-1.5 px-2 rounded-md text-sm font-semibold whitespace-nowrap bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-300 dark:ring-1 dark:ring-brand-400/50 shadow-2xs transition">函(書函)稿</button>
             <button type="button" data-official-subtype="memo" class="flex-1 min-w-[3.75rem] py-1.5 px-2 rounded-md text-sm font-medium whitespace-nowrap text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">簽辦單</button>
@@ -161,9 +159,9 @@
 
           <!-- Technical Review Controls (Doc Type + Shared Tender Spec Library) -->
           <div id="review-controls-group" class="hidden space-y-2 mt-0.5">
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 min-w-0">
               <label for="review-doc-type-select" class="text-[0.8125rem] font-medium text-stone-600 dark:text-stone-300 shrink-0">審查文件類型</label>
-              <select id="review-doc-type-select" class="flex-1 bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-800 dark:text-stone-100 py-1.5 px-2 outline-none">
+              <select id="review-doc-type-select" class="flex-1 min-w-0 w-full bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 rounded-md text-sm text-stone-800 dark:text-stone-100 py-1.5 px-2 outline-none">
                 <option value="auto" selected>自動判斷（施工／品質／型錄／交維／一般報告）</option>
                 <option value="construction">施工計畫書</option>
                 <option value="quality">品質計畫書</option>
@@ -173,8 +171,8 @@
               </select>
             </div>
             <div class="relative rounded-lg bg-stone-50/90 dark:bg-stone-800/40 border border-stone-200/80 dark:border-stone-700/70 overflow-visible">
-              <button type="button" id="btn-open-add-spec" class="absolute right-2 top-1.5 z-10 px-2 py-0.5 rounded bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold transition">+ 上傳規範</button>
-              <details id="tender-specs-box" class="overflow-visible">
+              <button type="button" id="btn-open-add-spec" class="absolute right-2 top-1.5 z-10 px-2 py-1 min-h-[26px] rounded bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold transition">+ 上傳規範</button>
+              <details id="tender-specs-box" open class="overflow-visible">
                 <summary class="flex items-center px-2.5 pr-24 py-2 cursor-pointer select-none text-sm">
                   <span class="font-medium text-stone-700 dark:text-stone-200 flex items-center gap-1.5">
                     <i class="ph-bold ph-caret-down chevron-rotate text-stone-600 dark:text-stone-300 transition-transform"></i>
@@ -193,18 +191,18 @@
                   </div>
                   <div id="tender-specs-current-header" class="hidden flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600 dark:text-stone-300 px-0.5 py-1 rounded bg-white/70 dark:bg-stone-900/60 border border-stone-200/70 dark:border-stone-700/70">
                     <span id="tender-specs-current-title" class="truncate font-medium px-1.5"></span>
-                    <div class="flex items-center gap-2 shrink-0 px-1.5">
-                      <button type="button" id="btn-toggle-spec-list-expand" class="text-stone-700 dark:text-stone-200 hover:text-brand-700 dark:hover:text-brand-400 hover:underline font-medium">展開調整</button>
-                      <button type="button" id="btn-toggle-all-project-specs" class="text-brand-700 dark:text-brand-400 hover:underline font-semibold">全部取消</button>
+                    <div class="flex items-center gap-1 shrink-0 px-1">
+                      <button type="button" id="btn-toggle-spec-list-expand" class="py-1 px-1.5 min-h-[26px] text-stone-700 dark:text-stone-200 hover:text-brand-700 dark:hover:text-brand-400 hover:underline font-medium">展開調整</button>
+                      <button type="button" id="btn-toggle-all-project-specs" class="py-1 px-1.5 min-h-[26px] text-brand-700 dark:text-brand-400 hover:underline font-semibold">全部取消</button>
                     </div>
                   </div>
                   <div id="tender-baseline-panel" class="hidden px-2 py-1.5 rounded-md border text-xs flex flex-wrap items-center justify-between gap-2"></div>
                   <div id="tender-specs-expanded-toolbar" class="hidden flex items-center justify-between gap-2 text-xs px-1 pt-0.5">
                     <span class="text-stone-600 dark:text-stone-300">勾選欲套用的規範檔案：</span>
-                    <div class="flex items-center gap-2 shrink-0">
-                      <button type="button" id="btn-select-all-project-specs" class="text-brand-700 dark:text-brand-400 hover:underline font-semibold">全部套用</button>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <button type="button" id="btn-select-all-project-specs" class="py-1 px-1.5 min-h-[26px] text-brand-700 dark:text-brand-400 hover:underline font-semibold">全部套用</button>
                       <span class="text-stone-300 dark:text-stone-600">｜</span>
-                      <button type="button" id="btn-clear-all-project-specs" class="text-stone-600 dark:text-stone-300 hover:text-rose-600 dark:hover:text-rose-400 hover:underline font-medium">全部取消</button>
+                      <button type="button" id="btn-clear-all-project-specs" class="py-1 px-1.5 min-h-[26px] text-stone-600 dark:text-stone-300 hover:text-rose-600 dark:hover:text-rose-400 hover:underline font-medium">全部取消</button>
                     </div>
                   </div>
                   <div id="tender-specs-list" class="hidden space-y-1.5 max-h-40 overflow-y-auto custom-scrollbar"></div>
@@ -246,7 +244,7 @@
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <span id="char-count" class="text-[0.8125rem] text-stone-600 dark:text-stone-300 font-mono">0 字</span>
-              <button type="button" id="btn-clear-source" class="text-[0.8125rem] text-stone-600 dark:text-stone-300 hover:text-rose-600 dark:hover:text-rose-400 transition">清空</button>
+              <button type="button" id="btn-clear-source" class="py-1 px-1.5 min-h-[26px] text-[0.8125rem] text-stone-600 dark:text-stone-300 hover:text-rose-600 dark:hover:text-rose-400 transition">清空</button>
             </div>
           </div>
 
@@ -791,7 +789,7 @@
       <div>
         <h2 class="text-lg font-bold text-stone-900 dark:text-stone-100 flex items-center flex-wrap gap-2">
           <i class="ph-fill ph-chart-line-up text-brand-600 dark:text-brand-400"></i>
-          <span>控管計畫履約成本與利潤儀表板</span>
+          <span>計畫履約成本與利潤儀表板</span>
           <span id="projects-headcount-pill" class="px-2.5 py-1 rounded-md text-[0.8125rem] font-semibold bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 font-mono">營運管理組 人數檢核中...</span>
         </h2>
         <p class="text-sm text-stone-600 dark:text-stone-300 mt-0.5 flex flex-wrap items-center gap-2">

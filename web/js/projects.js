@@ -320,7 +320,7 @@ function renderProjectsDashboard() {
 
       kpiRow.innerHTML = `
         <div class="surface-card p-3.5">
-          <div class="text-[0.8125rem] text-stone-600 dark:text-stone-300">控管計畫總服務費（${activeOnly.length} 案）</div>
+          <div class="text-[0.8125rem] text-stone-600 dark:text-stone-300">計畫總服務費（${activeOnly.length} 案）</div>
           <div class="text-lg font-bold text-stone-900 dark:text-stone-100 font-mono mt-1">${formatWan(totalServiceFee)}</div>
           <div class="text-xs text-stone-600 dark:text-stone-300 font-mono mt-0.5">NT$ ${formatMoney(totalServiceFee)}</div>
         </div>

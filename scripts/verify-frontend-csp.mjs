@@ -525,14 +525,27 @@ async function main() {
     assert(diffText.includes('沿用') && diffText.includes('異動'), 'Revision diff badges missing');
     console.log('PASS [2/5]: Official 5 forms, .xlsx AI payload check, inline field editing & revision diff table');
 
-    // ─── Scenario 3: Review tab — default 通案模式, Stage 1 baseline, Stage 2 5-dim review & top 3 findings ───
+    // ─── Scenario 3: Review tab — default 通案模式, default-open spec box, dark contrast & mobile zero-overflow ───
     await page.click('#mode-btn-review');
-    await page.evaluate(() => {
-      const d = document.getElementById('tender-specs-box');
-      if (d) d.open = true;
-    });
     await page.waitForSelector('#spec-filter-project-input', { timeout: 10000 });
     await page.waitForTimeout(300);
+    // Verify mode description removed and Tender Spec Library open by default
+    assert((await page.locator('#mode-description').count()) === 0, 'Expected #mode-description removed');
+    assert(await page.locator('#tender-specs-box').evaluate(el => Boolean(el.open)), 'Expected #tender-specs-box open by default');
+    // Verify dark-mode active tab color resolves to brand-300 (#6ee7b7), not dark green fallback
+    await page.evaluate(() => document.documentElement.classList.add('dark'));
+    await page.waitForTimeout(300);
+    const darkNavColor = await page.evaluate(() => getComputedStyle(document.getElementById('mode-btn-review')).color);
+    await page.evaluate(() => document.documentElement.classList.remove('dark'));
+    await page.waitForTimeout(200);
+    assert(darkNavColor === 'rgb(110, 231, 183)', `Expected dark-mode active nav rgb(110, 231, 183), got '${darkNavColor}'`);
+    // Verify mobile 390px has zero horizontal overflow on Review tab
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(200);
+    const mobileOverflowPx = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert(mobileOverflowPx <= 0, `Expected 0px mobile horizontal overflow on Review, got +${mobileOverflowPx}px`);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(150);
     // Files uploaded in Official must NOT leak into Review; extras section must be hidden
     assert((await page.locator('[data-upload-role-select]').count()) === 0, 'Expected uploaded files isolated per tab');
     assert(await page.locator('#official-extras-group').evaluate(el => el.classList.contains('hidden')), 'Expected extras group hidden in Review mode');

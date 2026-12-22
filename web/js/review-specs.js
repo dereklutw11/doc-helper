@@ -255,7 +255,7 @@ function renderBaselinePanel(projectSpecs = []) {
     panel.className = 'px-2 py-1.5 rounded-md border border-stone-200/80 dark:border-stone-700 bg-white/70 dark:bg-stone-900/50 text-xs flex flex-wrap items-center justify-between gap-2';
     panel.innerHTML = `
       <span class="text-stone-600 dark:text-stone-300">階段一審查基準：尚未建立（建立後全組共用）</span>
-      <button type="button" id="btn-build-project-baseline" class="px-2 py-0.5 rounded bg-brand-600 hover:bg-brand-700 text-white font-semibold transition shrink-0">建立本案審查基準</button>
+      <button type="button" id="btn-build-project-baseline" class="px-2 py-1 min-h-[26px] rounded bg-brand-600 hover:bg-brand-700 text-white font-semibold transition shrink-0">建立本案審查基準</button>
     `;
     return;
   }
@@ -268,9 +268,9 @@ function renderBaselinePanel(projectSpecs = []) {
     panel.className = 'px-2 py-1.5 rounded-md border border-amber-300 dark:border-amber-700/80 bg-amber-50/70 dark:bg-amber-950/35 text-xs flex flex-wrap items-center justify-between gap-2';
     panel.innerHTML = `
       <span class="text-amber-900 dark:text-amber-200 font-medium">⚠️ 有 ${escapeHtml(changeText)}尚未納入基準</span>
-      <div class="flex items-center gap-2 shrink-0">
-        <button type="button" id="btn-view-project-baseline" class="text-stone-700 dark:text-stone-200 hover:underline font-medium">檢視／微調</button>
-        <button type="button" id="btn-build-project-baseline" class="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white font-semibold transition">一鍵更新基準</button>
+      <div class="flex items-center gap-1 shrink-0">
+        <button type="button" id="btn-view-project-baseline" class="py-1 px-1.5 min-h-[26px] text-stone-700 dark:text-stone-200 hover:underline font-medium">檢視／微調</button>
+        <button type="button" id="btn-build-project-baseline" class="px-2 py-1 min-h-[26px] rounded bg-amber-600 hover:bg-amber-700 text-white font-semibold transition">一鍵更新基準</button>
       </div>
     `;
     return;
@@ -280,9 +280,9 @@ function renderBaselinePanel(projectSpecs = []) {
   panel.className = 'px-2 py-1.5 rounded-md border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/60 dark:bg-emerald-950/30 text-xs flex flex-wrap items-center justify-between gap-2';
   panel.innerHTML = `
     <span class="text-emerald-800 dark:text-emerald-200 font-medium">✓ 已建審查基準（涵蓋 ${coveredCount} 份檔）</span>
-    <div class="flex items-center gap-2 shrink-0">
-      <button type="button" id="btn-view-project-baseline" class="text-emerald-900 dark:text-emerald-200 hover:underline font-semibold">檢視／微調</button>
-      <button type="button" id="btn-build-project-baseline" class="text-stone-600 dark:text-stone-300 hover:text-brand-700 dark:hover:text-brand-400 hover:underline font-medium">重新整理</button>
+    <div class="flex items-center gap-1 shrink-0">
+      <button type="button" id="btn-view-project-baseline" class="py-1 px-1.5 min-h-[26px] text-emerald-900 dark:text-emerald-200 hover:underline font-semibold">檢視／微調</button>
+      <button type="button" id="btn-build-project-baseline" class="py-1 px-1.5 min-h-[26px] text-stone-600 dark:text-stone-300 hover:text-brand-700 dark:hover:text-brand-400 hover:underline font-medium">重新整理</button>
     </div>
   `;
 }
@@ -690,8 +690,8 @@ export function renderReviewSheetEditor(reviewSheet) {
             <td class="p-1.5 w-28">
               <input type="text" data-review-field="remark" data-idx="${idx}" value="${escapeHtml(item.remark || '')}" placeholder="重大/一般" class="w-full px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-sm" />
             </td>
-            <td class="p-1.5 w-8 text-center">
-              <button type="button" data-review-del="${idx}" class="text-stone-600 dark:text-stone-300 hover:text-rose-600 text-sm" title="刪除此列">✕</button>
+            <td class="p-1 w-9 text-center">
+              <button type="button" data-review-del="${idx}" aria-label="刪除此筆審查意見" class="inline-flex items-center justify-center min-w-[28px] min-h-[28px] rounded text-stone-600 dark:text-stone-300 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-sm transition" title="刪除此列">✕</button>
             </td>
           </tr>`
           )

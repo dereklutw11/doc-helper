@@ -297,9 +297,6 @@ function switchMode(rawModeKey, { skipToast = false, preserveInput = false } = {
   const spec = MODE_SPECS[modeKey];
   showWorkspaceView(modeKey);
 
-  const descEl = document.getElementById('mode-description');
-  if (descEl) descEl.textContent = spec.desc;
-
   const btnTextEl = document.getElementById('run-audit-btn-text');
   if (btnTextEl) btnTextEl.textContent = spec.buttonText || '執行檢核';
 
