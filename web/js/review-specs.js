@@ -980,7 +980,7 @@ export function bindTenderSpecsEvents() {
   const specOcrBanner = document.getElementById('spec-ocr-banner');
   const specOcrBannerText = document.getElementById('spec-ocr-banner-text');
   const specSkippedList = document.getElementById('spec-skipped-images-list');
-  const DEFAULT_DROPZONE_TEXT = '點擊或拖曳 PDF（含掃描 OCR）/ Word / Excel (.xlsx) / ODF / 簡報 / 圖片 / 文字檔（單檔上限 50MB）';
+  const DEFAULT_DROPZONE_TEXT = '點擊或拖曳 PDF（含掃描 OCR）/ Word (.docx) / Excel (.xlsx) / ODF / 簡報 / 圖片 / 文字檔（單檔上限 50MB）';
   const DRAG_HIGHLIGHT_CLASSES = ['border-brand-600', 'bg-brand-100/60', 'dark:bg-brand-900/40', 'ring-2', 'ring-brand-500/40'];
 
   const renderSpecSkippedBanner = (ocrCount = 0) => {

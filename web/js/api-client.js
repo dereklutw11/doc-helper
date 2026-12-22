@@ -226,6 +226,170 @@ ${combinedMainText || (hasAnyPdf ? '（已夾帶 PDF 技術文件，請完整閱
     });
   }
 
+  const schemaProps = {
+    score: { type: 'NUMBER' },
+    status: { type: 'STRING' },
+    openingGreeting: { type: 'STRING' },
+    summary: { type: 'STRING' },
+    securityAlerts: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          alertType: { type: 'STRING' },
+          message: { type: 'STRING' }
+        },
+        required: ['alertType', 'message']
+      }
+    },
+    imageAnomalies: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          location: { type: 'STRING' },
+          description: { type: 'STRING' },
+          severity: { type: 'STRING' },
+          suggestion: { type: 'STRING' }
+        },
+        required: ['location', 'description', 'severity', 'suggestion']
+      }
+    },
+    metrics: {
+      type: 'OBJECT',
+      properties: {
+        structure: { type: 'STRING' },
+        tone: { type: 'STRING' },
+        typosCount: { type: 'STRING' },
+        privacy: { type: 'STRING' }
+      },
+      required: ['structure', 'tone', 'typosCount', 'privacy']
+    },
+    issues: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          category: { type: 'STRING' },
+          severity: { type: 'STRING' },
+          originalText: { type: 'STRING' },
+          comment: { type: 'STRING' },
+          recommendation: { type: 'STRING' }
+        },
+        required: ['category', 'severity', 'originalText', 'comment', 'recommendation']
+      }
+    },
+    typos: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          location: { type: 'STRING' },
+          original: { type: 'STRING' },
+          suggested: { type: 'STRING' },
+          errorCategory: { type: 'STRING' }
+        },
+        required: ['location', 'original', 'suggested', 'errorCategory']
+      }
+    },
+    improvedText: {
+      type: 'STRING',
+      description:
+        '修正後完整文字內容。必須使用換行字元(\\n)清楚分段與條列（例如主旨、說明、一、二、擬辦或會議紀錄壹、貳、參各段皆須獨立成行），嚴禁將多個段落擠在同一行。'
+    },
+    procurementNote: { type: 'STRING' }
+  };
+
+  const requiredFields = [
+    'score',
+    'status',
+    'openingGreeting',
+    'summary',
+    'securityAlerts',
+    'imageAnomalies',
+    'metrics',
+    'issues',
+    'typos',
+    'improvedText'
+  ];
+
+  if (currentMode === 'review') {
+    schemaProps.improvedText = {
+      type: 'STRING',
+      description:
+        '審查結論簡要摘要（100字內純文字即可，嚴禁改寫為公文主旨說明擬辦；所有逐項工程審查意見一律完整填入 reviewSheet.items）。'
+    };
+    schemaProps.reviewSheet = {
+      type: 'OBJECT',
+      description: '技術文件審查模式專用之制式《計畫審查意見表》結構（必填）',
+      properties: {
+        submitDate: { type: 'STRING' },
+        submitVersion: { type: 'STRING' },
+        projectName: { type: 'STRING' },
+        agencyName: { type: 'STRING' },
+        supervisorUnit: { type: 'STRING' },
+        contractorName: { type: 'STRING' },
+        reviewItem: { type: 'STRING' },
+        items: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              seq: { type: 'NUMBER' },
+              pageRef: { type: 'STRING' },
+              comment: { type: 'STRING' },
+              remark: { type: 'STRING' }
+            },
+            required: ['seq', 'pageRef', 'comment', 'remark']
+          }
+        }
+      },
+      required: ['submitDate', 'submitVersion', 'projectName', 'agencyName', 'supervisorUnit', 'contractorName', 'reviewItem', 'items']
+    };
+    requiredFields.push('reviewSheet');
+  } else if (currentMode === 'official' || (currentMode === 'minutes' && minutesFormat === 'company_memo')) {
+    schemaProps.companyForm = {
+      type: 'OBJECT',
+      description: '公司創稿表單與洽公紀要專用之結構化欄位資料（必填，供分欄編輯與一鍵複製）',
+      properties: {
+        formType: { type: 'STRING' },
+        formTitle: { type: 'STRING' },
+        fields: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              key: { type: 'STRING' },
+              label: { type: 'STRING' },
+              value: { type: 'STRING' },
+              isInternal: { type: 'BOOLEAN' }
+            },
+            required: ['key', 'label', 'value', 'isInternal']
+          }
+        }
+      },
+      required: ['formType', 'formTitle', 'fields']
+    };
+    requiredFields.push('companyForm');
+
+    if (currentMode === 'official') {
+      schemaProps.revisionDiff = {
+        type: 'ARRAY',
+        description: '以舊檔變更生稿時之原案沿用 vs 本次異動欄位對照表',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            field: { type: 'STRING' },
+            previousVal: { type: 'STRING' },
+            updatedVal: { type: 'STRING' },
+            changeType: { type: 'STRING' }
+          },
+          required: ['field', 'previousVal', 'updatedVal', 'changeType']
+        }
+      };
+    }
+  }
+
   return {
     contents: [{ role: 'user', parts }],
     systemInstruction: { parts: [{ text: currentSpec.systemPrompt }] },
@@ -233,152 +397,8 @@ ${combinedMainText || (hasAnyPdf ? '（已夾帶 PDF 技術文件，請完整閱
       responseMimeType: 'application/json',
       responseSchema: {
         type: 'OBJECT',
-        properties: {
-          score: { type: 'NUMBER' },
-          status: { type: 'STRING' },
-          openingGreeting: { type: 'STRING' },
-          summary: { type: 'STRING' },
-          securityAlerts: {
-            type: 'ARRAY',
-            items: {
-              type: 'OBJECT',
-              properties: {
-                alertType: { type: 'STRING' },
-                message: { type: 'STRING' }
-              },
-              required: ['alertType', 'message']
-            }
-          },
-          imageAnomalies: {
-            type: 'ARRAY',
-            items: {
-              type: 'OBJECT',
-              properties: {
-                location: { type: 'STRING' },
-                description: { type: 'STRING' },
-                severity: { type: 'STRING' },
-                suggestion: { type: 'STRING' }
-              },
-              required: ['location', 'description', 'severity', 'suggestion']
-            }
-          },
-          metrics: {
-            type: 'OBJECT',
-            properties: {
-              structure: { type: 'STRING' },
-              tone: { type: 'STRING' },
-              typosCount: { type: 'STRING' },
-              privacy: { type: 'STRING' }
-            },
-            required: ['structure', 'tone', 'typosCount', 'privacy']
-          },
-          issues: {
-            type: 'ARRAY',
-            items: {
-              type: 'OBJECT',
-              properties: {
-                category: { type: 'STRING' },
-                severity: { type: 'STRING' },
-                originalText: { type: 'STRING' },
-                comment: { type: 'STRING' },
-                recommendation: { type: 'STRING' }
-              },
-              required: ['category', 'severity', 'originalText', 'comment', 'recommendation']
-            }
-          },
-          typos: {
-            type: 'ARRAY',
-            items: {
-              type: 'OBJECT',
-              properties: {
-                location: { type: 'STRING' },
-                original: { type: 'STRING' },
-                suggested: { type: 'STRING' },
-                errorCategory: { type: 'STRING' }
-              },
-              required: ['location', 'original', 'suggested', 'errorCategory']
-            }
-          },
-          improvedText: {
-            type: 'STRING',
-            description:
-              '修正後完整文字內容。必須使用換行字元(\\n)清楚分段與條列（例如主旨、說明、一、二、擬辦或會議紀錄壹、貳、參各段皆須獨立成行），嚴禁將多個段落擠在同一行。'
-          },
-          reviewSheet: {
-            type: 'OBJECT',
-            description: '技術文件審查模式專用之制式《計畫審查意見表》結構',
-            properties: {
-              submitDate: { type: 'STRING' },
-              submitVersion: { type: 'STRING' },
-              projectName: { type: 'STRING' },
-              agencyName: { type: 'STRING' },
-              supervisorUnit: { type: 'STRING' },
-              contractorName: { type: 'STRING' },
-              reviewItem: { type: 'STRING' },
-              items: {
-                type: 'ARRAY',
-                items: {
-                  type: 'OBJECT',
-                  properties: {
-                    seq: { type: 'NUMBER' },
-                    pageRef: { type: 'STRING' },
-                    comment: { type: 'STRING' },
-                    remark: { type: 'STRING' }
-                  },
-                  required: ['seq', 'pageRef', 'comment', 'remark']
-                }
-              }
-            }
-          },
-          companyForm: {
-            type: 'OBJECT',
-            description: '公司創稿表單與洽公紀要專用之結構化欄位資料（供分欄編輯與一鍵複製）',
-            properties: {
-              formType: { type: 'STRING' },
-              formTitle: { type: 'STRING' },
-              fields: {
-                type: 'ARRAY',
-                items: {
-                  type: 'OBJECT',
-                  properties: {
-                    key: { type: 'STRING' },
-                    label: { type: 'STRING' },
-                    value: { type: 'STRING' },
-                    isInternal: { type: 'BOOLEAN' }
-                  },
-                  required: ['key', 'label', 'value', 'isInternal']
-                }
-              }
-            }
-          },
-          revisionDiff: {
-            type: 'ARRAY',
-            description: '以舊檔變更生稿時之原案沿用 vs 本次異動欄位對照表',
-            items: {
-              type: 'OBJECT',
-              properties: {
-                field: { type: 'STRING' },
-                previousVal: { type: 'STRING' },
-                updatedVal: { type: 'STRING' },
-                changeType: { type: 'STRING' }
-              },
-              required: ['field', 'previousVal', 'updatedVal', 'changeType']
-            }
-          },
-          procurementNote: { type: 'STRING' }
-        },
-        required: [
-          'score',
-          'status',
-          'openingGreeting',
-          'summary',
-          'securityAlerts',
-          'imageAnomalies',
-          'metrics',
-          'issues',
-          'typos',
-          'improvedText'
-        ]
+        properties: schemaProps,
+        required: requiredFields
       }
     }
   };

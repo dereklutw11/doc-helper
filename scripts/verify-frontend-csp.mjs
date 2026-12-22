@@ -191,6 +191,7 @@ async function main() {
     const pageErrors = [];
     const failedAssets = [];
     let lastAiRequestBody = null;
+    let reviewRunCount = 0;
 
     await page.addInitScript(() => {
       window.__cspViolations = [];
@@ -275,33 +276,56 @@ async function main() {
         lastAiRequestBody = JSON.parse(route.request().postData() || '{}');
         const promptTxt = JSON.stringify(lastAiRequestBody);
         const isReviewReq = promptTxt.includes('專業工程師／執業技師實質技術審查');
+        if (isReviewReq) reviewRunCount += 1;
         const mockParsed = isReviewReq
-          ? {
-              score: 68,
-              status: '建議退回修正重送',
-              openingGreeting: '已完成專業工程審查',
-              summary: '【審查結論：建議退回修正重送】品管組織不符規定且缺少契約檢驗標準。',
-              securityAlerts: [],
-              imageAnomalies: [],
-              metrics: { structure: '缺停留點', tone: '2 項不符', typosCount: '重大 1 / 契約不符 1', privacy: '無紅線風險' },
-              issues: [],
-              typos: [],
-              improvedText: '審查摘要文字',
-              reviewSheet: {
-                submitDate: '115年12月15日',
-                submitVersion: '第1版',
-                projectName: '測試工程',
-                agencyName: '測試機關',
-                supervisorUnit: '台灣世曦工程顧問股份有限公司',
-                contractorName: '測試廠商',
-                reviewItem: '施工品質計畫書',
-                items: [
-                  { seq: 1, pageRef: 'P.5 第二章', comment: '品管人員不得兼任工地主任。', remark: '重大缺失' },
-                  { seq: 2, pageRef: 'P.12 第三章', comment: '請補附出廠證明及試驗報告。', remark: '契約不符' }
-                ]
-              },
-              procurementNote: ''
-            }
+          ? reviewRunCount === 2
+            ? {
+                score: 62,
+                status: '建議退回修正重送',
+                openingGreeting: '已完成專業工程審查（無 reviewSheet 測試）',
+                summary: '【審查結論：建議退回修正重送】測試缺少 reviewSheet 時前端自動兜底。',
+                securityAlerts: [],
+                imageAnomalies: [],
+                metrics: { structure: '缺資安章節', tone: '1 項重大缺失', typosCount: '重大 1', privacy: '無紅線風險' },
+                issues: [
+                  {
+                    category: 'P.10 風險矩陣',
+                    severity: '重大缺失',
+                    originalText: '缺資安項目',
+                    comment: '漏未納入資通安全風險。',
+                    recommendation: '請補列資安防護與連線管制措施。'
+                  }
+                ],
+                typos: [],
+                improvedText: '審查結論簡要摘要文字',
+                procurementNote: ''
+              }
+            : {
+                score: 68,
+                status: '建議退回修正重送',
+                openingGreeting: '已完成專業工程審查',
+                summary: '【審查結論：建議退回修正重送】品管組織不符規定且缺少契約檢驗標準。',
+                securityAlerts: [],
+                imageAnomalies: [],
+                metrics: { structure: '缺停留點', tone: '2 項不符', typosCount: '重大 1 / 契約不符 1', privacy: '無紅線風險' },
+                issues: [],
+                typos: [],
+                improvedText: '審查摘要文字',
+                reviewSheet: {
+                  submitDate: '115年12月15日',
+                  submitVersion: '第1版',
+                  projectName: '測試工程',
+                  agencyName: '測試機關',
+                  supervisorUnit: '台灣世曦工程顧問股份有限公司',
+                  contractorName: '測試廠商',
+                  reviewItem: '施工品質計畫書',
+                  items: [
+                    { seq: 1, pageRef: 'P.5 第二章', comment: '品管人員不得兼任工地主任。', remark: '重大缺失' },
+                    { seq: 2, pageRef: 'P.12 第三章', comment: '請補附出廠證明及試驗報告。', remark: '契約不符' }
+                  ]
+                },
+                procurementNote: ''
+              }
           : {
               score: 96,
               status: '合規通過',
@@ -388,7 +412,23 @@ async function main() {
     const attCount = await page.locator('#attachment-list-container [data-remove-attachment]').count();
     assert(basisCount === 1, `Expected 1 basis file after single drop (no double-add), got ${basisCount}`);
     assert(attCount === 1, `Expected 1 attachment file after single drop (no double-add), got ${attCount}`);
-    console.log('PASS [1/5]: Multi-file upload, .xlsx parsing, role <select>, order swap & single-drop check');
+
+    // Verify dropping legacy .doc displays specific reason and preserves existing 2 files
+    await page.evaluate(() => {
+      const dt = new DataTransfer();
+      dt.items.add(new File(['legacy binary'], '舊版測試.doc', { type: 'application/msword' }));
+      const ev = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt });
+      document.getElementById('file-dropzone')?.dispatchEvent(ev);
+    });
+    await page.waitForTimeout(300);
+    const toastMsgText = await page.textContent('#toast-msg');
+    assert(
+      toastMsgText.includes('.doc') && toastMsgText.includes('.docx') && !toastMsgText.includes('檔案解析發生異常'),
+      `Expected specific .doc/.docx parse error toast, got '${toastMsgText}'`
+    );
+    const preservedCount = await page.locator('[data-upload-role-select]').count();
+    assert(preservedCount === 2, `Expected 2 uploaded files preserved after .doc error, got ${preservedCount}`);
+    console.log('PASS [1/5]: Multi-file upload, .xlsx parsing, role <select>, order swap, single-drop & .doc error reason');
 
     // ─── Scenario 2: Official tab — 4 forms (default letter), distinct samples, revision template, cards & diff ───
     const subtypeCount = await page.locator('[data-official-subtype]').count();
@@ -416,6 +456,9 @@ async function main() {
     const sentPrompt = JSON.stringify(lastAiRequestBody || {});
     assert(sentPrompt.includes('測試輪流停電組別A'), 'Expected parsed .xlsx cell text in AI request payload');
     assert(!sentPrompt.includes('PK\\u0003\\u0004'), 'Raw ZIP binary leaked into AI request payload');
+    const officialSchema = lastAiRequestBody?.generationConfig?.responseSchema || {};
+    assert(Array.isArray(officialSchema.required) && officialSchema.required.includes('companyForm'), 'Expected companyForm required in official responseSchema');
+    assert(!officialSchema.properties?.reviewSheet, 'Expected reviewSheet omitted from official responseSchema');
 
     // Confirm letter defaults exportIncludeInternalNote unchecked
     const includeInternalChecked = await page.isChecked('#chk-export-include-internal');
@@ -459,14 +502,30 @@ async function main() {
     await page.click('#btn-select-all-project-specs');
     assert((await page.textContent('#tender-specs-current-title')).includes('已套用 2 / 2 份'), 'Expected 2 / 2 after select all');
 
-    // Run Review sample and assert NO blank box above reviewSheet + engineering status badge
+    // Run Review sample and assert required schema, NO blank box above reviewSheet & engineering status badge
     await page.click('#btn-load-sample');
     await page.click('#run-audit-btn');
     await page.waitForSelector('#review-sheet-editor-container table', { timeout: 10000 });
+    const reviewSchema = lastAiRequestBody?.generationConfig?.responseSchema || {};
+    assert(Array.isArray(reviewSchema.required) && reviewSchema.required.includes('reviewSheet'), 'Expected reviewSheet required in review responseSchema');
+    assert(
+      Array.isArray(reviewSchema.properties?.reviewSheet?.required) && reviewSchema.properties.reviewSheet.required.includes('items'),
+      'Expected reviewSheet.items required in review responseSchema'
+    );
+    assert(!reviewSchema.properties?.companyForm, 'Expected companyForm omitted from review responseSchema');
     assert(await page.locator('#improved-text-box').evaluate(el => el.classList.contains('hidden')), 'Expected #improved-text-box hidden when review sheet is rendered');
     assert(await page.locator('#improved-header-row').evaluate(el => el.classList.contains('hidden')), 'Expected duplicate header row hidden when review sheet is rendered');
     assert((await page.textContent('#audit-status-badge')).includes('建議退回修正'), 'Expected engineering severity status badge');
-    console.log('PASS [3/5]: Review isolation, hidden extras, tender specs & PE review sheet UI');
+
+    // Run Review a second time where AI omits reviewSheet — verify frontend fallback still renders the 4-column table
+    await page.click('#run-audit-btn');
+    await page.waitForTimeout(400);
+    await page.waitForSelector('#review-sheet-editor-container table tbody tr[data-review-row]', { timeout: 10000 });
+    const fallbackRows = await page.locator('#review-sheet-editor-container table tbody tr[data-review-row]').count();
+    assert(fallbackRows >= 1, `Expected fallback reviewSheet rows >= 1, got ${fallbackRows}`);
+    assert(await page.locator('#improved-text-box').evaluate(el => el.classList.contains('hidden')), 'Expected #improved-text-box hidden on review fallback');
+    assert((await page.textContent('#audit-status-badge')).includes('建議退回修正'), 'Expected engineering status badge on review fallback');
+    console.log('PASS [3/5]: Review isolation, hidden extras, tender specs, required schema & fallback reviewSheet UI');
 
     // Return to Official briefly to verify uploaded files were preserved
     await page.click('#mode-btn-official');

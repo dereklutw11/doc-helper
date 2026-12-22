@@ -536,75 +536,87 @@ async function handleFileUpload(event) {
   }
 
   let addedCount = 0;
+  let failedCount = 0;
+  let lastErrMsg = '';
   try {
     for (const file of files) {
       const sizeCheck = validateDocFileSize(file);
       if (!sizeCheck.ok) {
-        showToast(sizeCheck.message);
+        lastErrMsg = sizeCheck.message;
+        failedCount += 1;
         continue;
       }
-      if (isImageFile(file)) {
-        await loadAndDisplayImage(file, file.name);
-        addedCount += 1;
-      } else if (isPdfFile(file)) {
-        const mb = (file.size / (1024 * 1024)).toFixed(1);
-        let extracted = { numPages: 0, text: '' };
-        if (file.size <= 4 * 1024 * 1024) {
-          try {
-            extracted = await extractPdfTextWithPages(file);
-          } catch {
-            extracted = { numPages: 0, text: '' };
+      try {
+        if (isImageFile(file)) {
+          await loadAndDisplayImage(file, file.name);
+          addedCount += 1;
+        } else if (isPdfFile(file)) {
+          const mb = (file.size / (1024 * 1024)).toFixed(1);
+          let extracted = { numPages: 0, text: '' };
+          if (file.size <= 4 * 1024 * 1024) {
+            try {
+              extracted = await extractPdfTextWithPages(file);
+            } catch {
+              extracted = { numPages: 0, text: '' };
+            }
           }
-        }
-        if (file.size <= 4 * 1024 * 1024 && extracted.text.length >= 200) {
+          if (file.size <= 4 * 1024 * 1024 && extracted.text.length >= 200) {
+            appState.uploadedItems.push({
+              id: nextUploadItemId(),
+              kind: 'text',
+              name: file.name,
+              role: 'source',
+              meta: `文字型 PDF（${extracted.numPages} 頁、${extracted.text.length.toLocaleString('zh-TW')} 字）`,
+              text: extracted.text,
+              skippedImages: [],
+              skippedTinyCount: 0
+            });
+          } else {
+            appState.uploadedItems.push({
+              id: nextUploadItemId(),
+              kind: 'pdf_api',
+              name: file.name,
+              role: 'source',
+              meta: `大檔／掃描型 PDF（${mb} MB）— 執行檢核時直傳 AI 完整閱讀各頁`,
+              file,
+              skippedImages: [],
+              skippedTinyCount: 0
+            });
+          }
+          addedCount += 1;
+          renderUploadedFilesList();
+        } else {
+          const parsed = await parseFileToTextWithAutoOcr(file);
+          const ocrMeta = parsed.ocrCount > 0 ? ` ｜ 已自動 OCR ${parsed.ocrCount} 張圖` : '';
+          const skipMeta = formatSkipMetaSuffix(parsed.skippedImages, parsed.skippedTinyCount);
           appState.uploadedItems.push({
             id: nextUploadItemId(),
             kind: 'text',
             name: file.name,
             role: 'source',
-            meta: `文字型 PDF（${extracted.numPages} 頁、${extracted.text.length.toLocaleString('zh-TW')} 字）`,
-            text: extracted.text,
-            skippedImages: [],
-            skippedTinyCount: 0
+            meta: `${parsed.text.length.toLocaleString('zh-TW')} 字${ocrMeta}${skipMeta}`,
+            text: parsed.text,
+            skippedImages: parsed.skippedImages,
+            skippedTinyCount: parsed.skippedTinyCount
           });
-        } else {
-          appState.uploadedItems.push({
-            id: nextUploadItemId(),
-            kind: 'pdf_api',
-            name: file.name,
-            role: 'source',
-            meta: `大檔／掃描型 PDF（${mb} MB）— 執行檢核時直傳 AI 完整閱讀各頁`,
-            file,
-            skippedImages: [],
-            skippedTinyCount: 0
-          });
+          addedCount += 1;
+          renderUploadedFilesList();
         }
-        addedCount += 1;
-        renderUploadedFilesList();
-      } else {
-        const parsed = await parseFileToTextWithAutoOcr(file);
-        const ocrMeta = parsed.ocrCount > 0 ? ` ｜ 已自動 OCR ${parsed.ocrCount} 張圖` : '';
-        const skipMeta = formatSkipMetaSuffix(parsed.skippedImages, parsed.skippedTinyCount);
-        appState.uploadedItems.push({
-          id: nextUploadItemId(),
-          kind: 'text',
-          name: file.name,
-          role: 'source',
-          meta: `${parsed.text.length.toLocaleString('zh-TW')} 字${ocrMeta}${skipMeta}`,
-          text: parsed.text,
-          skippedImages: parsed.skippedImages,
-          skippedTinyCount: parsed.skippedTinyCount
-        });
-        addedCount += 1;
-        renderUploadedFilesList();
+      } catch (err) {
+        console.error('檔案解析失敗:', file.name, err);
+        lastErrMsg = err?.message
+          ? `「${file.name}」：${err.message}`
+          : `「${file.name}」解析發生異常，請確認檔案格式是否正確`;
+        failedCount += 1;
       }
     }
-    if (addedCount > 0) {
+    if (addedCount > 0 && failedCount === 0) {
       showToast(`已新增 ${addedCount} 份檔案（目前共 ${appState.uploadedItems.length} 份）`);
+    } else if (addedCount > 0 && failedCount > 0) {
+      showToast(`已新增 ${addedCount} 份檔案，另有 ${failedCount} 份失敗（${lastErrMsg}）`);
+    } else if (failedCount > 0) {
+      showToast(lastErrMsg);
     }
-  } catch (err) {
-    console.error('檔案解析失敗:', err);
-    showToast('檔案解析發生異常，請確認檔案格式是否正確');
   } finally {
     event.target.value = '';
   }
@@ -615,10 +627,13 @@ async function handleBasisFilesUpload(event) {
   if (files.length === 0) return;
 
   let added = 0;
+  let failed = 0;
+  let lastErrMsg = '';
   for (const file of files) {
     const sizeCheck = validateDocFileSize(file);
     if (!sizeCheck.ok) {
-      showToast(sizeCheck.message);
+      lastErrMsg = sizeCheck.message;
+      failed += 1;
       continue;
     }
     try {
@@ -632,12 +647,21 @@ async function handleBasisFilesUpload(event) {
       });
       added += 1;
     } catch (e) {
-      console.error('依據檔案讀取失敗', e);
-      showToast(`依據檔案「${file.name}」解析失敗`);
+      console.error('依據檔案讀取失敗', file.name, e);
+      lastErrMsg = e?.message
+        ? `依據檔案「${file.name}」：${e.message}`
+        : `依據檔案「${file.name}」解析失敗，請確認格式`;
+      failed += 1;
     }
   }
   renderBasisFilesList();
-  if (added > 0) showToast(`已新增 ${added} 件檢核依據檔案`);
+  if (added > 0 && failed === 0) {
+    showToast(`已新增 ${added} 件檢核依據檔案`);
+  } else if (added > 0 && failed > 0) {
+    showToast(`已新增 ${added} 件依據檔案，另有 ${failed} 件失敗（${lastErrMsg}）`);
+  } else if (failed > 0) {
+    showToast(lastErrMsg);
+  }
   event.target.value = '';
 }
 
@@ -646,6 +670,7 @@ async function handleAttachmentUpload(event) {
   if (files.length === 0) return;
 
   let added = 0;
+  let warnMsg = '';
   for (const file of files) {
     const sizeCheck = validateDocFileSize(file);
     if (!sizeCheck.ok) {
@@ -663,7 +688,7 @@ async function handleAttachmentUpload(event) {
         skippedTinyCount: parsed.skippedTinyCount
       });
       added += 1;
-    } catch {
+    } catch (e) {
       appState.uploadedAttachments.push({
         name: file.name,
         text: `（附件檔案：${file.name}）`,
@@ -672,11 +697,18 @@ async function handleAttachmentUpload(event) {
         skippedImages: [],
         skippedTinyCount: 0
       });
+      if (e?.message) {
+        warnMsg = `附件「${file.name}」僅記錄檔名（${e.message}）`;
+      }
       added += 1;
     }
   }
   renderAttachmentList();
-  if (added > 0) showToast(`已新增 ${added} 件隨文附件`);
+  if (warnMsg) {
+    showToast(warnMsg);
+  } else if (added > 0) {
+    showToast(`已新增 ${added} 件隨文附件`);
+  }
   event.target.value = '';
 }
 

@@ -447,7 +447,15 @@ function buildOfficialMinutesBody(r) {
  */
 function buildReviewSheetBody(r) {
   const s = r.reviewSheet || {};
-  const items = Array.isArray(s.items) ? s.items : [];
+  let items = Array.isArray(s.items) ? s.items : [];
+  if (items.length === 0 && Array.isArray(r.issues) && r.issues.length > 0) {
+    items = r.issues.map((iss, idx) => ({
+      seq: idx + 1,
+      pageRef: iss?.category || '全文',
+      comment: [iss?.comment, iss?.recommendation ? `建議：${iss.recommendation}` : ''].filter(Boolean).join(' '),
+      remark: iss?.severity || '一般修正'
+    }));
+  }
   const rowsHtml =
     items.length > 0
       ? items
@@ -519,7 +527,7 @@ function buildAuditReportHtml({ forWord = false } = {}) {
 
   let bodyContent = '';
   if (mode === 'review') {
-    bodyContent = r.reviewSheet ? buildReviewSheetBody(r) : build04208ReportBody(r);
+    bodyContent = buildReviewSheetBody(r);
   } else if (r.companyForm?.fields?.length > 0 && (mode === 'official' || (mode === 'minutes' && appState.minutesFormat === 'company_memo'))) {
     bodyContent = buildCompanyFormExportBody(r, { includeInternal: Boolean(appState.exportIncludeInternalNote) });
   } else if (mode === 'official') {

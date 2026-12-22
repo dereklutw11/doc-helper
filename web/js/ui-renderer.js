@@ -52,10 +52,11 @@ export function showToast(msg) {
   toast.classList.remove('hidden');
   toast.classList.add('flex');
   clearTimeout(toastTimer);
+  const duration = String(msg || '').length > 35 ? 5500 : 3200;
   toastTimer = setTimeout(() => {
     toast.classList.add('hidden');
     toast.classList.remove('flex');
-  }, 3200);
+  }, duration);
 }
 
 export function setManualEditMode(isEditing) {
@@ -407,10 +408,77 @@ export function resetAuditDashboardUI() {
   switchResultTab('improved');
 }
 
+function normalizeReviewSheetFallback(result) {
+  if (!result) return;
+  const d = new Date();
+  const todayRoc = `${d.getFullYear() - 1911}年${d.getMonth() + 1}月${d.getDate()}日`;
+  const existing = result.reviewSheet && typeof result.reviewSheet === 'object' ? result.reviewSheet : {};
+  const hasValidItems = Array.isArray(existing.items) && existing.items.length > 0;
+
+  let fallbackItems = [];
+  if (!hasValidItems) {
+    if (Array.isArray(result.issues) && result.issues.length > 0) {
+      fallbackItems = result.issues.map((iss, idx) => {
+        const sev = String(iss?.severity || '');
+        const cat = String(iss?.category || '');
+        const remark = /重大|嚴重|高|退回/.test(sev)
+          ? '重大缺失'
+          : /契約|不符|規範/.test(cat + sev)
+            ? '契約不符'
+            : '一般修正';
+        const comment = [iss?.comment, iss?.recommendation ? `建議：${iss.recommendation}` : '']
+          .filter(Boolean)
+          .join(' ');
+        return {
+          seq: idx + 1,
+          pageRef: cat || '全文',
+          comment,
+          remark
+        };
+      });
+    } else if (Array.isArray(result.typos) && result.typos.length > 0) {
+      fallbackItems = result.typos.map((t, idx) => ({
+        seq: idx + 1,
+        pageRef: t?.location || '全文',
+        comment: `「${t?.original || ''}」建議修正為「${t?.suggested || ''}」（${t?.errorCategory || '文字勘誤'}）`,
+        remark: '文字勘誤'
+      }));
+    } else if (result.improvedText && String(result.improvedText).trim()) {
+      fallbackItems = String(result.improvedText)
+        .split('\n')
+        .map(line => line.trim())
+        .filter(Boolean)
+        .slice(0, 10)
+        .map((line, idx) => ({
+          seq: idx + 1,
+          pageRef: '全文',
+          comment: line,
+          remark: '一般修正'
+        }));
+    }
+  }
+
+  result.reviewSheet = {
+    submitDate: existing.submitDate || todayRoc,
+    submitVersion: existing.submitVersion || '第1版',
+    projectName: existing.projectName || '',
+    agencyName: existing.agencyName || '',
+    supervisorUnit: existing.supervisorUnit || '台灣世曦工程顧問股份有限公司',
+    contractorName: existing.contractorName || '',
+    reviewItem: existing.reviewItem || '技術文件審查',
+    items: hasValidItems ? existing.items : fallbackItems
+  };
+}
+
 export function renderAuditDashboard(result, customTimestamp = null) {
   if (!result) return;
   appState.lastAuditResult = result;
   setExportButtonsEnabled(true);
+
+  const isReviewMode = appState.currentMode === 'review';
+  if (isReviewMode) {
+    normalizeReviewSheetFallback(result);
+  }
 
   // 1. Score & Status
   const scoreVal = typeof result.score === 'number' ? result.score : 85;
@@ -420,8 +488,6 @@ export function renderAuditDashboard(result, customTimestamp = null) {
   const typoCount = Array.isArray(result.typos) ? result.typos.length : 0;
   const imgAnomalyCount = Array.isArray(result.imageAnomalies) ? result.imageAnomalies.length : 0;
   const issueCount = Array.isArray(result.issues) ? result.issues.length : 0;
-
-  const isReviewMode = appState.currentMode === 'review';
   if (result.securityAlerts && result.securityAlerts.length > 0) {
     statusBadge.textContent = isReviewMode ? '重大風險警示' : '國安／機敏告警';
     statusBadge.className = 'px-2 py-0.5 text-[0.8125rem] font-semibold rounded-md bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300';
