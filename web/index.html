@@ -362,12 +362,18 @@
         </div>
 
         <!-- Bottom Action Row (Hidden in minutes+audio mode; right transcript pane drives generation) -->
-        <div id="main-audit-action-row" class="pt-1 flex items-center justify-between gap-3">
-          <label class="inline-flex items-center gap-1.5 text-sm text-stone-600 dark:text-stone-300 cursor-pointer select-none">
-            <input type="checkbox" id="auto-save-history-checkbox" checked class="rounded border-stone-300 dark:border-stone-600 accent-brand-600 text-brand-600 focus:ring-brand-500">
-            <span>自動存紀錄</span>
-          </label>
-          <button type="button" id="run-audit-btn" class="flex-1 py-2.5 px-4 rounded-lg bg-brand-600 hover:bg-brand-700 dark:bg-brand-600 dark:hover:bg-brand-500 active:scale-[0.99] text-white font-semibold text-base flex items-center justify-center gap-2 shadow-xs transition">
+        <div id="main-audit-action-row" class="pt-1 flex flex-wrap items-center justify-between gap-2.5">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <label class="inline-flex items-center gap-1.5 text-sm text-stone-600 dark:text-stone-300 cursor-pointer select-none">
+              <input type="checkbox" id="auto-save-history-checkbox" checked class="rounded border-stone-300 dark:border-stone-600 accent-brand-600 text-brand-600 focus:ring-brand-500">
+              <span>自動存紀錄</span>
+            </label>
+            <label id="strict-proofread-wrap" class="inline-flex items-center gap-1.5 text-sm text-stone-600 dark:text-stone-300 cursor-pointer select-none" title="勾選後僅修正錯別字、簡體字與誤植，不改寫原句語意與標點">
+              <input type="checkbox" id="strict-proofread-checkbox" class="rounded border-stone-300 dark:border-stone-600 accent-brand-600 text-brand-600 focus:ring-brand-500">
+              <span>僅嚴格校對錯字（不改寫原句）</span>
+            </label>
+          </div>
+          <button type="button" id="run-audit-btn" class="flex-1 min-w-[11rem] py-2.5 px-4 rounded-lg bg-brand-600 hover:bg-brand-700 dark:bg-brand-600 dark:hover:bg-brand-500 active:scale-[0.99] text-white font-semibold text-base flex items-center justify-center gap-2 shadow-xs transition">
             <i class="ph-bold ph-sparkle text-base"></i>
             <span id="run-audit-btn-text">執行深度排查</span>
           </button>
@@ -534,6 +540,9 @@
               <i class="ph ph-scales text-brand-600 dark:text-brand-400 text-base shrink-0"></i>
               <span id="procurement-note-text"></span>
             </div>
+
+            <!-- Extracted Meeting Action Items Card (Minutes mode only) -->
+            <div id="minutes-action-items-card" class="hidden p-3.5 rounded-lg bg-sky-50/60 dark:bg-sky-950/30 border border-sky-200/80 dark:border-sky-800/70 space-y-2"></div>
 
             <!-- Next-Step Guidance Card for Minutes -> Letter (Minutes mode only) -->
             <div id="minutes-next-step-card" class="hidden p-3.5 rounded-lg bg-brand-50/50 dark:bg-brand-900/20 border border-brand-200/80 dark:border-brand-700/60 flex flex-wrap items-center justify-between gap-3">

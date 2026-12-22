@@ -312,11 +312,40 @@ async function main() {
         const promptTxt = JSON.stringify(lastAiRequestBody);
         const isBaselineReq = promptTxt.includes('階段一：建立審查基準');
         const isReviewReq = !isBaselineReq && promptTxt.includes('五大聯席審查維度');
+        const isMinutesReq = !isBaselineReq && !isReviewReq && (promptTxt.includes('洽公／會議／電話紀要') || promptTxt.includes('【功能：會議紀錄'));
         if (isReviewReq) reviewRunCount += 1;
         const mockParsed = isBaselineReq
           ? {
               baselineMarkdown: '### 一、已確認接收之基準文件清單\n1. 技術規範第一章 (v1)\n2. 技術規範第二章 (v2)\n### 二、本案關鍵履約要件總表\n- 標案名稱：測試標案A\n- 工期：365日曆天'
             }
+          : isMinutesReq
+            ? {
+                score: 88,
+                status: '微調後陳核',
+                reviewRecommendation: '微調後陳核',
+                topCriticalFindings: ['第一案辦理期限尚未載明（待確認）'],
+                openingGreeting: '已完成紀要整理',
+                summary: '【總體檢核結論：微調後陳核】已完成公司紀要分欄與待辦清冊萃取。',
+                securityAlerts: [],
+                imageAnomalies: [],
+                metrics: { structure: '完整', tone: '客觀', typosCount: '0 處', privacy: '無風險' },
+                issues: [],
+                typos: [],
+                improvedText: '主旨：業主通知確認交控設備驗收測試時程\n摘要：請承攬廠商提送修正後光纖鏈路測試報告。',
+                companyForm: {
+                  formType: 'company_memo',
+                  formTitle: '洽公／會議／電話紀要',
+                  fields: [
+                    { key: 'memoType', label: '種類', value: '電話', isInternal: false },
+                    { key: 'subject', label: '主旨', value: '業主通知確認交控設備驗收測試時程', isInternal: false },
+                    { key: 'summary', label: '摘要／結論', value: '請承攬廠商提送修正後光纖鏈路測試報告。', isInternal: false }
+                  ]
+                },
+                actionItems: [
+                  { task: '提送修正後光纖鏈路測試報告', owner: '承攬廠商', dueDate: '116年1月15日' }
+                ],
+                procurementNote: '本內容僅供參考，仍請依 貴單位內規及採購契約具體條文辦理。'
+              }
           : isReviewReq
             ? reviewRunCount === 2
               ? {
@@ -627,7 +656,7 @@ async function main() {
     await page.click('#mode-btn-official');
     assert((await page.locator('[data-upload-role-select]').count()) === 2, 'Expected Official uploaded files preserved on return');
 
-    // ─── Scenario 4: Minutes tab — dual format switcher ───
+    // ─── Scenario 4: Minutes tab — dual format switcher, strict proofread, action items, chat refinement & memo->letter ───
     await page.click('#mode-btn-minutes');
     await page.waitForSelector('#minutes-format-tabs:not(.hidden)', { timeout: 5000 });
     const formalCls = await page.getAttribute('[data-minutes-format="formal"]', 'class');
@@ -635,7 +664,32 @@ async function main() {
     await page.click('[data-minutes-format="company_memo"]');
     const memoCls = await page.getAttribute('[data-minutes-format="company_memo"]', 'class');
     assert(memoCls.includes('font-semibold'), 'Expected company_memo format active after click');
-    console.log('PASS [4/5]: Minutes dual format switcher');
+
+    // Verify strict proofread checkbox visible & zero overflow at 390px
+    assert(!(await page.locator('#strict-proofread-wrap').evaluate(el => el.classList.contains('hidden'))), 'Expected #strict-proofread-wrap visible in Minutes');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(150);
+    const minOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert(minOverflow <= 0, `Expected 0px mobile overflow on Minutes with strict checkbox, got +${minOverflow}px`);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(150);
+
+    await page.check('#strict-proofread-checkbox');
+    await page.click('#btn-load-sample');
+    await page.click('#run-audit-btn');
+    await page.waitForSelector('#minutes-action-items-card:not(.hidden)', { timeout: 10000 });
+    const minutesPromptStr = JSON.stringify(lastAiRequestBody || {});
+    assert(minutesPromptStr.includes('嚴格校對模式'), 'Expected strictProofread directive in AI request when checked');
+    const minutesSchema = lastAiRequestBody?.generationConfig?.responseSchema || {};
+    assert(Array.isArray(minutesSchema.required) && minutesSchema.required.includes('actionItems'), 'Expected actionItems required in minutes responseSchema');
+    assert((await page.textContent('#minutes-action-items-card')).includes('提送修正後光纖鏈路測試報告'), 'Expected extracted action item rendered');
+    assert(!(await page.locator('#chat-refinement-panel').evaluate(el => el.classList.contains('hidden'))), 'Expected AI chat refinement visible in Minutes mode');
+    assert(!(await page.locator('#procurement-note-box').evaluate(el => el.classList.contains('hidden'))), 'Expected procurementNote box visible when triggered');
+
+    // Verify converting company_memo -> letter works cleanly (no longer blocked by hidden #improved-text-box)
+    await page.click('#btn-minutes-to-letter');
+    await page.waitForSelector('#letter-from-minutes-banner:not(.hidden)', { timeout: 10000 });
+    console.log('PASS [4/5]: Minutes dual format, strict proofread, actionItems, chat refinement & memo->letter fix');
 
     // ─── Scenario 5: Clean CSP, runtime errors & assets ───
     const domViolations = await page.evaluate(() => window.__cspViolations || []);

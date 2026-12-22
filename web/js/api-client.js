@@ -101,7 +101,8 @@ export function buildInspectionPayload({
   pdfFileDatas = [],
   uploadedImages = [],
   hasProjectSpecs = false,
-  activeProjectTag = ''
+  activeProjectTag = '',
+  strictProofread = false
 }) {
   const normalizedPdfs = Array.isArray(pdfFileDatas) && pdfFileDatas.length > 0
     ? pdfFileDatas
@@ -175,12 +176,18 @@ ${scopeDirective}
         ? `\n4. 【以舊檔變更生稿與差異對照規則】：若使用者提供了「先前已核定公文／表單截圖或檔案」與「本次變更說明」，請務必先高精度讀取原核定文號、日期、計畫名稱與名單，整合成新版完整表單，並務必於 \`revisionDiff\` 陣列列出每一欄位的「原案內容 (\`previousVal\`) vs 新版內容 (\`updatedVal\`)」與 \`changeType\`（沿用／異動／新增／刪除）。`
         : '';
 
-    const commonOcrRule = `抓出所有錯別字、語境同音字（含圖片 OCR 二次複核：陳請核示≠陳請核心、擬辦≠擬版、鈞長≠均長、私事待辦≠私事代辦、計畫≠計晝、請查照、請鑒核），逐一列入 typos 與 issues 陣列。省道路線維持「台」字；圖片國安審查（國旗放行、攔截中共殲-10/20鴨翼與基地標示）。`;
-    const officialConclusionRule = `\n【總體檢核結論與嚴格紅框規則】：
+    const strictRule = strictProofread
+      ? `\n【嚴格校對模式（純挑錯字，嚴禁改寫原句）】：
+- 本次僅執行錯別字、簡體字、形近／音近誤植（如辦理≠辨理、履約≠履行、陳請核示≠陳請核心、擬辦≠擬版、計畫≠計晝、紀錄≠記錄）勘誤，逐一列入 \`typos\`。
+- **嚴禁改寫原文語意、句型結構或標點符號**；\`improvedText\` 與 \`companyForm\` 各欄除替換錯別字及必要資安／個資去識別化遮罩外，必須完全保留原文。`
+      : '';
+    const commonOcrRule = `抓出所有錯別字、簡體字、語境同音字與採購高頻易錯詞（辦理≠辨理、履約≠履行、紀錄≠記錄；含圖片 OCR 二次複核：陳請核示≠陳請核心、擬辦≠擬版、鈞長≠均長、私事待辦≠私事代辦、計畫≠計晝、請 查照、請 鑒核），逐一列入 typos 與 issues 陣列。${strictProofread ? '' : '落實「挪抬」空格（如「促請 貴公司」「請 查照」），去除口語情緒詞（非常、很、覺得、趕快）並轉譯為精準行政用語。'}省道路線維持「台」字；圖片國安審查（國旗放行、攔截中共殲-10/20鴨翼與基地標示）；若發現軍事營區／要塞管制區明確位置／座標／地號或個人身分證／私人電話／住址，須於 \`securityAlerts\` 發出告警並主動於內文遮罩去識別化（如「特定管制區」「A123***789」「0912-***-456」）。`;
+    const officialConclusionRule = `\n【總體檢核結論、採購提醒與嚴格紅框規則】：
 - 必須填寫 \`reviewRecommendation\`，嚴格限填：「可直接發文／呈核」、「修正後發文」或「建議大幅修訂」三者之一。
 - 必須填寫 \`topCriticalFindings\`（列出最關鍵的前 3 項公文修訂重點陣列，如上下行稱謂、語氣體例、重要錯字或漏項；若無明顯缺失可留空陣列）。
 - \`summary\` 開頭寫明【總體檢核結論：可直接發文／呈核／修正後發文／建議大幅修訂】，簡要評估格式、語氣與完整度。
-- \`securityAlerts\` 僅限真實個資外洩、底價機密、禁用大陸廠牌資通訊產品或明確國安影像特徵；一般錯字、語氣不當或漏附件一律只寫入 issues／typos，嚴禁填入 securityAlerts。`;
+- 若涉及採購爭議、契約變更、罰款或履約調解，於 \`procurementNote\` 填入：「本內容僅供參考，仍請依 貴單位內規及採購契約具體條文辦理。」；未涉及則填空字串 ""。
+- \`securityAlerts\` 僅限真實個資外洩、軍事要塞座標、底價機密、禁用大陸廠牌資通訊產品或明確國安影像特徵；一般錯字、語氣不當或漏附件一律只寫入 issues／typos，嚴禁填入 securityAlerts。${strictRule}`;
 
     if (officialSubType === 'memo') {
       modeSpecificPrompt = `【功能：公文 — 公司「簽辦單」】
@@ -229,9 +236,13 @@ ${scopeDirective}
 3. 同步於 \`improvedText\` 輸出對應純文字版（含清楚換行）。${priorDocRule}${officialConclusionRule}`;
     }
   } else if (currentMode === 'minutes' && minutesFormat === 'company_memo') {
+    const strictMinutesRule = strictProofread
+      ? `\n【嚴格校對模式（純挑錯字，嚴禁改寫原句）】：僅修正錯別字、簡體字與誤植（辦理≠辨理、履約≠履行、紀錄≠記錄、計畫≠計晝）並列入 \`typos\`，嚴禁改寫原文語意、句型結構與標點（資安／個資遮罩仍照常執行）。`
+      : '';
     modeSpecificPrompt = `【功能：紀錄 — 公司「洽公／會議／電話紀要」】
-1. 抓出原稿與圖片中所有錯別字、語境同音字（列入 typos 與 issues）。
-2. 務必完整填寫 \`companyForm\`（\`formType: "company_memo"\`, \`formTitle: "洽公／會議／電話紀要"\`），\`fields\` 依序包含：
+1. 抓出原稿與圖片中所有錯別字、簡體字與語境同音字（辦理≠辨理、履約≠履行、紀錄≠記錄、計畫≠計晝；列入 typos 與 issues）。
+2. ${strictProofread ? '依嚴格校對原則保留原句，' : '濾除「我想、我覺得、那個、其實」等口語冗詞與情緒抱怨，正規化發言人職稱；'}嚴格區分「廠商訴求」與「機關同意／主席裁示」，未提及之辦理期限、權責單位或地點一律標註「（待確認）」，嚴禁捏造。
+3. 務必完整填寫 \`companyForm\`（\`formType: "company_memo"\`, \`formTitle: "洽公／會議／電話紀要"\`），\`fields\` 依序包含：
    - \`{ key: "memoType", label: "種類", isInternal: false }\`（填「洽公」「會議」或「電話」）
    - \`{ key: "subject", label: "主旨", isInternal: false }\`
    - \`{ key: "time", label: "時間", isInternal: false }\`
@@ -240,18 +251,23 @@ ${scopeDirective}
    - \`{ key: "participants", label: "人員", isInternal: false }\`
    - \`{ key: "summary", label: "摘要／結論", isInternal: false }\`（清楚條列並標註權責單位與期限）
    - \`{ key: "action", label: "擬辦", isInternal: false }\`
-3. 同步於 \`improvedText\` 輸出對應純文字版（含清楚換行）。省道路線維持「台」字；圖片國安審查。
-【總體檢核結論與嚴格紅框規則】：
+4. 同步於 \`improvedText\` 輸出對應純文字版（含清楚換行），並於 \`actionItems\` 萃取本次待辦清冊（task／owner／dueDate，無則回傳空陣列）。省道路線維持「台」字；涉及軍事營區／要塞座標／個資須告警並主動遮罩去識別化。
+【總體檢核結論、採購提醒與嚴格紅框規則】：
 - 必須填寫 \`reviewRecommendation\`，嚴格限填：「可直接陳核／發送」、「微調後陳核」或「建議補齊要項」三者之一。
 - 必須填寫 \`topCriticalFindings\`（列出最關鍵的前 3 項紀錄補強重點，如決議缺漏、權責單位、辦理期限或重要勘誤；若無明顯缺失可留空陣列）。
 - \`summary\` 開頭寫明【總體檢核結論：可直接陳核／發送／微調後陳核／建議補齊要項】，簡要評估完整性。
-- \`securityAlerts\` 僅限真實個資外洩、底價機密、禁用大陸廠牌資通訊產品或明確國安影像特徵；一般錯字或漏期限一律只寫入 issues／typos，嚴禁填入 securityAlerts。`;
+- 若涉及採購爭議、契約變更、罰款或履約調解，於 \`procurementNote\` 填入：「本內容僅供參考，仍請依 貴單位內規及採購契約具體條文辦理。」；未涉及則填空字串 ""。
+- \`securityAlerts\` 僅限真實個資外洩、軍事要塞座標、底價機密、禁用大陸廠牌資通訊產品或明確國安影像特徵；一般錯字或漏期限一律只寫入 issues／typos，嚴禁填入 securityAlerts。${strictMinutesRule}`;
   } else {
+    const strictMinutesRule = strictProofread
+      ? `\n【嚴格校對模式（純挑錯字，嚴禁改寫原句）】：僅修正錯別字、簡體字與誤植（辦理≠辨理、履約≠履行、紀錄≠記錄、計畫≠計晝）並列入 \`typos\`，嚴禁改寫原文語意、句型結構與標點（資安／個資遮罩仍照常執行）。`
+      : '';
     modeSpecificPrompt = `【功能：會議紀錄（${currentSpec.tag}）】
 請依照行政院《文書處理手冊》標準會議紀錄格式進行整理與檢核：
 1. 【特別注意】：本模式為「會議紀錄」，【嚴禁】套用函稿或簽辦的「主旨、說明、擬辦」格式！
-2. 抓出原稿與圖片中所有錯別字、語境同音字（列入 typos 與 issues）。
-3. 於 improvedText 產出標準會議紀錄，【務必使用 \\n 明確分段換行與層次縮排，絕不可擠在同一行】，格式如下：
+2. 抓出原稿與圖片中所有錯別字、簡體字與語境同音字（辦理≠辨理、履約≠履行、紀錄≠記錄、計畫≠計晝；列入 typos 與 issues）。
+3. ${strictProofread ? '依嚴格校對原則保留原句結構與標點，' : '濾除「我想、我覺得、那個、其實」等口語冗詞與情緒抱怨，正規化發言人職稱；'}嚴格區分「廠商訴求／發言意見」與「主席裁示／決議」，絕不可把廠商單方說法寫成機關已同意；原稿未提及之辦理期限、主辦／協辦單位或地點一律標註「（待確認）」，嚴禁憑空編造。
+4. 於 improvedText 產出標準會議紀錄，【務必使用 \\n 明確分段換行與層次縮排，絕不可擠在同一行】，格式如下：
 會議名稱：...
 時間：...
 地點：...
@@ -274,12 +290,13 @@ ${scopeDirective}
 ...
 
 伍、散會：...
-4. 省道路線維持「台」字（台9線）；圖片國安審查（國旗放行、攔截中共殲-10/20鴨翼與基地標示）。
-【總體檢核結論與嚴格紅框規則】：
+5. 同步於 \`actionItems\` 萃取本次會議決議與待辦追蹤清冊（每筆含 task／owner／dueDate，無則回傳空陣列）。省道路線維持「台」字（台9線）；涉及軍事營區／要塞座標／個資須告警並主動遮罩去識別化。
+【總體檢核結論、採購提醒與嚴格紅框規則】：
 - 必須填寫 \`reviewRecommendation\`，嚴格限填：「可直接陳核／發送」、「微調後陳核」或「建議補齊要項」三者之一。
 - 必須填寫 \`topCriticalFindings\`（列出最關鍵的前 3 項紀錄補強重點，如決議缺漏、權責單位、辦理期限或重要勘誤；若無明顯缺失可留空陣列）。
 - \`summary\` 開頭寫明【總體檢核結論：可直接陳核／發送／微調後陳核／建議補齊要項】，簡要評估完整性。
-- \`securityAlerts\` 僅限真實個資外洩、底價機密、禁用大陸廠牌資通訊產品或明確國安影像特徵；一般錯字或漏期限一律只寫入 issues／typos，嚴禁填入 securityAlerts。`;
+- 若涉及採購爭議、契約變更、罰款或履約調解，於 \`procurementNote\` 填入：「本內容僅供參考，仍請依 貴單位內規及採購契約具體條文辦理。」；未涉及則填空字串 ""。
+- \`securityAlerts\` 僅限真實個資外洩、軍事要塞座標、底價機密、禁用大陸廠牌資通訊產品或明確國安影像特徵；一般錯字或漏期限一律只寫入 issues／typos，嚴禁填入 securityAlerts。${strictMinutesRule}`;
   }
 
   const mediaManifestLines = [];
@@ -493,6 +510,23 @@ ${combinedMainText || (hasAnyPdf ? '（已夾帶 PDF 技術文件，請完整閱
     };
     requiredFields.push('reviewRecommendation', 'topCriticalFindings', 'companyForm');
 
+    if (currentMode === 'minutes') {
+      schemaProps.actionItems = {
+        type: 'ARRAY',
+        description: '本次會議決議與待辦追蹤清冊（每筆包含事項、權責單位、辦理期限；若無待辦可回傳空陣列）',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            task: { type: 'STRING' },
+            owner: { type: 'STRING' },
+            dueDate: { type: 'STRING' }
+          },
+          required: ['task', 'owner', 'dueDate']
+        }
+      };
+      requiredFields.push('actionItems');
+    }
+
     if (isOfficial) {
       schemaProps.revisionDiff = {
         type: 'ARRAY',
@@ -519,7 +553,20 @@ ${combinedMainText || (hasAnyPdf ? '（已夾帶 PDF 技術文件，請完整閱
       description: '最關鍵的 3 項紀錄補強重點（決議缺漏、權責單位、辦理期限或重要勘誤）',
       items: { type: 'STRING' }
     };
-    requiredFields.push('reviewRecommendation', 'topCriticalFindings');
+    schemaProps.actionItems = {
+      type: 'ARRAY',
+      description: '本次會議決議與待辦追蹤清冊（每筆包含事項、權責單位、辦理期限；若無待辦可回傳空陣列）',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          task: { type: 'STRING' },
+          owner: { type: 'STRING' },
+          dueDate: { type: 'STRING' }
+        },
+        required: ['task', 'owner', 'dueDate']
+      }
+    };
+    requiredFields.push('reviewRecommendation', 'topCriticalFindings', 'actionItems');
   }
 
   return {

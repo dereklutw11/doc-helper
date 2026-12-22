@@ -1502,6 +1502,38 @@ function buildIntranetDocBookmarklet() {
   return `javascript:${encodeURIComponent(script)}`;
 }
 
+export async function openNewWorkTaskModalWithPrefill({ title = '', owner = '', dueDate = '', note = '' } = {}) {
+  if (!cachedWorkUser) {
+    await loadWorkDashboard();
+  }
+  populateNewTaskModalSelects({ fromIntranetDoc: false });
+  const form = document.getElementById('form-new-work-task');
+  const modal = document.getElementById('modal-work-task');
+  const banner = document.getElementById('new-task-source-banner');
+  if (!form || !modal) return;
+  if (banner) {
+    banner.classList.add('hidden');
+    banner.innerHTML = '';
+  }
+  if (form.elements.title) form.elements.title.value = String(title || '').trim();
+  if (form.elements.dueDate) {
+    const raw = String(dueDate || '').trim();
+    let iso = '';
+    const west = raw.match(/((?:19|20)\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})/);
+    const roc = !west ? raw.match(/(1[0-4]\d)[-/.年](\d{1,2})[-/.月](\d{1,2})/) : null;
+    if (west) {
+      iso = `${west[1]}-${west[2].padStart(2, '0')}-${west[3].padStart(2, '0')}`;
+    } else if (roc) {
+      iso = `${Number(roc[1]) + 1911}-${roc[2].padStart(2, '0')}-${roc[3].padStart(2, '0')}`;
+    }
+    form.elements.dueDate.value = iso;
+  }
+  if (form.elements.progressNote) {
+    form.elements.progressNote.value = [owner ? `權責單位：${owner}` : '', note].filter(Boolean).join('｜');
+  }
+  modal.classList.remove('hidden');
+}
+
 export async function handleIncomingDocSyncHash(b64Payload) {
   let payload = null;
   try {

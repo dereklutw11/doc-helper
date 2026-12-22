@@ -407,6 +407,11 @@ export function resetAuditDashboardUI() {
   renderRevisionDiffCard(null);
   document.getElementById('procurement-note-box').classList.add('hidden');
   document.getElementById('chat-refinement-panel')?.classList.add('hidden');
+  const actionItemsCard = document.getElementById('minutes-action-items-card');
+  if (actionItemsCard) {
+    actionItemsCard.classList.add('hidden');
+    actionItemsCard.innerHTML = '';
+  }
   document.getElementById('minutes-next-step-card')?.classList.add('hidden');
   document.getElementById('letter-from-minutes-banner')?.classList.add('hidden');
   syncTranscriptTabVisibility();
@@ -751,9 +756,48 @@ export function renderAuditDashboard(result, customTimestamp = null) {
     procBox.classList.add('hidden');
   }
 
-  // Show chat refinement panel in official mode, next-step card in minutes mode, and return banner in official mode
-  const showRefinement = appState.currentMode === 'official';
+  // Show chat refinement panel in official & minutes modes, action items + next-step card in minutes mode, and return banner in official mode
+  const showRefinement = appState.currentMode === 'official' || appState.currentMode === 'minutes';
   document.getElementById('chat-refinement-panel')?.classList.toggle('hidden', !showRefinement);
+
+  const actionItemsCard = document.getElementById('minutes-action-items-card');
+  if (actionItemsCard) {
+    const actionItems =
+      appState.currentMode === 'minutes' && Array.isArray(result.actionItems) ? result.actionItems : [];
+    if (actionItems.length > 0) {
+      const canAddWork = Boolean(appState.projectAccess?.canViewWork);
+      actionItemsCard.classList.remove('hidden');
+      const rows = actionItems
+        .map(
+          (item, idx) => `
+          <div class="p-2 rounded-md bg-white dark:bg-stone-900 border border-sky-200/70 dark:border-sky-800/60 flex flex-wrap items-center justify-between gap-2 text-sm">
+            <div class="min-w-0 flex-1">
+              <p class="font-medium text-stone-800 dark:text-stone-100 leading-snug">${idx + 1}. ${escapeHtml(item.task || '')}</p>
+              <p class="text-xs text-stone-600 dark:text-stone-300 mt-0.5">
+                權責：${escapeHtml(item.owner || '（待確認）')} ｜ 期限：${escapeHtml(item.dueDate || '（待確認）')}
+              </p>
+            </div>
+            ${
+              canAddWork
+                ? `<button type="button" data-minutes-action-to-work="${idx}" class="px-2.5 py-1 min-h-[28px] rounded-md bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold shrink-0 transition">＋ 轉登錄工作</button>`
+                : ''
+            }
+          </div>`
+        )
+        .join('');
+      actionItemsCard.innerHTML = `
+        <div class="text-sm font-semibold text-sky-900 dark:text-sky-200 flex items-center gap-1.5">
+          <i class="ph-bold ph-list-checks"></i>
+          <span>本次會議決議／待辦追蹤清冊（共 ${actionItems.length} 項）</span>
+        </div>
+        <div class="space-y-1.5">${rows}</div>
+      `;
+    } else {
+      actionItemsCard.classList.add('hidden');
+      actionItemsCard.innerHTML = '';
+    }
+  }
+
   document.getElementById('minutes-next-step-card')?.classList.toggle('hidden', appState.currentMode !== 'minutes');
   const showReturnToMinutes =
     appState.currentMode === 'official' && Boolean(appState.modeWorkspaces?.official?.fromMinutesLink);

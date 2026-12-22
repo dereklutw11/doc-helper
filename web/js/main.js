@@ -41,6 +41,7 @@ import {
   saveHistoryRecord
 } from './history.js';
 import {
+  composeTextFromCompanyForm,
   formatImprovedText,
   openImageLightbox,
   renderAttachmentList,
@@ -80,7 +81,12 @@ import {
   loadTenderSpecsList,
   uploadPdfToGeminiFilesApi
 } from './review-specs.js';
-import { bindWorkEvents, handleIncomingDocSyncHash, loadWorkDashboard } from './work.js';
+import {
+  bindWorkEvents,
+  handleIncomingDocSyncHash,
+  loadWorkDashboard,
+  openNewWorkTaskModalWithPrefill
+} from './work.js';
 
 let audioTranscribeAbortController = null;
 const MAX_UPLOADED_FILES = 10;
@@ -302,6 +308,10 @@ function switchMode(rawModeKey, { skipToast = false, preserveInput = false } = {
 
   document.getElementById('official-subtype-tabs')?.classList.toggle('hidden', modeKey !== 'official');
   document.getElementById('review-controls-group')?.classList.toggle('hidden', modeKey !== 'review');
+  const strictWrap = document.getElementById('strict-proofread-wrap');
+  const strictChk = document.getElementById('strict-proofread-checkbox');
+  if (strictWrap) strictWrap.classList.toggle('hidden', modeKey === 'review');
+  if (strictChk) strictChk.checked = false;
   if (modeKey === 'review') {
     loadTenderSpecsList();
   }
@@ -858,6 +868,9 @@ async function runDocumentInspection({ overrideText = null } = {}) {
 
     const apiKey = (localStorage.getItem(STORAGE_KEYS.CUSTOM_API_KEY) || '').trim();
     const selectedModel = getActiveModelName();
+    const strictProofread =
+      (appState.currentMode === 'official' || appState.currentMode === 'minutes') &&
+      Boolean(document.getElementById('strict-proofread-checkbox')?.checked);
     const payload = buildInspectionPayload({
       currentMode: appState.currentMode,
       officialSubType: appState.officialSubType,
@@ -871,7 +884,8 @@ async function runDocumentInspection({ overrideText = null } = {}) {
       pdfFileDatas,
       uploadedImages,
       hasProjectSpecs: specCtx.isProjectMode,
-      activeProjectTag: specCtx.activeProjectTag
+      activeProjectTag: specCtx.activeProjectTag,
+      strictProofread
     });
 
     const { parsed: result, usedModel, fallbackUsed } = await requestCloudAiProxy(
@@ -1050,7 +1064,13 @@ function undoLastRevision() {
 
 async function convertMinutesToLetter() {
   if (!ensureManualEditCommitted('產出發文稿')) return;
-  const minutesText = document.getElementById('improved-text-box')?.textContent?.trim();
+  const formText = appState.lastAuditResult?.companyForm?.fields?.length
+    ? composeTextFromCompanyForm(appState.lastAuditResult.companyForm, { includeInternal: true })
+    : '';
+  const minutesText =
+    formText ||
+    String(appState.lastAuditResult?.improvedText || '').trim() ||
+    document.getElementById('improved-text-box')?.textContent?.trim();
   if (!minutesText || minutesText === '尚未產出修訂內容。') {
     showToast('請先產出會議紀錄後再轉換發文稿');
     return;
@@ -1589,6 +1609,19 @@ function bindEvents() {
   document.getElementById('btn-undo-improved-top')?.addEventListener('click', undoLastRevision);
   document.getElementById('manual-edit-textarea')?.addEventListener('input', updateManualEditCharCount);
   document.getElementById('btn-minutes-to-letter')?.addEventListener('click', convertMinutesToLetter);
+  document.getElementById('minutes-action-items-card')?.addEventListener('click', async e => {
+    const btn = e.target.closest('[data-minutes-action-to-work]');
+    if (!btn) return;
+    const idx = Number(btn.dataset.minutesActionToWork);
+    const item = appState.lastAuditResult?.actionItems?.[idx];
+    if (!item) return;
+    await openNewWorkTaskModalWithPrefill({
+      title: item.task || '',
+      owner: item.owner || '',
+      dueDate: item.dueDate || '',
+      note: '來源：會議紀錄決議'
+    });
+  });
   document.getElementById('btn-send-refinement')?.addEventListener('click', runChatRefinement);
   document.getElementById('btn-undo-revision')?.addEventListener('click', undoLastRevision);
   document.getElementById('chat-refinement-input')?.addEventListener('keydown', e => {
