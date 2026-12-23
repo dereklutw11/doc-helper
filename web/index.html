@@ -808,6 +808,10 @@
       </div>
 
       <div class="flex items-center flex-wrap gap-2">
+        <button type="button" id="btn-open-project-chat" class="px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-700/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 text-sm font-semibold flex items-center gap-1.5 transition">
+          <i class="ph-fill ph-chat-teardrop-text"></i>
+          <span>AI 問計畫</span>
+        </button>
         <button type="button" id="btn-open-mis-sync" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold flex items-center gap-1.5 transition">
           <i class="ph-bold ph-lightning"></i>
           <span>一鍵同步</span>
@@ -846,6 +850,44 @@
 
     <!-- Expandable Project Detail + BR208 + What-if Simulator -->
     <div id="project-detail-panel" class="hidden scroll-mt-20"></div>
+
+    <!-- Floating Project AI Chat Toggle Button -->
+    <button type="button" id="fab-project-chat" aria-label="開啟 AI 問計畫對話視窗" class="fixed right-4 bottom-4 sm:right-6 sm:bottom-6 z-30 px-4 py-2.5 rounded-full bg-brand-600 hover:bg-brand-700 text-white shadow-lg flex items-center gap-2 text-sm font-semibold transition">
+      <i class="ph-fill ph-chat-teardrop-text text-lg"></i>
+      <span>AI 問計畫</span>
+    </button>
+
+    <!-- RBAC-Isolated Project AI Chat Drawer -->
+    <aside id="project-chat-drawer" aria-label="計畫執行 AI 問答助手" class="hidden fixed inset-x-2 bottom-2 sm:inset-x-auto sm:right-5 sm:bottom-5 z-40 sm:w-[440px] max-w-[calc(100vw-1rem)] h-[78vh] sm:h-[600px] max-h-[82vh] surface-card shadow-2xl border border-stone-200 dark:border-stone-700 flex flex-col overflow-hidden">
+      <div class="px-3.5 py-2.5 border-b border-stone-200 dark:border-stone-700 bg-emerald-50/70 dark:bg-emerald-950/30 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div class="font-semibold text-sm text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
+            <i class="ph-fill ph-chat-teardrop-text text-brand-600 dark:text-brand-400"></i>
+            <span>計畫執行 AI 問答助手</span>
+          </div>
+          <div id="project-chat-scope-badge" class="text-xs text-emerald-800 dark:text-emerald-300 truncate mt-0.5">權限載入中...</div>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" id="btn-clear-project-chat" title="清空對話" aria-label="清空對話" class="px-2 py-1 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-xs text-stone-600 dark:text-stone-300 font-medium transition">清空</button>
+          <button type="button" id="btn-close-project-chat" aria-label="關閉對話視窗" class="w-7 h-7 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-200 font-bold flex items-center justify-center transition">✕</button>
+        </div>
+      </div>
+
+      <div class="px-3 py-2 border-b border-stone-200/80 dark:border-stone-800 bg-stone-50/50 dark:bg-stone-900/40 space-y-2">
+        <div id="project-chat-focus-wrap" class="flex items-center gap-2 text-xs">
+          <label for="project-chat-focus-select" class="text-stone-600 dark:text-stone-300 shrink-0 font-medium">聚焦計畫：</label>
+          <select id="project-chat-focus-select" class="flex-1 min-w-0 px-2 py-1 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-stone-800 dark:text-stone-100 text-xs"></select>
+        </div>
+        <div id="project-chat-quick-chips" class="flex flex-wrap gap-1.5"></div>
+      </div>
+
+      <div id="project-chat-messages" class="flex-1 overflow-y-auto p-3.5 space-y-3 text-sm custom-scrollbar bg-white dark:bg-stone-950/40"></div>
+
+      <form id="form-project-chat" class="p-2.5 border-t border-stone-200 dark:border-stone-700 bg-stone-50/70 dark:bg-stone-900/60 flex items-end gap-2">
+        <textarea id="project-chat-input" rows="2" maxlength="1000" placeholder="詢問前月認列差原因、BR208 瓶頸或假設試算..." class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 text-sm text-stone-900 dark:text-stone-100 resize-none focus:outline-none focus:border-brand-600"></textarea>
+        <button type="submit" id="btn-send-project-chat" class="px-3.5 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white text-sm font-semibold shrink-0 transition">送出</button>
+      </form>
+    </aside>
   </section>
 
   <!-- PHASE 2: Standalone Full-Width "權限" (Permissions & Unit Membership Management - Admin Only) -->
@@ -1037,7 +1079,7 @@
         <button type="button" id="btn-close-mis-sync" aria-label="關閉" class="w-7 h-7 rounded-md bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 font-bold flex items-center justify-center transition">✕</button>
       </div>
       <p class="text-stone-600 dark:text-stone-300 leading-relaxed">
-        此書籤只在您的公司本機瀏覽器內執行（直接沿用您已登入的 <code>ona.ceci.com.tw</code> 狀態，<strong>不儲存任何公司密碼</strong>）。擷取後會開啟「公文小老師」分頁，透過您的 Cloudflare Zero Trust 登入憑證安全寫入雲端資料庫（<strong>新增控管計畫後請重新拖曳一次書籤</strong>）。
+        此書籤只在您的公司本機瀏覽器內執行（直接沿用您已登入的 <code>ona.ceci.com.tw</code> 狀態，<strong>不儲存任何公司密碼</strong>）。擷取後會開啟「公文小老師」分頁，透過您的 Cloudflare Zero Trust 登入憑證安全寫入雲端資料庫（並一併回傳近 24 個月歷月進度供「前月認列差」與 AI 診斷使用；<strong>新增計畫或版本更新後請重新拖曳一次書籤</strong>）。
       </p>
       <div class="p-3 rounded-lg bg-brand-50/60 dark:bg-brand-900/25 border border-brand-200/80 dark:border-brand-700/60 space-y-2">
         <div class="font-semibold text-brand-900 dark:text-brand-200">安裝方式（新增計畫後再重拖一次）：</div>

@@ -6,6 +6,7 @@
  *   * user ：無法存取任何計畫或權限資料（403 Forbidden）
  */
 
+import { handleProjectChatRequest } from './projects-chat.js';
 import { createEmptyUserUsage, loadTokenUsageSummaries } from './usage.js';
 
 const DEFAULT_ADMIN_EMAILS = ['derek.lu@ceci.com.tw'];
@@ -263,7 +264,149 @@ async function checkHeadcountCap(db, targetProjNo, newHeadcount, unitLimit) {
   return { ok: true, projectedTotal };
 }
 
-export async function handleProjectsRequest(request, env, corsHeaders, user) {
+const ROC_YM_REGEX = /^\d{3}\/\d{2}$/;
+
+function mapSnapshotRow(row) {
+  return {
+    projNo: row.proj_no,
+    dataYm: row.data_ym,
+    deptServiceFee: toNum(row.dept_service_fee),
+    budgetAmount: toNum(row.budget_amount),
+    actualProgress: toNum(row.actual_progress),
+    recognizedProgress: toNum(row.recognized_progress),
+    costProgress: toNum(row.cost_progress),
+    cumRecognizedAmount: toNum(row.cum_recognized_amount),
+    cumActualCost: toNum(row.cum_actual_cost),
+    outsourcingPayable: toNum(row.outsourcing_payable),
+    cumBilledAmount: toNum(row.cum_billed_amount),
+    cumCollectedAmount: toNum(row.cum_collected_amount),
+    costSalary: toNum(row.cost_salary),
+    costSupport: toNum(row.cost_support),
+    costIndirect: toNum(row.cost_indirect),
+    source: row.source || 'sync',
+    updatedAt: row.updated_at || ''
+  };
+}
+
+async function loadProjectSnapshotsMap(db, projNos) {
+  const map = new Map();
+  if (!db || !Array.isArray(projNos) || projNos.length === 0) return map;
+
+  try {
+    const placeholders = projNos.map(() => '?').join(',');
+    const { results } = await db
+      .prepare(
+        `SELECT * FROM project_monthly_snapshots
+         WHERE proj_no IN (${placeholders})
+         ORDER BY proj_no ASC, data_ym DESC`
+      )
+      .bind(...projNos)
+      .all();
+
+    for (const row of results || []) {
+      const no = String(row.proj_no || '').toUpperCase();
+      if (!map.has(no)) map.set(no, []);
+      const list = map.get(no);
+      if (list.length < 24) list.push(mapSnapshotRow(row));
+    }
+  } catch {
+    return map;
+  }
+
+  return map;
+}
+
+async function upsertProjectMonthlySnapshot(db, snap) {
+  const dataYm = String(snap?.dataYm || '').trim();
+  if (!db || !snap?.projNo || !ROC_YM_REGEX.test(dataYm)) return;
+
+  const isPartial = snap.source === 'progress_view';
+  const now = snap.updatedAt || new Date().toISOString();
+
+  try {
+    if (isPartial) {
+      await db
+        .prepare(
+          `INSERT INTO project_monthly_snapshots (
+            proj_no, data_ym, dept_service_fee, budget_amount,
+            actual_progress, recognized_progress, cost_progress, cum_recognized_amount,
+            source, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'progress_view', ?)
+          ON CONFLICT(proj_no, data_ym) DO UPDATE SET
+            dept_service_fee = CASE WHEN excluded.dept_service_fee > 0 THEN excluded.dept_service_fee ELSE project_monthly_snapshots.dept_service_fee END,
+            budget_amount = CASE WHEN excluded.budget_amount > 0 THEN excluded.budget_amount ELSE project_monthly_snapshots.budget_amount END,
+            actual_progress = excluded.actual_progress,
+            recognized_progress = excluded.recognized_progress,
+            cost_progress = excluded.cost_progress,
+            cum_recognized_amount = excluded.cum_recognized_amount,
+            updated_at = excluded.updated_at`
+        )
+        .bind(
+          snap.projNo,
+          dataYm,
+          toNum(snap.deptServiceFee),
+          toNum(snap.budgetAmount),
+          toNum(snap.actualProgress),
+          toNum(snap.recognizedProgress),
+          toNum(snap.costProgress),
+          toNum(snap.cumRecognizedAmount),
+          now
+        )
+        .run();
+      return;
+    }
+
+    await db
+      .prepare(
+        `INSERT INTO project_monthly_snapshots (
+          proj_no, data_ym, dept_service_fee, budget_amount,
+          actual_progress, recognized_progress, cost_progress, cum_recognized_amount,
+          cum_actual_cost, outsourcing_payable, cum_billed_amount, cum_collected_amount,
+          cost_salary, cost_support, cost_indirect, source, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(proj_no, data_ym) DO UPDATE SET
+          dept_service_fee = excluded.dept_service_fee,
+          budget_amount = excluded.budget_amount,
+          actual_progress = excluded.actual_progress,
+          recognized_progress = excluded.recognized_progress,
+          cost_progress = excluded.cost_progress,
+          cum_recognized_amount = excluded.cum_recognized_amount,
+          cum_actual_cost = excluded.cum_actual_cost,
+          outsourcing_payable = excluded.outsourcing_payable,
+          cum_billed_amount = excluded.cum_billed_amount,
+          cum_collected_amount = excluded.cum_collected_amount,
+          cost_salary = excluded.cost_salary,
+          cost_support = excluded.cost_support,
+          cost_indirect = excluded.cost_indirect,
+          source = excluded.source,
+          updated_at = excluded.updated_at`
+      )
+      .bind(
+        snap.projNo,
+        dataYm,
+        toNum(snap.deptServiceFee),
+        toNum(snap.budgetAmount),
+        toNum(snap.actualProgress),
+        toNum(snap.recognizedProgress),
+        toNum(snap.costProgress),
+        toNum(snap.cumRecognizedAmount),
+        toNum(snap.cumActualCost),
+        toNum(snap.outsourcingPayable),
+        toNum(snap.cumBilledAmount),
+        toNum(snap.cumCollectedAmount),
+        toNum(snap.costSalary),
+        toNum(snap.costSupport),
+        toNum(snap.costIndirect),
+        snap.source || 'sync',
+        now
+      )
+      .run();
+  } catch {
+    // 遷移尚未套用或單筆失敗時不中斷主同步流程
+  }
+}
+
+export async function handleProjectsRequest(request, env, corsHeaders, user, ctx = null) {
   if (!env.DB) {
     return jsonResponse(
       { error: 'D1 database not configured', code: 'D1_NOT_CONFIGURED' },
@@ -339,6 +482,15 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
       projects = projects.filter(p => allowedSet.has(p.projNo));
     }
 
+    const snapshotsMap = await loadProjectSnapshotsMap(
+      env.DB,
+      projects.map(p => p.projNo)
+    );
+    projects = projects.map(p => ({
+      ...p,
+      monthlySnapshots: snapshotsMap.get(String(p.projNo || '').toUpperCase()) || []
+    }));
+
     const unitMembersRes = await env.DB.prepare(
       'SELECT emp_no, display_name, email FROM user_permissions WHERE is_in_unit = 1 ORDER BY emp_no ASC, display_name ASC'
     ).all();
@@ -410,6 +562,30 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
       .bind(projNo)
       .first();
     return jsonResponse({ project: mapProjectRow(saved) }, 201, corsHeaders);
+  }
+
+  // POST /api/projects/chat — 權限隔離之計畫執行 AI 問答端點
+  if (request.method === 'POST' && path === '/api/projects/chat') {
+    const { results: allRows } = await env.DB.prepare(
+      'SELECT * FROM managed_projects ORDER BY status ASC, proj_no ASC'
+    ).all();
+    const allProjects = (allRows || []).map(mapProjectRow);
+    const activeHeadcount = allProjects
+      .filter(p => p.status === 'active')
+      .reduce((acc, p) => acc + toNum(p.headcount), 0);
+    const allowedNos =
+      access.role === 'admin'
+        ? allProjects.map(p => p.projNo)
+        : allProjects
+            .filter(p => access.assignedProjects.includes(String(p.projNo || '').toUpperCase()))
+            .map(p => p.projNo);
+    const snapshotsMap = await loadProjectSnapshotsMap(env.DB, allowedNos);
+
+    return await handleProjectChatRequest(request, env, corsHeaders, access, settings, ctx, {
+      allProjects,
+      snapshotsMap,
+      usedHeadcount: activeHeadcount
+    });
   }
 
   // PUT /api/projects/target — 僅管理員可設定全組年度達成值總目標
@@ -539,6 +715,61 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
         )
         .run();
 
+      const mergedProj = await env.DB.prepare('SELECT * FROM managed_projects WHERE proj_no = ?')
+        .bind(projNo)
+        .first();
+      const mergedFee = toNum(mergedProj?.dept_service_fee);
+      const mergedBudget = toNum(mergedProj?.budget_amount) || mergedFee;
+      if (Array.isArray(item.monthlyHistory)) {
+        const validHistory = item.monthlyHistory
+          .filter(h => h && ROC_YM_REGEX.test(String(h.ym || '').trim()))
+          .slice(0, 24);
+        for (const h of validHistory) {
+          const recPct = Math.max(0, Math.min(1, toNum(h.recPct) / 100));
+          const actPct = Math.max(0, Math.min(1, toNum(h.actPct) / 100));
+          const costPct = Math.max(0, Math.min(1, toNum(h.costPct) / 100));
+          const feeRef = toNum(h.fee) > 0 ? toNum(h.fee) : mergedFee;
+          await upsertProjectMonthlySnapshot(env.DB, {
+            projNo,
+            dataYm: String(h.ym).trim(),
+            deptServiceFee: feeRef,
+            budgetAmount: mergedBudget,
+            actualProgress: actPct,
+            recognizedProgress: recPct,
+            costProgress: costPct,
+            cumRecognizedAmount: Math.round(feeRef * recPct),
+            source: 'progress_view',
+            updatedAt: now
+          });
+        }
+      }
+      if (mergedProj && ROC_YM_REGEX.test(String(mergedProj.data_ym || '').trim())) {
+        const recProg =
+          mergedProj.custom_recognized_progress !== null && mergedProj.custom_recognized_progress !== undefined
+            ? toNum(mergedProj.custom_recognized_progress)
+            : toNum(mergedProj.actual_progress);
+        const cumCostTotal = toNum(mergedProj.cum_actual_cost) + toNum(mergedProj.outsourcing_payable);
+        await upsertProjectMonthlySnapshot(env.DB, {
+          projNo,
+          dataYm: String(mergedProj.data_ym).trim(),
+          deptServiceFee: mergedFee,
+          budgetAmount: mergedBudget,
+          actualProgress: toNum(mergedProj.actual_progress),
+          recognizedProgress: recProg,
+          costProgress: mergedBudget > 0 ? cumCostTotal / mergedBudget : 0,
+          cumRecognizedAmount: Math.round(mergedFee * recProg),
+          cumActualCost: toNum(mergedProj.cum_actual_cost),
+          outsourcingPayable: toNum(mergedProj.outsourcing_payable),
+          cumBilledAmount: toNum(mergedProj.cum_billed_amount),
+          cumCollectedAmount: toNum(mergedProj.cum_collected_amount),
+          costSalary: toNum(mergedProj.cost_salary),
+          costSupport: toNum(mergedProj.cost_support),
+          costIndirect: toNum(mergedProj.cost_indirect),
+          source: 'sync',
+          updatedAt: now
+        });
+      }
+
       synced.push(projNo);
     }
 
@@ -656,6 +887,34 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
     const updated = await env.DB.prepare('SELECT * FROM managed_projects WHERE proj_no = ?')
       .bind(projNo)
       .first();
+    if (updated && ROC_YM_REGEX.test(String(updated.data_ym || '').trim())) {
+      const fee = toNum(updated.dept_service_fee);
+      const budget = toNum(updated.budget_amount) || fee;
+      const recProg =
+        updated.custom_recognized_progress !== null && updated.custom_recognized_progress !== undefined
+          ? toNum(updated.custom_recognized_progress)
+          : toNum(updated.actual_progress);
+      const cumCostTotal = toNum(updated.cum_actual_cost) + toNum(updated.outsourcing_payable);
+      await upsertProjectMonthlySnapshot(env.DB, {
+        projNo,
+        dataYm: String(updated.data_ym).trim(),
+        deptServiceFee: fee,
+        budgetAmount: budget,
+        actualProgress: toNum(updated.actual_progress),
+        recognizedProgress: recProg,
+        costProgress: budget > 0 ? cumCostTotal / budget : 0,
+        cumRecognizedAmount: Math.round(fee * recProg),
+        cumActualCost: toNum(updated.cum_actual_cost),
+        outsourcingPayable: toNum(updated.outsourcing_payable),
+        cumBilledAmount: toNum(updated.cum_billed_amount),
+        cumCollectedAmount: toNum(updated.cum_collected_amount),
+        costSalary: toNum(updated.cost_salary),
+        costSupport: toNum(updated.cost_support),
+        costIndirect: toNum(updated.cost_indirect),
+        source: 'manual',
+        updatedAt: now
+      });
+    }
     return jsonResponse({ project: mapProjectRow(updated), pmPermissionSynced }, 200, corsHeaders);
   }
 
@@ -666,6 +925,11 @@ export async function handleProjectsRequest(request, env, corsHeaders, user) {
     }
     const projNo = projMatch[1].toUpperCase();
     await env.DB.prepare('DELETE FROM managed_projects WHERE proj_no = ?').bind(projNo).run();
+    try {
+      await env.DB.prepare('DELETE FROM project_monthly_snapshots WHERE proj_no = ?').bind(projNo).run();
+    } catch {
+      // 忽略尚未建立快照表之情況
+    }
     return jsonResponse({ deleted: true, projNo }, 200, corsHeaders);
   }
 

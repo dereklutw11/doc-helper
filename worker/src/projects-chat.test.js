@@ -1,0 +1,206 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import {
+  calculateBR208Server,
+  detectUnauthorizedProjectMention,
+  handleProjectChatRequest
+} from './projects-chat.js';
+
+const MOCK_PROJECTS = [
+  {
+    projNo: '13120',
+    projName: '南迴安朔交控維運案',
+    pmName: '鄭子玔',
+    status: 'active',
+    dataYm: '115/12',
+    headcount: 17,
+    deptServiceFee: 100_000_000,
+    budgetAmount: 80_000_000,
+    actualProgress: 0.5,
+    prevYearCumRecognized: 30_000_000,
+    cumActualCost: 32_000_000,
+    prevYearCumCost: 20_000_000,
+    outsourcingPayable: 2_000_000,
+    cumBilledAmount: 45_000_000,
+    cumCollectedAmount: 40_000_000,
+    customRecognizedProgress: 0.45
+  },
+  {
+    projNo: '14124',
+    projName: '蘇花路廊交控維運案',
+    pmName: '吳心琪',
+    status: 'active',
+    dataYm: '115/12',
+    headcount: 35,
+    deptServiceFee: 200_000_000,
+    budgetAmount: 150_000_000,
+    actualProgress: 0.3,
+    prevYearCumRecognized: 20_000_000,
+    cumActualCost: 40_000_000,
+    prevYearCumCost: 15_000_000,
+    outsourcingPayable: 5_000_000,
+    cumBilledAmount: 50_000_000,
+    cumCollectedAmount: 45_000_000,
+    customRecognizedProgress: 0.25
+  }
+];
+
+function createSnapshotsMap() {
+  const map = new Map();
+  map.set('13120', [
+    { dataYm: '115/12', deptServiceFee: 100_000_000, recognizedProgress: 0.45, cumRecognizedAmount: 45_000_000, source: 'sync' },
+    { dataYm: '115/11', deptServiceFee: 100_000_000, recognizedProgress: 0.46, cumRecognizedAmount: 46_000_000, source: 'progress_view' },
+    { dataYm: '115/10', deptServiceFee: 100_000_000, recognizedProgress: 0.42, cumRecognizedAmount: 42_000_000, source: 'progress_view' }
+  ]);
+  map.set('14124', [
+    { dataYm: '115/12', deptServiceFee: 200_000_000, recognizedProgress: 0.25, cumRecognizedAmount: 50_000_000, source: 'sync' },
+    { dataYm: '115/11', deptServiceFee: 200_000_000, recognizedProgress: 0.22, cumRecognizedAmount: 44_000_000, source: 'progress_view' }
+  ]);
+  return map;
+}
+
+describe('Projects BR208 Server & RBAC AI Chat', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('computes BR208 metrics and MoM recognized delta accurately', () => {
+    const snaps = createSnapshotsMap().get('13120');
+    const calc = calculateBR208Server(MOCK_PROJECTS[0], { br208ProfitCapRate: 0.35, br208BaseProfitRate: 0.2 }, snaps);
+
+    expect(calc.cumRecognized).toBe(45_000_000);
+    expect(calc.prevYm).toBe('115/11');
+    expect(calc.prevCumRecognized).toBe(46_000_000);
+    expect(calc.momRecognizedDiff).toBe(-1_000_000); // 4500萬 - 4600萬 = -100萬
+    expect(calc.prevMonthGain).toBe(4_000_000);      // 4600萬 - 4200萬 = +400萬
+    expect(calc.momVelocityDiff).toBe(-5_000_000);   // -100萬 - 400萬 = -500萬
+  });
+
+  it('detects unauthorized project numbers for PMs but allows Admin', () => {
+    expect(detectUnauthorizedProjectMention('請問 13120 為何少一百萬？', ['14124'], ['13120', '14124'], false)).toEqual(['13120']);
+    expect(detectUnauthorizedProjectMention('請問 14124 的認列瓶頸？', ['14124'], ['13120', '14124'], false)).toEqual([]);
+    expect(detectUnauthorizedProjectMention('比較 13120 與 14124', ['13120', '14124'], ['13120', '14124'], true)).toEqual([]);
+  });
+
+  it('blocks PM asking about another PM project without calling Gemini', async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    const req = new Request('https://worker.example/api/projects/chat', {
+      method: 'POST',
+      body: JSON.stringify({ question: '請問 13120 為什麼這個月比上月少一百萬？' })
+    });
+
+    const res = await handleProjectChatRequest(
+      req,
+      { GEMINI_API_KEY: 'free-key-1' },
+      {},
+      { email: 'wu@example.com', role: 'pm', assignedProjects: ['14124'] },
+      { unitHeadcountLimit: 52 },
+      null,
+      { allProjects: MOCK_PROJECTS, snapshotsMap: createSnapshotsMap(), usedHeadcount: 52 }
+    );
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data.usedModel).toBe('policy-guard');
+    expect(data.blockedProjNos).toEqual(['13120']);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('strips unauthorized projects from Gemini prompt for PM valid queries', async () => {
+    let capturedPrompt = '';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url, init) => {
+        capturedPrompt = String(init.body || '');
+        return new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: '14124 本月新增認列 600 萬。' }] } }],
+            usageMetadata: { promptTokenCount: 500, candidatesTokenCount: 80, totalTokenCount: 580 }
+          }),
+          { status: 200 }
+        );
+      })
+    );
+
+    const req = new Request('https://worker.example/api/projects/chat', {
+      method: 'POST',
+      body: JSON.stringify({ question: '請問我的計畫本月認列差多少？' })
+    });
+
+    const res = await handleProjectChatRequest(
+      req,
+      { GEMINI_API_KEY: 'free-key-1' },
+      {},
+      { email: 'wu@example.com', role: 'pm', assignedProjects: ['14124'] },
+      { unitHeadcountLimit: 52 },
+      null,
+      { allProjects: MOCK_PROJECTS, snapshotsMap: createSnapshotsMap(), usedHeadcount: 52 }
+    );
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data.answer).toContain('14124');
+    expect(capturedPrompt).toContain('14124');
+    expect(capturedPrompt).not.toContain('13120');
+    expect(capturedPrompt).not.toContain('鄭子玔');
+    expect(capturedPrompt).not.toContain('teamSummary');
+  });
+
+  it('gives Admin full project list and teamSummary and logs token usage', async () => {
+    let capturedPrompt = '';
+    const logged = [];
+    const mockDb = {
+      prepare() {
+        return {
+          bind(...args) {
+            return {
+              async run() {
+                logged.push(args);
+                return { success: true };
+              }
+            };
+          }
+        };
+      }
+    };
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url, init) => {
+        capturedPrompt = String(init.body || '');
+        return new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: '全組共有 2 案。' }] } }],
+            usageMetadata: { promptTokenCount: 900, candidatesTokenCount: 100, totalTokenCount: 1000 }
+          }),
+          { status: 200 }
+        );
+      })
+    );
+
+    const req = new Request('https://worker.example/api/projects/chat', {
+      method: 'POST',
+      body: JSON.stringify({ question: '比較 13120 與 14124 本月認列差異' })
+    });
+
+    const res = await handleProjectChatRequest(
+      req,
+      { GEMINI_API_KEY: 'free-key-1', DB: mockDb },
+      {},
+      { email: 'admin@example.com', role: 'admin', assignedProjects: [] },
+      { unitHeadcountLimit: 52, annualProfitTarget: 50_000_000 },
+      null,
+      { allProjects: MOCK_PROJECTS, snapshotsMap: createSnapshotsMap(), usedHeadcount: 52 }
+    );
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data.answer).toContain('2 案');
+    expect(capturedPrompt).toContain('13120');
+    expect(capturedPrompt).toContain('14124');
+    expect(capturedPrompt).toContain('teamSummary');
+    expect(logged.length).toBe(1);
+    expect(logged[0][0]).toBe('admin@example.com');
+    expect(logged[0][5]).toBe(1000);
+  });
+});

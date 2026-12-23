@@ -27,6 +27,10 @@ let projSortCol = 'projNo';
 let projSortDir = 'asc';
 // 僅存於瀏覽器記憶體的整組 What-if 暫時套用狀態（不更動雲端資料庫，重整即還原）
 const whatIfOverrides = new Map();
+// AI 問計畫抽屜對話狀態
+let projectChatHistory = [];
+let projectChatBusy = false;
+let projectChatFocusProjNo = '';
 
 export function formatMoney(val) {
   const n = Math.round(Number(val) || 0);
@@ -217,6 +221,59 @@ export async function loadProjectsDashboard() {
   }
 }
 
+function computeSnapCumRec(snap, fallbackFee) {
+  const direct = Number(snap?.cumRecognizedAmount) || 0;
+  if (direct > 0) return direct;
+  const fee = Number(snap?.deptServiceFee) || fallbackFee || 0;
+  return fee * (Number(snap?.recognizedProgress) || 0);
+}
+
+export function computeMomRecognized(proj, calc) {
+  const snaps = Array.isArray(proj?.monthlySnapshots)
+    ? [...proj.monthlySnapshots].filter(s => s?.dataYm).sort((a, b) => String(b.dataYm).localeCompare(String(a.dataYm)))
+    : [];
+  const currentYm = String(proj?.dataYm || '').trim();
+  const prevIdx = currentYm
+    ? snaps.findIndex(s => String(s.dataYm) < currentYm)
+    : snaps.length >= 2
+      ? 1
+      : -1;
+  const prevSnap = prevIdx >= 0 ? snaps[prevIdx] : null;
+  if (!prevSnap) {
+    return {
+      hasPrev: false,
+      prevYm: '',
+      prevCumRec: 0,
+      diff: 0,
+      prevMonthGain: null,
+      momVelocityDiff: null,
+      tooltip: '尚未有前月快照，請點「一鍵同步」重拉 MIS 書籤以載入近 24 個月歷月進度'
+    };
+  }
+
+  const prev2Snap = snaps.find((s, idx) => idx > prevIdx && String(s.dataYm) < String(prevSnap.dataYm)) || null;
+  const prevCumRec = Math.round(computeSnapCumRec(prevSnap, calc.A));
+  const diff = Math.round(calc.cumRecognized - prevCumRec);
+  const prev2CumRec = prev2Snap ? Math.round(computeSnapCumRec(prev2Snap, calc.A)) : null;
+  const prevMonthGain = prev2CumRec !== null ? prevCumRec - prev2CumRec : null;
+  const momVelocityDiff = prevMonthGain !== null ? diff - prevMonthGain : null;
+
+  let tooltip = `本月 (${currentYm || '最新'}) 累計認列 NT$ ${formatMoney(calc.cumRecognized)} − 前月 (${prevSnap.dataYm}) 累計認列 NT$ ${formatMoney(prevCumRec)} = ${diff >= 0 ? '+' : ''}NT$ ${formatMoney(diff)}`;
+  if (prevMonthGain !== null && momVelocityDiff !== null) {
+    tooltip += `｜上月單月認列 ${prevMonthGain >= 0 ? '+' : ''}NT$ ${formatMoney(prevMonthGain)}（較上月單月 ${momVelocityDiff >= 0 ? '+' : ''}NT$ ${formatMoney(momVelocityDiff)}）`;
+  }
+
+  return {
+    hasPrev: true,
+    prevYm: prevSnap.dataYm,
+    prevCumRec,
+    diff,
+    prevMonthGain,
+    momVelocityDiff,
+    tooltip
+  };
+}
+
 function renderProjectsDashboard() {
   const isAdmin = appState.projectAccess?.role === 'admin';
   const kpiRow = document.getElementById('projects-admin-kpi-row');
@@ -276,7 +333,8 @@ function renderProjectsDashboard() {
     const baseCalc = calculateBR208(p, cachedSettings);
     const ov = whatIfOverrides.get(p.projNo);
     const calc = ov ? calculateBR208(p, cachedSettings, { isWhatIf: true, ...ov }) : baseCalc;
-    return { proj: p, calc, baseCalc, isSimulated: Boolean(ov) };
+    const mom = computeMomRecognized(p, calc);
+    return { proj: p, calc, baseCalc, mom, isSimulated: Boolean(ov) };
   });
 
   // 僅管理員顯示全組加總 KPI
@@ -420,6 +478,7 @@ function renderProjectsDashboard() {
         case 'A': return x.calc.A;
         case 'M': return x.calc.M;
         case 'F': return x.calc.F;
+        case 'momDiff': return x.mom.hasPrev ? x.mom.diff : -Infinity;
         case 'yearTotalCost': return x.calc.yearTotalCost;
         case 'K': return x.calc.K;
         case 'cumK': return x.calc.cumK;
@@ -441,7 +500,7 @@ function renderProjectsDashboard() {
   };
 
   const rowsHtml = enriched
-    .map(({ proj, calc, isSimulated }) => {
+    .map(({ proj, calc, mom, isSimulated }) => {
       const archivedBadge =
         proj.status === 'archived'
           ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-stone-200 dark:bg-stone-700 text-stone-600 dark:text-stone-300 text-xs">已結案</span>'
@@ -449,6 +508,13 @@ function renderProjectsDashboard() {
       const simBadge = isSimulated
         ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 text-xs font-semibold">模擬中</span>'
         : '';
+      const momCellHtml = !mom.hasPrev
+        ? '<span class="text-stone-400 dark:text-stone-500">-</span>'
+        : mom.diff > 0
+          ? `<span class="text-emerald-700 dark:text-emerald-400 font-semibold">+${formatWan(mom.diff)}</span>`
+          : mom.diff < 0
+            ? `<span class="text-rose-600 dark:text-rose-400 font-semibold">${formatWan(mom.diff)}</span>`
+            : '<span class="text-stone-600 dark:text-stone-300">0 元</span>';
       const isSelected = selectedProjNo === proj.projNo;
       const rowCls = isSelected
         ? 'bg-brand-50/60 dark:bg-brand-900/25 border-l-4 border-l-brand-600 cursor-pointer transition'
@@ -457,15 +523,16 @@ function renderProjectsDashboard() {
           : 'hover:bg-stone-50/90 dark:hover:bg-stone-800/50 cursor-pointer transition';
       return `
         <tr data-open-project="${escapeHtml(proj.projNo)}" title="點擊展開明細與 What-if 試算" class="${rowCls}">
-          <td class="py-2.5 px-3">
+          <td class="py-2.5 px-2.5">
             <div class="font-semibold text-stone-900 dark:text-stone-100 font-mono text-sm">${escapeHtml(proj.projNo)}${archivedBadge}${simBadge}</div>
-            <div class="text-[0.8125rem] text-stone-600 dark:text-stone-300 line-clamp-1 max-w-[220px]" title="${escapeHtml(proj.projName)}">${escapeHtml(proj.projName || '待 MIS 同步')}</div>
+            <div class="text-[0.8125rem] text-stone-600 dark:text-stone-300 line-clamp-1 max-w-[148px]" title="${escapeHtml(proj.projName)}">${escapeHtml(proj.projName || '待 MIS 同步')}</div>
           </td>
           <td class="py-2.5 px-2 text-sm text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(proj.pmName || '-')}</td>
           <td class="py-2.5 px-2 text-right font-mono text-sm text-stone-700 dark:text-stone-200">${proj.headcount}</td>
           <td class="py-2.5 px-2 text-right font-mono text-sm text-stone-700 dark:text-stone-200 whitespace-nowrap" title="NT$ ${formatMoney(calc.A)}">${formatWan(calc.A)}</td>
           <td class="py-2.5 px-2 text-right font-mono text-sm text-stone-700 dark:text-stone-200 whitespace-nowrap" title="${calc.hasCustom ? `MIS 最新實際認列 ${formatPct(calc.M)}（BR208 上限 ${formatPct(calc.M_cap)}）` : `尚未同步各類進度，暫採 BR208 上限 ${formatPct(calc.M_cap)}`}">${formatPct(calc.M)}</td>
           <td class="py-2.5 px-2 text-right font-mono text-sm text-stone-800 dark:text-stone-100 whitespace-nowrap" title="NT$ ${formatMoney(calc.F)}">${formatWan(calc.F)}</td>
+          <td class="py-2.5 px-2 text-right font-mono text-sm whitespace-nowrap tabular-nums" title="${escapeHtml(mom.tooltip)}">${momCellHtml}</td>
           <td class="py-2.5 px-2 text-right font-mono text-sm text-stone-700 dark:text-stone-200 whitespace-nowrap" title="NT$ ${formatMoney(calc.yearTotalCost)}">${formatWan(calc.yearTotalCost)}</td>
           <td class="py-2.5 px-2 text-right font-mono text-sm font-semibold whitespace-nowrap ${calc.K >= 0 ? 'text-brand-700 dark:text-brand-400' : 'text-rose-600 dark:text-rose-400'}" title="NT$ ${formatMoney(calc.K)}">${formatWan(calc.K)}</td>
           <td class="py-2.5 px-2 text-right font-mono text-sm font-semibold whitespace-nowrap ${calc.cumK >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}" title="NT$ ${formatMoney(calc.cumK)}">${formatWan(calc.cumK)}</td>
@@ -486,12 +553,13 @@ function renderProjectsDashboard() {
       <table class="w-full text-left border-collapse">
         <thead>
           <tr class="sticky top-0 z-10 border-b border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-[0.8125rem] text-stone-600 dark:text-stone-300">
-            <th class="py-2.5 px-3">${projSortHeader('projNo', '計畫編號／名稱')}</th>
+            <th class="py-2.5 px-2.5">${projSortHeader('projNo', '計畫編號／名稱')}</th>
             <th class="py-2.5 px-2">${projSortHeader('pmName', '主辦')}</th>
             <th class="py-2.5 px-2 text-right">${projSortHeader('headcount', '人數', true)}</th>
             <th class="py-2.5 px-2 text-right">${projSortHeader('A', '部門服務費', true)}</th>
             <th class="py-2.5 px-2 text-right">${projSortHeader('M', '認列進度', true)}</th>
             <th class="py-2.5 px-2 text-right">${projSortHeader('F', '年度認列', true)}</th>
+            <th class="py-2.5 px-2 text-right whitespace-nowrap">${projSortHeader('momDiff', '前月認列差', true)}</th>
             <th class="py-2.5 px-2 text-right">${projSortHeader('yearTotalCost', '年度成本', true)}</th>
             <th class="py-2.5 px-2 text-right">${projSortHeader('K', '年度達成值', true)}</th>
             <th class="py-2.5 px-2 text-right">${projSortHeader('cumK', '累積達成值', true)}</th>
@@ -506,6 +574,7 @@ function renderProjectsDashboard() {
     </div>
   `;
 
+  syncProjectChatContext();
   if (selectedProjNo) {
     const found = cachedProjects.find(p => p.projNo === selectedProjNo);
     if (found) renderProjectDetailPanel(found);
@@ -1070,7 +1139,7 @@ export function buildMisSyncBookmarkletCode() {
   const appOrigin = window.location.origin;
 
   const prevRocDec = `${new Date().getFullYear() - 1911 - 1}/12`;
-  const script = `(async()=>{if(!location.hostname.includes('ceci.com.tw')){alert('請先開啟公司內網 ona.ceci.com.tw（例如計畫名單頁）再點擊此書籤！');return;}const box=document.createElement('div');box.style.cssText='position:fixed;top:16px;right:16px;z-index:999999;background:#141413;color:#f4f3ee;padding:14px 18px;border-radius:10px;font:13px/1.6 sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35);max-width:380px;border:1px solid #34d399;';box.textContent='正在擷取控管計畫資料...';document.body.appendChild(box);const num=s=>Number(String(s||'').replace(/[^0-9.-]/g,''))||0;const txt=u=>fetch(u,{credentials:'include'}).then(r=>r.text()).catch(()=>'');const openTarget=(url,doneMsg,blockMsg,btnText)=>{const w=window.open(url,'_blank');if(w&&!w.closed){box.textContent=doneMsg;setTimeout(()=>box.remove(),4000);return;}box.style.border='1px solid #f59e0b';box.textContent='';const p=document.createElement('div');p.textContent=blockMsg;p.style.marginBottom='10px';const row=document.createElement('div');row.style.cssText='display:flex;gap:8px;align-items:center;flex-wrap:wrap;';const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';a.textContent=btnText;a.style.cssText='background:#10b981;color:#fff;padding:6px 12px;border-radius:6px;text-decoration:none;font-weight:600;display:inline-block;';a.addEventListener('click',()=>setTimeout(()=>box.remove(),800));const btn=document.createElement('button');btn.type='button';btn.textContent='關閉';btn.style.cssText='background:#292524;color:#e7e5e4;border:1px solid #57534e;padding:6px 10px;border-radius:6px;cursor:pointer;';btn.addEventListener('click',()=>box.remove());row.appendChild(a);row.appendChild(btn);box.appendChild(p);box.appendChild(row);};const list=${JSON.stringify(fallbackTargets)};let done=0;const out=await Promise.all(list.map(async no=>{const item={projNo:no};const [t1,t2,t3,t4]=await Promise.all([txt('/Application/PJM/IncomeAndCost/ProjIncomeAndCost/ProjectCost/Index?ProjNo='+no),txt('/Application/PJM/IncomeAndCost/ProjIncomeAndCost/ProjectIncome/Index?ProjNo='+no),txt('/Application/FNE/Outsourcing/OutsourcingPayment.aspx?strPjNo='+no+'IS'),txt('/SheetLayout/ProjMonthlyRpt/ProgressesView.aspx?ProjNo='+no+'&DeptCode=IS')]);if(t1){try{const mName=t1.match(new RegExp('計畫[：:]\\\\s*'+no+'\\\\s+([^<\\r\\n]+)'));if(mName)item.projName=mName[1].trim();const mFee=t1.match(/服務費[：:]\\s*([\\d,]+)/);if(mFee)item.deptServiceFee=num(mFee[1]);const mCol=t1.match(/已收款[^：:]*[：:]\\s*([\\d,]+)/);if(mCol)item.cumCollectedAmount=num(mCol[1]);const mPm=t1.match(/主辦工程師[：:]\\s*([^<\\s]+)/);if(mPm)item.pmName=mPm[1].trim();const mPay=t1.match(/委外應付成本([\\d,]+)元/);if(mPay)item.outsourcingPayable=num(mPay[1]);const d1=new DOMParser().parseFromString(t1,'text/html');d1.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td,th')].map(x=>x.textContent.trim());if(c[0]==='總計'){item.cumActualCost=num(c[4]);item.budgetAmount=num(c[6]);const p=num(c[8]);if(p>0)item.actualProgress=p/100;}else if(c[0]&&c[0].includes('人員薪資')&&!c[0].includes('業務推廣')){item.costSalary=num(c[4]);}else if(c[0]&&c[0].includes('配合工作費')){item.costSupport=num(c[4]);}else if(c[0]==='間接成本'){item.costIndirect=num(c[4]);}});}catch(e){}}if(t2){try{const d2=new DOMParser().parseFromString(t2,'text/html');d2.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td,th')].map(x=>x.textContent.trim());if(c[0]==='合計'&&!item.cumBilledAmount){item.cumBilledAmount=num(c[2]);if(num(c[5])>0)item.cumCollectedAmount=num(c[5]);}});}catch(e){}}if(t3){try{const d3=new DOMParser().parseFromString(t3,'text/html');let est=0,paid=0,est03=0,paid03=0,est08=0,paid08=0;d3.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td')].map(x=>x.textContent.trim());if(c.length===6&&/^[\\d,]+$/.test(c[3]||'')){const eVal=num(c[3]),pVal=num(c[4]);est+=eVal;paid+=pVal;const lbl=c[0]||'';if(lbl.startsWith('03')&&!lbl.includes('派遣')){est03+=eVal;paid03+=pVal;}else if(lbl.startsWith('08')&&!lbl.includes('定期')&&!lbl.includes('顧問')&&!lbl.includes('工讀')){est08+=eVal;paid08+=pVal;}}});if(est>0)item.outsourcingEstSettlement=est;if(paid>0)item.outsourcingPaid=paid;item.outsourcingEst03=est03;item.outsourcingPaid03=paid03;item.outsourcingEst08=est08;item.outsourcingPaid08=paid08;}catch(e){}}if(t4){try{const d4=new DOMParser().parseFromString(t4,'text/html');let feeRef=item.deptServiceFee||0;const costBase=item.budgetAmount||feeRef;const ymMap={};d4.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td')].map(x=>x.textContent.trim());const ym=(c[0]||'').replace(/\\s+/g,'');if(c.length>=8&&/^\\d{3}\\/\\d{2}$/.test(ym)){const off=(c.length===12||c.length===8)?0:1;if(off===1&&num(c[1])>1000)feeRef=num(c[1]);const recPct=num(c[1+off]);const actPct=num(c[3+off]);const costPct=num(c[7+off]);ymMap[ym]={recPct,costPct};if(recPct>0)item.customRecognizedProgress=recPct/100;if(actPct>0||recPct>0||costPct>0)item.dataYm=ym;if(ym==='${prevRocDec}'){if(recPct>0&&feeRef>0)item.prevYearCumRecognized=Math.round(feeRef*(recPct/100));if(costPct>0&&(costBase||feeRef)>0)item.prevYearCumCost=Math.round((costBase||feeRef)*(costPct/100));}}});if(item.dataYm&&feeRef>0){const pts=item.dataYm.split('/');const py=Number(pts[0])-1;const p2=Number(pts[0])-2;const prevSame=py+'/'+pts[1];const prev2Dec=p2+'/12';item.prevYearSameMonthYm=prevSame;if(ymMap[prevSame]){const bRec=(ymMap[prev2Dec]&&ymMap[prev2Dec].recPct)||0;const bCost=(ymMap[prev2Dec]&&ymMap[prev2Dec].costPct)||0;const yRec=feeRef*((ymMap[prevSame].recPct-bRec)/100);const yCost=(costBase||feeRef)*((ymMap[prevSame].costPct-bCost)/100);item.prevYearSameMonthProfit=Math.round(yRec-yCost);}else{item.prevYearSameMonthProfit=0;}}}catch(e){}}done++;box.textContent='正在擷取控管計畫 ('+done+'/'+list.length+')...';return item;}));const b64=btoa(unescape(encodeURIComponent(JSON.stringify({projects:out}))));const targetUrl='${appOrigin}/#sync_proj='+encodeURIComponent(b64);openTarget(targetUrl,'已擷取 '+out.length+' 個計畫，正在自動開啟公文小老師安全寫入...','已擷取 '+out.length+' 個計畫，但瀏覽器阻擋了自動開啟分頁，請點擊下方按鈕完成安全寫入：','前往公文小老師完成寫入 ↗');})();`;
+  const script = `(async()=>{if(!location.hostname.includes('ceci.com.tw')){alert('請先開啟公司內網 ona.ceci.com.tw（例如計畫名單頁）再點擊此書籤！');return;}const box=document.createElement('div');box.style.cssText='position:fixed;top:16px;right:16px;z-index:999999;background:#141413;color:#f4f3ee;padding:14px 18px;border-radius:10px;font:13px/1.6 sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35);max-width:380px;border:1px solid #34d399;';box.textContent='正在擷取控管計畫資料...';document.body.appendChild(box);const num=s=>Number(String(s||'').replace(/[^0-9.-]/g,''))||0;const txt=u=>fetch(u,{credentials:'include'}).then(r=>r.text()).catch(()=>'');const openTarget=(url,doneMsg,blockMsg,btnText)=>{const w=window.open(url,'_blank');if(w&&!w.closed){box.textContent=doneMsg;setTimeout(()=>box.remove(),4000);return;}box.style.border='1px solid #f59e0b';box.textContent='';const p=document.createElement('div');p.textContent=blockMsg;p.style.marginBottom='10px';const row=document.createElement('div');row.style.cssText='display:flex;gap:8px;align-items:center;flex-wrap:wrap;';const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';a.textContent=btnText;a.style.cssText='background:#10b981;color:#fff;padding:6px 12px;border-radius:6px;text-decoration:none;font-weight:600;display:inline-block;';a.addEventListener('click',()=>setTimeout(()=>box.remove(),800));const btn=document.createElement('button');btn.type='button';btn.textContent='關閉';btn.style.cssText='background:#292524;color:#e7e5e4;border:1px solid #57534e;padding:6px 10px;border-radius:6px;cursor:pointer;';btn.addEventListener('click',()=>box.remove());row.appendChild(a);row.appendChild(btn);box.appendChild(p);box.appendChild(row);};const list=${JSON.stringify(fallbackTargets)};let done=0;const out=await Promise.all(list.map(async no=>{const item={projNo:no};const [t1,t2,t3,t4]=await Promise.all([txt('/Application/PJM/IncomeAndCost/ProjIncomeAndCost/ProjectCost/Index?ProjNo='+no),txt('/Application/PJM/IncomeAndCost/ProjIncomeAndCost/ProjectIncome/Index?ProjNo='+no),txt('/Application/FNE/Outsourcing/OutsourcingPayment.aspx?strPjNo='+no+'IS'),txt('/SheetLayout/ProjMonthlyRpt/ProgressesView.aspx?ProjNo='+no+'&DeptCode=IS')]);if(t1){try{const mName=t1.match(new RegExp('計畫[：:]\\\\s*'+no+'\\\\s+([^<\\r\\n]+)'));if(mName)item.projName=mName[1].trim();const mFee=t1.match(/服務費[：:]\\s*([\\d,]+)/);if(mFee)item.deptServiceFee=num(mFee[1]);const mCol=t1.match(/已收款[^：:]*[：:]\\s*([\\d,]+)/);if(mCol)item.cumCollectedAmount=num(mCol[1]);const mPm=t1.match(/主辦工程師[：:]\\s*([^<\\s]+)/);if(mPm)item.pmName=mPm[1].trim();const mPay=t1.match(/委外應付成本([\\d,]+)元/);if(mPay)item.outsourcingPayable=num(mPay[1]);const d1=new DOMParser().parseFromString(t1,'text/html');d1.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td,th')].map(x=>x.textContent.trim());if(c[0]==='總計'){item.cumActualCost=num(c[4]);item.budgetAmount=num(c[6]);const p=num(c[8]);if(p>0)item.actualProgress=p/100;}else if(c[0]&&c[0].includes('人員薪資')&&!c[0].includes('業務推廣')){item.costSalary=num(c[4]);}else if(c[0]&&c[0].includes('配合工作費')){item.costSupport=num(c[4]);}else if(c[0]==='間接成本'){item.costIndirect=num(c[4]);}});}catch(e){}}if(t2){try{const d2=new DOMParser().parseFromString(t2,'text/html');d2.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td,th')].map(x=>x.textContent.trim());if(c[0]==='合計'&&!item.cumBilledAmount){item.cumBilledAmount=num(c[2]);if(num(c[5])>0)item.cumCollectedAmount=num(c[5]);}});}catch(e){}}if(t3){try{const d3=new DOMParser().parseFromString(t3,'text/html');let est=0,paid=0,est03=0,paid03=0,est08=0,paid08=0;d3.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td')].map(x=>x.textContent.trim());if(c.length===6&&/^[\\d,]+$/.test(c[3]||'')){const eVal=num(c[3]),pVal=num(c[4]);est+=eVal;paid+=pVal;const lbl=c[0]||'';if(lbl.startsWith('03')&&!lbl.includes('派遣')){est03+=eVal;paid03+=pVal;}else if(lbl.startsWith('08')&&!lbl.includes('定期')&&!lbl.includes('顧問')&&!lbl.includes('工讀')){est08+=eVal;paid08+=pVal;}}});if(est>0)item.outsourcingEstSettlement=est;if(paid>0)item.outsourcingPaid=paid;item.outsourcingEst03=est03;item.outsourcingPaid03=paid03;item.outsourcingEst08=est08;item.outsourcingPaid08=paid08;}catch(e){}}if(t4){try{const d4=new DOMParser().parseFromString(t4,'text/html');let feeRef=item.deptServiceFee||0;const costBase=item.budgetAmount||feeRef;const ymMap={};d4.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td')].map(x=>x.textContent.trim());const ym=(c[0]||'').replace(/\\s+/g,'');if(c.length>=8&&/^\\d{3}\\/\\d{2}$/.test(ym)){const off=(c.length===12||c.length===8)?0:1;if(off===1&&num(c[1])>1000)feeRef=num(c[1]);const recPct=num(c[1+off]);const actPct=num(c[3+off]);const costPct=num(c[7+off]);ymMap[ym]={recPct,actPct,costPct,fee:feeRef};if(recPct>0)item.customRecognizedProgress=recPct/100;if(actPct>0||recPct>0||costPct>0)item.dataYm=ym;if(ym==='${prevRocDec}'){if(recPct>0&&feeRef>0)item.prevYearCumRecognized=Math.round(feeRef*(recPct/100));if(costPct>0&&(costBase||feeRef)>0)item.prevYearCumCost=Math.round((costBase||feeRef)*(costPct/100));}}});const ymKeys=Object.keys(ymMap).sort().reverse().slice(0,24);if(ymKeys.length>0){item.monthlyHistory=ymKeys.map(ym=>({ym,recPct:ymMap[ym].recPct,actPct:ymMap[ym].actPct,costPct:ymMap[ym].costPct,fee:ymMap[ym].fee||feeRef||0}));}if(item.dataYm&&feeRef>0){const pts=item.dataYm.split('/');const py=Number(pts[0])-1;const p2=Number(pts[0])-2;const prevSame=py+'/'+pts[1];const prev2Dec=p2+'/12';item.prevYearSameMonthYm=prevSame;if(ymMap[prevSame]){const bRec=(ymMap[prev2Dec]&&ymMap[prev2Dec].recPct)||0;const bCost=(ymMap[prev2Dec]&&ymMap[prev2Dec].costPct)||0;const yRec=feeRef*((ymMap[prevSame].recPct-bRec)/100);const yCost=(costBase||feeRef)*((ymMap[prevSame].costPct-bCost)/100);item.prevYearSameMonthProfit=Math.round(yRec-yCost);}else{item.prevYearSameMonthProfit=0;}}}catch(e){}}done++;box.textContent='正在擷取控管計畫 ('+done+'/'+list.length+')...';return item;}));const b64=btoa(unescape(encodeURIComponent(JSON.stringify({projects:out}))));const targetUrl='${appOrigin}/#sync_proj='+encodeURIComponent(b64);openTarget(targetUrl,'已擷取 '+out.length+' 個計畫（含歷月進度），正在自動開啟公文小老師安全寫入...','已擷取 '+out.length+' 個計畫，但瀏覽器阻擋了自動開啟分頁，請點擊下方按鈕完成安全寫入：','前往公文小老師完成寫入 ↗');})();`;
 
   return `javascript:${encodeURIComponent(script)}`;
 }
@@ -1119,6 +1188,7 @@ function exportProjectsCsv() {
     '實際計畫進度(%)',
     '認列進度(%)',
     '年度認列金額',
+    '前月認列差',
     '年度實耗成本',
     '累計已請款',
     '年度達成值',
@@ -1129,6 +1199,7 @@ function exportProjectsCsv() {
   ];
   const rows = cachedProjects.map(p => {
     const c = calculateBR208(p, cachedSettings);
+    const mom = computeMomRecognized(p, c);
     return [
       p.projNo,
       p.projName,
@@ -1138,6 +1209,7 @@ function exportProjectsCsv() {
       (c.N * 100).toFixed(2),
       (c.M * 100).toFixed(2),
       Math.round(c.F),
+      mom.hasPrev ? Math.round(mom.diff) : '',
       Math.round(c.yearTotalCost),
       Math.round(c.J),
       Math.round(c.K),
@@ -1162,6 +1234,188 @@ function exportProjectsCsv() {
   showToast('已匯出計畫執行概況 CSV（可直接以 Excel 開啟）！');
 }
 
+function formatSafeChatText(rawText) {
+  const escaped = escapeHtml(String(rawText || ''));
+  return escaped
+    .replace(/\*\*(.+?)\*\*/g, '<strong class="font-semibold text-stone-900 dark:text-stone-50">$1</strong>')
+    .replace(/\n/g, '<br />');
+}
+
+function syncProjectChatContext() {
+  const isAdmin = appState.projectAccess?.role === 'admin';
+  const badgeEl = document.getElementById('project-chat-scope-badge');
+  const selectEl = document.getElementById('project-chat-focus-select');
+  const focusWrap = document.getElementById('project-chat-focus-wrap');
+  const chipsEl = document.getElementById('project-chat-quick-chips');
+
+  const activeProjects = cachedProjects.filter(p => p.status === 'active');
+  const list = activeProjects.length > 0 ? activeProjects : cachedProjects;
+
+  if (badgeEl) {
+    badgeEl.textContent = isAdmin
+      ? `權限：全組全部計畫（${cachedProjects.length} 案，可跨案比較）`
+      : list.length > 0
+        ? `權限：僅限 ${list.map(p => p.projNo).join('、')}`
+        : '權限：尚無授權計畫';
+  }
+
+  if (selectEl) {
+    const validNos = new Set(cachedProjects.map(p => p.projNo));
+    if (projectChatFocusProjNo && !validNos.has(projectChatFocusProjNo)) {
+      projectChatFocusProjNo = '';
+    }
+    if (cachedProjects.length === 1) {
+      projectChatFocusProjNo = cachedProjects[0].projNo;
+      if (focusWrap) focusWrap.classList.add('hidden');
+    } else {
+      if (focusWrap) focusWrap.classList.remove('hidden');
+      selectEl.innerHTML = [
+        `<option value="">全部授權計畫（${cachedProjects.length} 案）</option>`,
+        ...cachedProjects.map(
+          p => `<option value="${escapeHtml(p.projNo)}">${escapeHtml(p.projNo)} ${escapeHtml((p.projName || '').slice(0, 18))}</option>`
+        )
+      ].join('');
+      selectEl.value = projectChatFocusProjNo;
+    }
+  }
+
+  if (chipsEl) {
+    const chips = isAdmin
+      ? [
+          '本月哪幾案前月認列差變化最大？',
+          '全組目前各案卡在哪些 BR208 瓶頸？',
+          '距離年度達成值目標還差多少？'
+        ]
+      : [
+          '為什麼本月認列金額與前月有差異？',
+          '目前認列瓶頸卡在哪一關，怎麼改善？',
+          '如果本月再請款 500 萬，認列會增加多少？'
+        ];
+    chipsEl.innerHTML = chips
+      .map(
+        text =>
+          `<button type="button" data-project-chat-chip="${escapeHtml(text)}" class="px-2 py-1 rounded-full border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-stone-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 text-xs text-emerald-800 dark:text-emerald-300 transition">${escapeHtml(text)}</button>`
+      )
+      .join('');
+  }
+
+  renderProjectChatMessages();
+}
+
+function renderProjectChatMessages() {
+  const listEl = document.getElementById('project-chat-messages');
+  if (!listEl) return;
+
+  if (projectChatHistory.length === 0 && !projectChatBusy) {
+    const isAdmin = appState.projectAccess?.role === 'admin';
+    listEl.innerHTML = `
+      <div class="p-3 rounded-lg bg-emerald-50/60 dark:bg-emerald-950/25 border border-emerald-200/70 dark:border-emerald-800/60 text-[0.8125rem] text-stone-700 dark:text-stone-300 leading-relaxed space-y-1.5">
+        <div class="font-semibold text-emerald-900 dark:text-emerald-200">👋 您好，我是計畫執行 AI 問答助手</div>
+        <p>${isAdmin ? '您目前以「總控管理員」身分登入，可詢問任一控管計畫或進行全組跨案比較。' : '系統已依您的登入身分鎖定授權範圍，僅會根據您負責的計畫數據回覆，無法查詢其他計畫。'}</p>
+        <p class="text-xs text-stone-600 dark:text-stone-400">可點擊上方快問按鈕，或直接輸入例如：「為什麼本月認列比上月少？」、「再請款 500 萬能多認列多少？」</p>
+      </div>
+    `;
+    return;
+  }
+
+  const bubbles = projectChatHistory
+    .map(msg => {
+      if (msg.role === 'user') {
+        return `
+          <div class="flex justify-end">
+            <div class="max-w-[85%] px-3 py-2 rounded-2xl rounded-tr-sm bg-brand-600 text-white text-[0.8125rem] leading-relaxed whitespace-pre-wrap">${escapeHtml(msg.text)}</div>
+          </div>
+        `;
+      }
+      const badge = msg.meta
+        ? `<div class="mt-1.5 text-[0.6875rem] text-stone-500 dark:text-stone-400 font-mono">${escapeHtml(msg.meta)}</div>`
+        : '';
+      return `
+        <div class="flex justify-start">
+          <div class="max-w-[92%] px-3 py-2 rounded-2xl rounded-tl-sm bg-stone-100 dark:bg-stone-800/90 border border-stone-200/70 dark:border-stone-700 text-stone-800 dark:text-stone-100 text-[0.8125rem] leading-relaxed">
+            <div>${formatSafeChatText(msg.text)}</div>
+            ${badge}
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  const loadingHtml = projectChatBusy
+    ? `
+      <div class="flex justify-start">
+        <div class="px-3 py-2 rounded-2xl rounded-tl-sm bg-stone-100 dark:bg-stone-800 border border-stone-200/70 dark:border-stone-700 text-xs text-stone-600 dark:text-stone-300">
+          正在分析授權計畫數據與 BR208 公式...
+        </div>
+      </div>
+    `
+    : '';
+
+  listEl.innerHTML = bubbles + loadingHtml;
+  listEl.scrollTop = listEl.scrollHeight;
+}
+
+async function sendProjectChatMessage(rawQuestion) {
+  const question = String(rawQuestion || '').trim();
+  if (!question || projectChatBusy) return;
+
+  const inputEl = document.getElementById('project-chat-input');
+  const sendBtn = document.getElementById('btn-send-project-chat');
+  const historyPayload = projectChatHistory
+    .slice(-6)
+    .map(m => ({ role: m.role, text: m.text }));
+
+  projectChatHistory.push({ role: 'user', text: question });
+  projectChatBusy = true;
+  if (inputEl) inputEl.value = '';
+  if (inputEl) inputEl.disabled = true;
+  if (sendBtn) sendBtn.disabled = true;
+  renderProjectChatMessages();
+
+  try {
+    const model = document.getElementById('model-selector')?.value || 'gemini-3.5-flash-lite';
+    const res = await fetch(`${PROXY_BASE_URL}/api/projects/chat`, {
+      method: 'POST',
+      headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        question,
+        focusProjNo: projectChatFocusProjNo,
+        history: historyPayload,
+        model
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      projectChatHistory.push({
+        role: 'model',
+        text: data?.error || `查詢失敗（${res.status}），請稍後再試。`,
+        meta: '系統提示'
+      });
+    } else {
+      const metaLabel = data.usedModel === 'policy-guard'
+        ? '權限守衛攔截（未呼叫 AI）'
+        : `模型：${data.usedModel || model}`;
+      projectChatHistory.push({
+        role: 'model',
+        text: data.answer || '未取得回覆內容',
+        meta: metaLabel
+      });
+    }
+  } catch {
+    projectChatHistory.push({
+      role: 'model',
+      text: '連線異常，無法取得 AI 回覆，請稍後重試。',
+      meta: '系統提示'
+    });
+  } finally {
+    projectChatBusy = false;
+    if (inputEl) inputEl.disabled = false;
+    if (sendBtn) sendBtn.disabled = false;
+    renderProjectChatMessages();
+    inputEl?.focus();
+  }
+}
+
 export function bindProjectsEvents() {
   document.getElementById('projects-dashboard-body')?.addEventListener('click', e => {
     const sortBtn = e.target.closest('[data-sort-proj]');
@@ -1171,7 +1425,7 @@ export function bindProjectsEvents() {
         projSortDir = projSortDir === 'asc' ? 'desc' : 'asc';
       } else {
         projSortCol = col;
-        projSortDir = 'asc';
+        projSortDir = col === 'momDiff' ? 'desc' : 'asc';
       }
       renderProjectsDashboard();
       return;
@@ -1182,9 +1436,48 @@ export function bindProjectsEvents() {
     const proj = cachedProjects.find(p => p.projNo === row.dataset.openProject);
     if (proj) {
       selectedProjNo = proj.projNo;
+      const drawer = document.getElementById('project-chat-drawer');
+      if (drawer && !drawer.classList.contains('hidden')) {
+        projectChatFocusProjNo = proj.projNo;
+      }
       renderProjectsDashboard();
       const panel = document.getElementById('project-detail-panel');
       panel?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  });
+
+  // Project AI Chat Drawer controls
+  const chatDrawer = document.getElementById('project-chat-drawer');
+  const openChatDrawer = () => {
+    if (!chatDrawer) return;
+    chatDrawer.classList.remove('hidden');
+    syncProjectChatContext();
+    document.getElementById('project-chat-input')?.focus();
+  };
+  const closeChatDrawer = () => chatDrawer?.classList.add('hidden');
+  document.getElementById('btn-open-project-chat')?.addEventListener('click', openChatDrawer);
+  document.getElementById('fab-project-chat')?.addEventListener('click', openChatDrawer);
+  document.getElementById('btn-close-project-chat')?.addEventListener('click', closeChatDrawer);
+  document.getElementById('btn-clear-project-chat')?.addEventListener('click', () => {
+    projectChatHistory = [];
+    renderProjectChatMessages();
+  });
+  document.getElementById('project-chat-focus-select')?.addEventListener('change', e => {
+    projectChatFocusProjNo = String(e.target.value || '').trim();
+  });
+  document.getElementById('project-chat-quick-chips')?.addEventListener('click', e => {
+    const chip = e.target.closest('[data-project-chat-chip]');
+    if (!chip) return;
+    sendProjectChatMessage(chip.dataset.projectChatChip || '');
+  });
+  document.getElementById('form-project-chat')?.addEventListener('submit', e => {
+    e.preventDefault();
+    sendProjectChatMessage(document.getElementById('project-chat-input')?.value || '');
+  });
+  document.getElementById('project-chat-input')?.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      sendProjectChatMessage(e.target.value || '');
     }
   });
 

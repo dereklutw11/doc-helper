@@ -243,7 +243,7 @@ async function main() {
         return route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ role: 'admin', canViewWork: false, canViewProjects: false, canManagePermissions: true })
+          body: JSON.stringify({ role: 'admin', canViewWork: false, canViewProjects: true, canManagePermissions: true })
         });
       }
       if (reqUrl.includes('/api/permissions') && method === 'GET') {
@@ -406,11 +406,88 @@ async function main() {
           })
         });
       }
+      if (reqUrl.includes('/api/projects/chat') && method === 'POST') {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            answer: '經查 **13120** 本月累計認列較上月增加 300.0 萬元，目前認列瓶頸為「卡在成本指定」。',
+            usedModel: 'gemini-3.5-flash-lite',
+            keyTier: 'Free-Tier',
+            scope: { role: 'admin', projectNos: ['13120', '14124'] }
+          })
+        });
+      }
       if (reqUrl.includes('/api/projects') && !reqUrl.includes('/api/projects/me') && method === 'GET') {
         return route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ projects: [{ projNo: '14124' }] })
+          body: JSON.stringify({
+            role: 'admin',
+            usedHeadcount: 52,
+            settings: {
+              unitName: '營運管理組',
+              unitHeadcountLimit: 52,
+              unitMemberCount: 52,
+              br208ProfitCapRate: 0.35,
+              br208BaseProfitRate: 0.2,
+              annualProfitTarget: 50000000,
+              projectsLastSyncedAt: '2026-12-22T01:00:00.000Z'
+            },
+            unitMembers: [
+              { empNo: '60001', displayName: '鄭子玔', email: 'zheng@example.com' },
+              { empNo: '60006', displayName: '吳心琪', email: 'wu@example.com' }
+            ],
+            projects: [
+              {
+                projNo: '13120',
+                projName: '南迴安朔交控維運案',
+                pmName: '鄭子玔',
+                pmEmail: 'zheng@example.com',
+                status: 'active',
+                dataYm: '115/12',
+                headcount: 17,
+                deptServiceFee: 100000000,
+                budgetAmount: 80000000,
+                actualProgress: 0.5,
+                prevYearCumRecognized: 30000000,
+                cumActualCost: 32000000,
+                prevYearCumCost: 20000000,
+                outsourcingPayable: 2000000,
+                cumBilledAmount: 45000000,
+                cumCollectedAmount: 40000000,
+                customRecognizedProgress: 0.45,
+                monthlySnapshots: [
+                  { dataYm: '115/12', deptServiceFee: 100000000, recognizedProgress: 0.45, cumRecognizedAmount: 45000000, source: 'sync' },
+                  { dataYm: '115/11', deptServiceFee: 100000000, recognizedProgress: 0.42, cumRecognizedAmount: 42000000, source: 'progress_view' },
+                  { dataYm: '115/10', deptServiceFee: 100000000, recognizedProgress: 0.40, cumRecognizedAmount: 40000000, source: 'progress_view' }
+                ]
+              },
+              {
+                projNo: '14124',
+                projName: '蘇花路廊交控維運案',
+                pmName: '吳心琪',
+                pmEmail: 'wu@example.com',
+                status: 'active',
+                dataYm: '115/12',
+                headcount: 35,
+                deptServiceFee: 200000000,
+                budgetAmount: 150000000,
+                actualProgress: 0.3,
+                prevYearCumRecognized: 20000000,
+                cumActualCost: 40000000,
+                prevYearCumCost: 15000000,
+                outsourcingPayable: 5000000,
+                cumBilledAmount: 50000000,
+                cumCollectedAmount: 45000000,
+                customRecognizedProgress: 0.25,
+                monthlySnapshots: [
+                  { dataYm: '115/12', deptServiceFee: 200000000, recognizedProgress: 0.25, cumRecognizedAmount: 50000000, source: 'sync' },
+                  { dataYm: '115/11', deptServiceFee: 200000000, recognizedProgress: 0.255, cumRecognizedAmount: 51000000, source: 'progress_view' }
+                ]
+              }
+            ]
+          })
         });
       }
       if (reqUrl.includes('/api/history') && method === 'GET') {
@@ -903,18 +980,54 @@ async function main() {
     await page.waitForTimeout(150);
     console.log('PASS [5/6]: Permissions tab token usage (月/季/年), hidden Email toggle, sort & mobile zero-overflow');
 
-    // ─── Scenario 6: Clean CSP, runtime errors & assets ───
+    // ─── Scenario 6: Projects tab — 「前月認列差」column, sort, AI Chat drawer & 390px mobile zero-overflow ───
+    await page.click('#mode-btn-projects');
+    await page.waitForSelector('#projects-dashboard-body table tbody tr[data-open-project]', { timeout: 10000 });
+
+    const projTableText = await page.textContent('#projects-dashboard-body');
+    assert(projTableText.includes('前月認列差'), 'Expected 前月認列差 column header in Projects table');
+    assert(projTableText.includes('+300.0 萬'), 'Expected positive MoM diff +300.0 萬 for 13120');
+    assert(projTableText.includes('-100.0 萬'), 'Expected negative MoM diff -100.0 萬 for 14124');
+
+    // First click on momDiff sorts desc -> 13120 (+300.0 萬) first
+    await page.click('[data-sort-proj="momDiff"]');
+    await page.waitForTimeout(150);
+    const firstProjRowText = await page.locator('#projects-dashboard-body tbody tr').first().textContent();
+    assert(firstProjRowText.includes('13120'), `Expected 13120 first after sorting momDiff desc, got '${firstProjRowText}'`);
+
+    // Open AI Chat drawer & send quick-ask chip
+    await page.click('#btn-open-project-chat');
+    await page.waitForSelector('#project-chat-drawer:not(.hidden)', { timeout: 5000 });
+    assert((await page.textContent('#project-chat-scope-badge')).includes('全組全部計畫'), 'Expected admin scope badge in project chat drawer');
+    await page.locator('[data-project-chat-chip]').first().click();
+    await page.waitForTimeout(300);
+    assert((await page.textContent('#project-chat-messages')).includes('300.0 萬元'), 'Expected AI chat reply rendered in drawer');
+
+    // Mobile 390px overflow check with drawer open and closed
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(150);
+    const projDrawerOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert(projDrawerOverflow <= 0, `Expected 0px mobile overflow with project chat drawer open, got +${projDrawerOverflow}px`);
+    await page.click('#btn-close-project-chat');
+    await page.waitForTimeout(150);
+    const projOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert(projOverflow <= 0, `Expected 0px mobile overflow on Projects tab, got +${projOverflow}px`);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(150);
+    console.log('PASS [6/7]: Projects tab 前月認列差, sort, AI Chat drawer & mobile zero-overflow');
+
+    // ─── Scenario 7: Clean CSP, runtime errors & assets ───
     const domViolations = await page.evaluate(() => window.__cspViolations || []);
     for (const v of domViolations) cspViolations.push(v);
 
     if (cspViolations.length > 0 || pageErrors.length > 0 || failedAssets.length > 0) {
-      console.error('PASS [6/6] FAILED — CSP / runtime / asset issues detected:');
+      console.error('PASS [7/7] FAILED — CSP / runtime / asset issues detected:');
       if (cspViolations.length > 0) console.error('CSP violations:', JSON.stringify(cspViolations, null, 2));
       if (pageErrors.length > 0) console.error('Page errors:', JSON.stringify(pageErrors, null, 2));
       if (failedAssets.length > 0) console.error('Failed assets:', JSON.stringify(failedAssets, null, 2));
       process.exitCode = 1;
     } else {
-      console.log('PASS [6/6]: No CSP violations, uncaught JS errors, or failed CSS/JS/font assets detected.');
+      console.log('PASS [7/7]: No CSP violations, uncaught JS errors, or failed CSS/JS/font assets detected.');
     }
   } finally {
     if (browser) await browser.close();
