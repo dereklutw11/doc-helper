@@ -304,10 +304,19 @@ async function loadProjectSnapshotsMap(db, projNos) {
       .all();
 
     for (const row of results || []) {
+      const snap = mapSnapshotRow(row);
+      if (
+        snap.source === 'progress_view' &&
+        snap.actualProgress === 0 &&
+        snap.recognizedProgress === 0 &&
+        snap.costProgress === 0
+      ) {
+        continue;
+      }
       const no = String(row.proj_no || '').toUpperCase();
       if (!map.has(no)) map.set(no, []);
       const list = map.get(no);
-      if (list.length < 24) list.push(mapSnapshotRow(row));
+      if (list.length < 24) list.push(snap);
     }
   } catch {
     return map;
@@ -720,10 +729,42 @@ export async function handleProjectsRequest(request, env, corsHeaders, user, ctx
         .first();
       const mergedFee = toNum(mergedProj?.dept_service_fee);
       const mergedBudget = toNum(mergedProj?.budget_amount) || mergedFee;
+      const maxActualYm = ROC_YM_REGEX.test(String(mergedProj?.data_ym || '').trim())
+        ? String(mergedProj.data_ym).trim()
+        : '';
+
+      // 清理先前誤存之未來空白月份（progress_view）
+      try {
+        if (maxActualYm) {
+          await env.DB.prepare(
+            "DELETE FROM project_monthly_snapshots WHERE proj_no = ? AND source = 'progress_view' AND data_ym > ?"
+          )
+            .bind(projNo, maxActualYm)
+            .run();
+        } else {
+          await env.DB.prepare(
+            "DELETE FROM project_monthly_snapshots WHERE proj_no = ? AND source = 'progress_view'"
+          )
+            .bind(projNo)
+            .run();
+        }
+      } catch {
+        // 忽略尚未建立快照表之情況
+      }
+
+      let curHistoryEntry = null;
       if (Array.isArray(item.monthlyHistory)) {
         const validHistory = item.monthlyHistory
-          .filter(h => h && ROC_YM_REGEX.test(String(h.ym || '').trim()))
+          .filter(h => {
+            if (!h) return false;
+            const ym = String(h.ym || '').trim();
+            if (!ROC_YM_REGEX.test(ym)) return false;
+            if (maxActualYm && ym > maxActualYm) return false;
+            return toNum(h.recPct) > 0 || toNum(h.actPct) > 0 || toNum(h.costPct) > 0;
+          })
+          .sort((a, b) => String(b.ym).localeCompare(String(a.ym)))
           .slice(0, 24);
+        curHistoryEntry = validHistory.find(h => String(h.ym).trim() === maxActualYm) || null;
         for (const h of validHistory) {
           const recPct = Math.max(0, Math.min(1, toNum(h.recPct) / 100));
           const actPct = Math.max(0, Math.min(1, toNum(h.actPct) / 100));
@@ -743,20 +784,26 @@ export async function handleProjectsRequest(request, env, corsHeaders, user, ctx
           });
         }
       }
-      if (mergedProj && ROC_YM_REGEX.test(String(mergedProj.data_ym || '').trim())) {
+      if (mergedProj && maxActualYm) {
         const recProg =
           mergedProj.custom_recognized_progress !== null && mergedProj.custom_recognized_progress !== undefined
             ? toNum(mergedProj.custom_recognized_progress)
             : toNum(mergedProj.actual_progress);
         const cumCostTotal = toNum(mergedProj.cum_actual_cost) + toNum(mergedProj.outsourcing_payable);
+        const curCostProg =
+          curHistoryEntry && toNum(curHistoryEntry.costPct) > 0
+            ? Math.max(0, Math.min(1, toNum(curHistoryEntry.costPct) / 100))
+            : mergedBudget > 0
+              ? cumCostTotal / mergedBudget
+              : 0;
         await upsertProjectMonthlySnapshot(env.DB, {
           projNo,
-          dataYm: String(mergedProj.data_ym).trim(),
+          dataYm: maxActualYm,
           deptServiceFee: mergedFee,
           budgetAmount: mergedBudget,
           actualProgress: toNum(mergedProj.actual_progress),
           recognizedProgress: recProg,
-          costProgress: mergedBudget > 0 ? cumCostTotal / mergedBudget : 0,
+          costProgress: curCostProg,
           cumRecognizedAmount: Math.round(mergedFee * recProg),
           cumActualCost: toNum(mergedProj.cum_actual_cost),
           outsourcingPayable: toNum(mergedProj.outsourcing_payable),

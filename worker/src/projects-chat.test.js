@@ -47,9 +47,10 @@ const MOCK_PROJECTS = [
 function createSnapshotsMap() {
   const map = new Map();
   map.set('13120', [
-    { dataYm: '115/12', deptServiceFee: 100_000_000, recognizedProgress: 0.45, cumRecognizedAmount: 45_000_000, source: 'sync' },
-    { dataYm: '115/11', deptServiceFee: 100_000_000, recognizedProgress: 0.46, cumRecognizedAmount: 46_000_000, source: 'progress_view' },
-    { dataYm: '115/10', deptServiceFee: 100_000_000, recognizedProgress: 0.42, cumRecognizedAmount: 42_000_000, source: 'progress_view' }
+    { dataYm: '115/12', deptServiceFee: 100_000_000, budgetAmount: 80_000_000, recognizedProgress: 0.45, costProgress: 0.425, cumRecognizedAmount: 45_000_000, cumActualCost: 32_000_000, outsourcingPayable: 2_000_000, source: 'sync' },
+    { dataYm: '115/11', deptServiceFee: 100_000_000, budgetAmount: 80_000_000, recognizedProgress: 0.46, costProgress: 0.41, cumRecognizedAmount: 46_000_000, source: 'progress_view' },
+    { dataYm: '115/10', deptServiceFee: 100_000_000, budgetAmount: 80_000_000, recognizedProgress: 0.42, costProgress: 0.39, cumRecognizedAmount: 42_000_000, source: 'progress_view' },
+    { dataYm: '116/06', deptServiceFee: 100_000_000, budgetAmount: 80_000_000, recognizedProgress: 0, actualProgress: 0, costProgress: 0, source: 'progress_view' }
   ]);
   map.set('14124', [
     { dataYm: '115/12', deptServiceFee: 200_000_000, recognizedProgress: 0.25, cumRecognizedAmount: 50_000_000, source: 'sync' },
@@ -63,7 +64,7 @@ describe('Projects BR208 Server & RBAC AI Chat', () => {
     vi.restoreAllMocks();
   });
 
-  it('computes BR208 metrics and MoM recognized delta accurately', () => {
+  it('computes BR208 metrics and MoM profit delta accurately while ignoring future empty snapshots', () => {
     const snaps = createSnapshotsMap().get('13120');
     const calc = calculateBR208Server(MOCK_PROJECTS[0], { br208ProfitCapRate: 0.35, br208BaseProfitRate: 0.2 }, snaps);
 
@@ -73,6 +74,18 @@ describe('Projects BR208 Server & RBAC AI Chat', () => {
     expect(calc.momRecognizedDiff).toBe(-1_000_000); // 4500萬 - 4600萬 = -100萬
     expect(calc.prevMonthGain).toBe(4_000_000);      // 4600萬 - 4200萬 = +400萬
     expect(calc.momVelocityDiff).toBe(-5_000_000);   // -100萬 - 400萬 = -500萬
+    // progress_view apples-to-apples: 100M*(0.45-0.46) - 80M*(0.425-0.41) = -1M - 1.2M = -2.2M
+    expect(calc.momProfitBasis).toBe('progress_view');
+    expect(calc.momProfitDiff).toBe(-2_200_000);
+
+    // exact_snapshot comparison when previous month is full sync
+    const exactCalc = calculateBR208Server(MOCK_PROJECTS[0], { br208ProfitCapRate: 0.35, br208BaseProfitRate: 0.2 }, [
+      { dataYm: '115/12', deptServiceFee: 100_000_000, recognizedProgress: 0.45, cumRecognizedAmount: 45_000_000, cumActualCost: 32_000_000, outsourcingPayable: 2_000_000, source: 'sync' },
+      { dataYm: '115/11', deptServiceFee: 100_000_000, recognizedProgress: 0.42, cumRecognizedAmount: 42_000_000, cumActualCost: 30_000_000, outsourcingPayable: 2_000_000, source: 'sync' }
+    ]);
+    expect(exactCalc.momProfitBasis).toBe('exact_snapshot');
+    // cumK = 45M - 34M = 11M; prevCumK = 42M - 32M = 10M; diff = +1M
+    expect(exactCalc.momProfitDiff).toBe(1_000_000);
   });
 
   it('detects unauthorized project numbers for PMs but allows Admin', () => {

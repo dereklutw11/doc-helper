@@ -3,7 +3,9 @@ import {
   computeTaskAlertStage,
   countBusinessDaysBetween,
   handleWorkRequest,
+  isTeamsEligibleEmail,
   resolveSupervisorsForTask,
+  resolveUrgentTierRecipients,
   sendTeamsDueReminder
 } from './work.js';
 
@@ -192,7 +194,7 @@ function createMockWorkDB({ tasks = [], members = [], settings = {} } = {}) {
     return stmt;
   };
 
-  return { prepare, _tasks: tasks, _logs: logs };
+  return { prepare, _tasks: tasks, _logs: logs, _settingsMap: settingsMap };
 }
 
 describe('Work Teams 1-on-1 DM, 3-Stage Alerts & Intranet Source Tracking', () => {
@@ -768,5 +770,125 @@ describe('Work Teams 1-on-1 DM, 3-Stage Alerts & Intranet Source Tracking', () =
     );
     expect(rPeDel.status).toBe(200);
     expect(db._tasks.some(t => t.id === 2)).toBe(false);
+  });
+
+  it('filters non-CECI emails from Teams 1-on-1 DM and records cron lastRun summary', async () => {
+    expect(isTeamsEligibleEmail('alice@ceci.com.tw')).toBe(true);
+    expect(isTeamsEligibleEmail('lizi14024@gmail.com')).toBe(false);
+    expect(isTeamsEligibleEmail('invalid-email')).toBe(false);
+
+    const sent = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url, init) => {
+        sent.push(JSON.parse(init.body));
+        return new Response('ok', { status: 200 });
+      })
+    );
+
+    const now = new Date('2026-12-23T00:30:00.000Z'); // 08:30 UTC+8
+    const db = createMockWorkDB({
+      members: [
+        ...sampleMembers,
+        { email: 'ext@gmail.com', display_name: '外部帳號', is_in_unit: 1, org_level: 'engineer', work_project_scope: '["14124"]', work_specialty: '["機電"]' }
+      ],
+      tasks: [
+        {
+          id: 32,
+          project_group: '14124 蘇花',
+          specialty: '機電',
+          subsystem: '照明',
+          title: '急件測試',
+          assignee_email: 'ext@gmail.com',
+          assignee_name: '外部帳號',
+          deputy_email: 'dep@ceci.com.tw',
+          deputy_name: '代理人乙',
+          status: 'in_progress',
+          due_date: '2026-12-24',
+          created_at: '2026-12-22T01:00:00.000Z',
+          updated_at: '2026-12-22T01:00:00.000Z'
+        }
+      ],
+      settings: {
+        work_stage1_days: '5',
+        work_stage2_days: '3',
+        work_stage3_days: '1'
+      }
+    });
+
+    const result = await sendTeamsDueReminder(
+      { DB: db, ADMIN_EMAILS: 'admin_extra@ceci.com.tw' },
+      { isTest: false, nowDate: now, triggerSource: 'cron' }
+    );
+
+    expect(result.ok).toBe(true);
+    expect(result.skippedExternalCount).toBe(1);
+    expect(sent.some(m => m.recipientEmail === 'ext@gmail.com')).toBe(false);
+    expect(sent.some(m => m.recipientEmail === 'dep@ceci.com.tw')).toBe(true);
+    expect(sent.some(m => m.recipientEmail === 'pe@ceci.com.tw')).toBe(true);
+    expect(sent.some(m => m.recipientEmail === 'pm@ceci.com.tw')).toBe(true);
+    expect(sent.some(m => m.recipientEmail === 'mgr@ceci.com.tw')).toBe(true);
+    expect(sent.some(m => m.recipientEmail === 'admin_extra@ceci.com.tw')).toBe(true);
+
+    const lastRun = JSON.parse(db._settingsMap.get('work_teams_last_run') || '{}');
+    expect(lastRun.source).toBe('cron');
+    expect(lastRun.skippedExternalCount).toBe(1);
+    expect(lastRun.sentCount).toBe(5);
+  });
+
+  it('resolves urgent tiered recipients on create/assign based on remaining days', () => {
+    const now = new Date('2026-12-23T01:00:00.000Z'); // 2026-12-23 09:00 UTC+8
+    const settings = { stage1Days: 5, stage2Days: 3, stage3Days: 1 };
+    const baseTask = {
+      projectGroup: '14124 蘇花',
+      specialty: '機電',
+      assigneeEmail: 'eng@ceci.com.tw',
+      deputyEmail: 'dep@ceci.com.tw'
+    };
+
+    // 1 day left -> stage 3 -> ALL (eng, dep, pe, pm, mgr, admin)
+    const s3 = resolveUrgentTierRecipients(
+      { ...baseTask, dueDate: '2026-12-24' },
+      settings,
+      sampleMembers,
+      ['admin@ceci.com.tw'],
+      now
+    );
+    expect(s3.stage).toBe(3);
+    expect(s3.recipients).toEqual(
+      expect.arrayContaining([
+        'eng@ceci.com.tw',
+        'dep@ceci.com.tw',
+        'pe@ceci.com.tw',
+        'pm@ceci.com.tw',
+        'mgr@ceci.com.tw',
+        'admin@ceci.com.tw'
+      ])
+    );
+
+    // 2 days left -> stage 2 -> eng, dep, pe only
+    const s2 = resolveUrgentTierRecipients(
+      { ...baseTask, dueDate: '2026-12-25' },
+      settings,
+      sampleMembers,
+      ['admin@ceci.com.tw'],
+      now
+    );
+    expect(s2.stage).toBe(2);
+    expect(s2.recipients).toEqual(expect.arrayContaining(['eng@ceci.com.tw', 'dep@ceci.com.tw', 'pe@ceci.com.tw']));
+    expect(s2.recipients).not.toContain('pm@ceci.com.tw');
+    expect(s2.recipients).not.toContain('mgr@ceci.com.tw');
+
+    // 5 days left -> stage 1 -> eng, dep only
+    const s1 = resolveUrgentTierRecipients(
+      { ...baseTask, dueDate: '2026-12-28' },
+      settings,
+      sampleMembers,
+      ['admin@ceci.com.tw'],
+      now
+    );
+    expect(s1.stage).toBe(1);
+    expect(s1.recipients).toEqual(expect.arrayContaining(['eng@ceci.com.tw', 'dep@ceci.com.tw']));
+    expect(s1.recipients).not.toContain('pe@ceci.com.tw');
   });
 });

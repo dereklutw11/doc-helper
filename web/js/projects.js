@@ -228,13 +228,36 @@ function computeSnapCumRec(snap, fallbackFee) {
   return fee * (Number(snap?.recognizedProgress) || 0);
 }
 
-export function computeMomRecognized(proj, calc) {
-  const snaps = Array.isArray(proj?.monthlySnapshots)
-    ? [...proj.monthlySnapshots].filter(s => s?.dataYm).sort((a, b) => String(b.dataYm).localeCompare(String(a.dataYm)))
-    : [];
+export function computeMomProfit(proj, calc, baseCalc = calc) {
   const currentYm = String(proj?.dataYm || '').trim();
-  const prevIdx = currentYm
-    ? snaps.findIndex(s => String(s.dataYm) < currentYm)
+  const snaps = Array.isArray(proj?.monthlySnapshots)
+    ? [...proj.monthlySnapshots]
+        .filter(s => {
+          if (!s?.dataYm) return false;
+          const ym = String(s.dataYm).trim();
+          if (currentYm && ym > currentYm) return false;
+          if (
+            s.source === 'progress_view' &&
+            (Number(s.recognizedProgress) || 0) === 0 &&
+            (Number(s.actualProgress) || 0) === 0 &&
+            (Number(s.costProgress) || 0) === 0
+          ) {
+            return false;
+          }
+          return true;
+        })
+        .sort((a, b) => String(b.dataYm).localeCompare(String(a.dataYm)))
+    : [];
+
+  let refYm = currentYm;
+  const directCur = refYm ? snaps.find(s => String(s.dataYm) === refYm) : null;
+  if (directCur && (Number(directCur.recognizedProgress) || 0) === 0) {
+    const latestRec = snaps.find(s => (Number(s.recognizedProgress) || 0) > 0);
+    if (latestRec) refYm = String(latestRec.dataYm);
+  }
+  const curSnap = refYm ? snaps.find(s => String(s.dataYm) === refYm) : snaps[0] || null;
+  const prevIdx = refYm
+    ? snaps.findIndex(s => String(s.dataYm) < refYm)
     : snaps.length >= 2
       ? 1
       : -1;
@@ -243,33 +266,41 @@ export function computeMomRecognized(proj, calc) {
     return {
       hasPrev: false,
       prevYm: '',
-      prevCumRec: 0,
       diff: 0,
-      prevMonthGain: null,
-      momVelocityDiff: null,
-      tooltip: '尚未有前月快照，請點「一鍵同步」重拉 MIS 書籤以載入近 24 個月歷月進度'
+      tooltip: '尚未有前月快照，請點「一鍵同步」重拉 MIS 書籤以載入歷月進度'
     };
   }
 
-  const prev2Snap = snaps.find((s, idx) => idx > prevIdx && String(s.dataYm) < String(prevSnap.dataYm)) || null;
-  const prevCumRec = Math.round(computeSnapCumRec(prevSnap, calc.A));
-  const diff = Math.round(calc.cumRecognized - prevCumRec);
-  const prev2CumRec = prev2Snap ? Math.round(computeSnapCumRec(prev2Snap, calc.A)) : null;
-  const prevMonthGain = prev2CumRec !== null ? prevCumRec - prev2CumRec : null;
-  const momVelocityDiff = prevMonthGain !== null ? diff - prevMonthGain : null;
-
-  let tooltip = `本月 (${currentYm || '最新'}) 累計認列 NT$ ${formatMoney(calc.cumRecognized)} − 前月 (${prevSnap.dataYm}) 累計認列 NT$ ${formatMoney(prevCumRec)} = ${diff >= 0 ? '+' : ''}NT$ ${formatMoney(diff)}`;
-  if (prevMonthGain !== null && momVelocityDiff !== null) {
-    tooltip += `｜上月單月認列 ${prevMonthGain >= 0 ? '+' : ''}NT$ ${formatMoney(prevMonthGain)}（較上月單月 ${momVelocityDiff >= 0 ? '+' : ''}NT$ ${formatMoney(momVelocityDiff)}）`;
+  let diff = 0;
+  let tooltip = '';
+  if (prevSnap.source === 'sync' || prevSnap.source === 'manual') {
+    const prevCumRec = computeSnapCumRec(prevSnap, calc.A);
+    const prevCumCost = (Number(prevSnap.cumActualCost) || 0) + (Number(prevSnap.outsourcingPayable) || 0);
+    const prevCumK = Math.round(prevCumRec - prevCumCost);
+    diff = Math.round(calc.cumK - prevCumK);
+    tooltip = `完整月快照比對：本月 (${refYm || '最新'}) 累積達成值 NT$ ${formatMoney(calc.cumK)} − 前月 (${prevSnap.dataYm}) 累積達成值 NT$ ${formatMoney(prevCumK)} = ${diff >= 0 ? '+' : ''}NT$ ${formatMoney(diff)}`;
+  } else {
+    const fee = calc.A || Number(prevSnap.deptServiceFee) || 0;
+    const costBase = Number(proj.budgetAmount) || Number(prevSnap.budgetAmount) || fee;
+    const curRecPct = calc.M;
+    const baseCostPct =
+      curSnap && (Number(curSnap.costProgress) || 0) > 0
+        ? Number(curSnap.costProgress)
+        : costBase > 0
+          ? baseCalc.cumTotalCost / costBase
+          : 0;
+    const simExtraCostPct = costBase > 0 ? (calc.cumTotalCost - baseCalc.cumTotalCost) / costBase : 0;
+    const curCostPct = baseCostPct + simExtraCostPct;
+    const deltaRec = Math.round(fee * (curRecPct - (Number(prevSnap.recognizedProgress) || 0)));
+    const deltaCost = Math.round(costBase * (curCostPct - (Number(prevSnap.costProgress) || 0)));
+    diff = deltaRec - deltaCost;
+    tooltip = `月報進度表同口徑估算（${refYm || '最新'} 較前月 ${prevSnap.dataYm}）：認列變動 ${deltaRec >= 0 ? '+' : ''}NT$ ${formatMoney(deltaRec)} − 成本變動 ${deltaCost >= 0 ? '+' : ''}NT$ ${formatMoney(deltaCost)} = ${diff >= 0 ? '+' : ''}NT$ ${formatMoney(diff)}`;
   }
 
   return {
     hasPrev: true,
     prevYm: prevSnap.dataYm,
-    prevCumRec,
     diff,
-    prevMonthGain,
-    momVelocityDiff,
     tooltip
   };
 }
@@ -333,7 +364,7 @@ function renderProjectsDashboard() {
     const baseCalc = calculateBR208(p, cachedSettings);
     const ov = whatIfOverrides.get(p.projNo);
     const calc = ov ? calculateBR208(p, cachedSettings, { isWhatIf: true, ...ov }) : baseCalc;
-    const mom = computeMomRecognized(p, calc);
+    const mom = computeMomProfit(p, calc, baseCalc);
     return { proj: p, calc, baseCalc, mom, isSimulated: Boolean(ov) };
   });
 
@@ -478,10 +509,8 @@ function renderProjectsDashboard() {
         case 'A': return x.calc.A;
         case 'M': return x.calc.M;
         case 'F': return x.calc.F;
-        case 'momDiff': return x.mom.hasPrev ? x.mom.diff : -Infinity;
-        case 'yearTotalCost': return x.calc.yearTotalCost;
-        case 'K': return x.calc.K;
         case 'cumK': return x.calc.cumK;
+        case 'momProfitDiff': return x.mom.hasPrev ? x.mom.diff : -Infinity;
         case 'L': return x.calc.L;
         case 'bottleneck': return x.calc.bottleneck.label;
         default: return x.proj.projNo || '';
@@ -532,10 +561,10 @@ function renderProjectsDashboard() {
           <td class="py-2.5 px-2 text-right font-mono text-sm text-stone-700 dark:text-stone-200 whitespace-nowrap" title="NT$ ${formatMoney(calc.A)}">${formatWan(calc.A)}</td>
           <td class="py-2.5 px-2 text-right font-mono text-sm text-stone-700 dark:text-stone-200 whitespace-nowrap" title="${calc.hasCustom ? `MIS 最新實際認列 ${formatPct(calc.M)}（BR208 上限 ${formatPct(calc.M_cap)}）` : `尚未同步各類進度，暫採 BR208 上限 ${formatPct(calc.M_cap)}`}">${formatPct(calc.M)}</td>
           <td class="py-2.5 px-2 text-right font-mono text-sm text-stone-800 dark:text-stone-100 whitespace-nowrap" title="NT$ ${formatMoney(calc.F)}">${formatWan(calc.F)}</td>
-          <td class="py-2.5 px-2 text-right font-mono text-sm whitespace-nowrap tabular-nums" title="${escapeHtml(mom.tooltip)}">${momCellHtml}</td>
           <td class="py-2.5 px-2 text-right font-mono text-sm text-stone-700 dark:text-stone-200 whitespace-nowrap" title="NT$ ${formatMoney(calc.yearTotalCost)}">${formatWan(calc.yearTotalCost)}</td>
           <td class="py-2.5 px-2 text-right font-mono text-sm font-semibold whitespace-nowrap ${calc.K >= 0 ? 'text-brand-700 dark:text-brand-400' : 'text-rose-600 dark:text-rose-400'}" title="NT$ ${formatMoney(calc.K)}">${formatWan(calc.K)}</td>
           <td class="py-2.5 px-2 text-right font-mono text-sm font-semibold whitespace-nowrap ${calc.cumK >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}" title="NT$ ${formatMoney(calc.cumK)}">${formatWan(calc.cumK)}</td>
+          <td class="py-2.5 px-2 text-right font-mono text-sm whitespace-nowrap tabular-nums" title="${escapeHtml(mom.tooltip)}">${momCellHtml}</td>
           <td class="py-2.5 px-2 text-right font-mono text-sm whitespace-nowrap ${calc.L >= 0 ? 'text-stone-800 dark:text-stone-100' : 'text-rose-600 dark:text-rose-400'}" title="NT$ ${formatMoney(calc.L)}">${formatWan(calc.L)}</td>
           <td class="py-2.5 px-3 whitespace-nowrap">
             <span class="px-2 py-0.5 rounded-md text-xs font-semibold ${calc.bottleneck.cls}">${escapeHtml(calc.bottleneck.label)}</span>
@@ -559,10 +588,10 @@ function renderProjectsDashboard() {
             <th class="py-2.5 px-2 text-right">${projSortHeader('A', '部門服務費', true)}</th>
             <th class="py-2.5 px-2 text-right">${projSortHeader('M', '認列進度', true)}</th>
             <th class="py-2.5 px-2 text-right">${projSortHeader('F', '年度認列', true)}</th>
-            <th class="py-2.5 px-2 text-right whitespace-nowrap">${projSortHeader('momDiff', '前月認列差', true)}</th>
             <th class="py-2.5 px-2 text-right">${projSortHeader('yearTotalCost', '年度成本', true)}</th>
             <th class="py-2.5 px-2 text-right">${projSortHeader('K', '年度達成值', true)}</th>
             <th class="py-2.5 px-2 text-right">${projSortHeader('cumK', '累積達成值', true)}</th>
+            <th class="py-2.5 px-2 text-right whitespace-nowrap">${projSortHeader('momProfitDiff', '前月達成差', true)}</th>
             <th class="py-2.5 px-2 text-right">${projSortHeader('L', '人均獲利', true)}</th>
             <th class="py-2.5 px-3">${projSortHeader('bottleneck', '認列瓶頸')}</th>
           </tr>
@@ -1139,7 +1168,7 @@ export function buildMisSyncBookmarkletCode() {
   const appOrigin = window.location.origin;
 
   const prevRocDec = `${new Date().getFullYear() - 1911 - 1}/12`;
-  const script = `(async()=>{if(!location.hostname.includes('ceci.com.tw')){alert('請先開啟公司內網 ona.ceci.com.tw（例如計畫名單頁）再點擊此書籤！');return;}const box=document.createElement('div');box.style.cssText='position:fixed;top:16px;right:16px;z-index:999999;background:#141413;color:#f4f3ee;padding:14px 18px;border-radius:10px;font:13px/1.6 sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35);max-width:380px;border:1px solid #34d399;';box.textContent='正在擷取控管計畫資料...';document.body.appendChild(box);const num=s=>Number(String(s||'').replace(/[^0-9.-]/g,''))||0;const txt=u=>fetch(u,{credentials:'include'}).then(r=>r.text()).catch(()=>'');const openTarget=(url,doneMsg,blockMsg,btnText)=>{const w=window.open(url,'_blank');if(w&&!w.closed){box.textContent=doneMsg;setTimeout(()=>box.remove(),4000);return;}box.style.border='1px solid #f59e0b';box.textContent='';const p=document.createElement('div');p.textContent=blockMsg;p.style.marginBottom='10px';const row=document.createElement('div');row.style.cssText='display:flex;gap:8px;align-items:center;flex-wrap:wrap;';const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';a.textContent=btnText;a.style.cssText='background:#10b981;color:#fff;padding:6px 12px;border-radius:6px;text-decoration:none;font-weight:600;display:inline-block;';a.addEventListener('click',()=>setTimeout(()=>box.remove(),800));const btn=document.createElement('button');btn.type='button';btn.textContent='關閉';btn.style.cssText='background:#292524;color:#e7e5e4;border:1px solid #57534e;padding:6px 10px;border-radius:6px;cursor:pointer;';btn.addEventListener('click',()=>box.remove());row.appendChild(a);row.appendChild(btn);box.appendChild(p);box.appendChild(row);};const list=${JSON.stringify(fallbackTargets)};let done=0;const out=await Promise.all(list.map(async no=>{const item={projNo:no};const [t1,t2,t3,t4]=await Promise.all([txt('/Application/PJM/IncomeAndCost/ProjIncomeAndCost/ProjectCost/Index?ProjNo='+no),txt('/Application/PJM/IncomeAndCost/ProjIncomeAndCost/ProjectIncome/Index?ProjNo='+no),txt('/Application/FNE/Outsourcing/OutsourcingPayment.aspx?strPjNo='+no+'IS'),txt('/SheetLayout/ProjMonthlyRpt/ProgressesView.aspx?ProjNo='+no+'&DeptCode=IS')]);if(t1){try{const mName=t1.match(new RegExp('計畫[：:]\\\\s*'+no+'\\\\s+([^<\\r\\n]+)'));if(mName)item.projName=mName[1].trim();const mFee=t1.match(/服務費[：:]\\s*([\\d,]+)/);if(mFee)item.deptServiceFee=num(mFee[1]);const mCol=t1.match(/已收款[^：:]*[：:]\\s*([\\d,]+)/);if(mCol)item.cumCollectedAmount=num(mCol[1]);const mPm=t1.match(/主辦工程師[：:]\\s*([^<\\s]+)/);if(mPm)item.pmName=mPm[1].trim();const mPay=t1.match(/委外應付成本([\\d,]+)元/);if(mPay)item.outsourcingPayable=num(mPay[1]);const d1=new DOMParser().parseFromString(t1,'text/html');d1.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td,th')].map(x=>x.textContent.trim());if(c[0]==='總計'){item.cumActualCost=num(c[4]);item.budgetAmount=num(c[6]);const p=num(c[8]);if(p>0)item.actualProgress=p/100;}else if(c[0]&&c[0].includes('人員薪資')&&!c[0].includes('業務推廣')){item.costSalary=num(c[4]);}else if(c[0]&&c[0].includes('配合工作費')){item.costSupport=num(c[4]);}else if(c[0]==='間接成本'){item.costIndirect=num(c[4]);}});}catch(e){}}if(t2){try{const d2=new DOMParser().parseFromString(t2,'text/html');d2.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td,th')].map(x=>x.textContent.trim());if(c[0]==='合計'&&!item.cumBilledAmount){item.cumBilledAmount=num(c[2]);if(num(c[5])>0)item.cumCollectedAmount=num(c[5]);}});}catch(e){}}if(t3){try{const d3=new DOMParser().parseFromString(t3,'text/html');let est=0,paid=0,est03=0,paid03=0,est08=0,paid08=0;d3.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td')].map(x=>x.textContent.trim());if(c.length===6&&/^[\\d,]+$/.test(c[3]||'')){const eVal=num(c[3]),pVal=num(c[4]);est+=eVal;paid+=pVal;const lbl=c[0]||'';if(lbl.startsWith('03')&&!lbl.includes('派遣')){est03+=eVal;paid03+=pVal;}else if(lbl.startsWith('08')&&!lbl.includes('定期')&&!lbl.includes('顧問')&&!lbl.includes('工讀')){est08+=eVal;paid08+=pVal;}}});if(est>0)item.outsourcingEstSettlement=est;if(paid>0)item.outsourcingPaid=paid;item.outsourcingEst03=est03;item.outsourcingPaid03=paid03;item.outsourcingEst08=est08;item.outsourcingPaid08=paid08;}catch(e){}}if(t4){try{const d4=new DOMParser().parseFromString(t4,'text/html');let feeRef=item.deptServiceFee||0;const costBase=item.budgetAmount||feeRef;const ymMap={};d4.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td')].map(x=>x.textContent.trim());const ym=(c[0]||'').replace(/\\s+/g,'');if(c.length>=8&&/^\\d{3}\\/\\d{2}$/.test(ym)){const off=(c.length===12||c.length===8)?0:1;if(off===1&&num(c[1])>1000)feeRef=num(c[1]);const recPct=num(c[1+off]);const actPct=num(c[3+off]);const costPct=num(c[7+off]);ymMap[ym]={recPct,actPct,costPct,fee:feeRef};if(recPct>0)item.customRecognizedProgress=recPct/100;if(actPct>0||recPct>0||costPct>0)item.dataYm=ym;if(ym==='${prevRocDec}'){if(recPct>0&&feeRef>0)item.prevYearCumRecognized=Math.round(feeRef*(recPct/100));if(costPct>0&&(costBase||feeRef)>0)item.prevYearCumCost=Math.round((costBase||feeRef)*(costPct/100));}}});const ymKeys=Object.keys(ymMap).sort().reverse().slice(0,24);if(ymKeys.length>0){item.monthlyHistory=ymKeys.map(ym=>({ym,recPct:ymMap[ym].recPct,actPct:ymMap[ym].actPct,costPct:ymMap[ym].costPct,fee:ymMap[ym].fee||feeRef||0}));}if(item.dataYm&&feeRef>0){const pts=item.dataYm.split('/');const py=Number(pts[0])-1;const p2=Number(pts[0])-2;const prevSame=py+'/'+pts[1];const prev2Dec=p2+'/12';item.prevYearSameMonthYm=prevSame;if(ymMap[prevSame]){const bRec=(ymMap[prev2Dec]&&ymMap[prev2Dec].recPct)||0;const bCost=(ymMap[prev2Dec]&&ymMap[prev2Dec].costPct)||0;const yRec=feeRef*((ymMap[prevSame].recPct-bRec)/100);const yCost=(costBase||feeRef)*((ymMap[prevSame].costPct-bCost)/100);item.prevYearSameMonthProfit=Math.round(yRec-yCost);}else{item.prevYearSameMonthProfit=0;}}}catch(e){}}done++;box.textContent='正在擷取控管計畫 ('+done+'/'+list.length+')...';return item;}));const b64=btoa(unescape(encodeURIComponent(JSON.stringify({projects:out}))));const targetUrl='${appOrigin}/#sync_proj='+encodeURIComponent(b64);openTarget(targetUrl,'已擷取 '+out.length+' 個計畫（含歷月進度），正在自動開啟公文小老師安全寫入...','已擷取 '+out.length+' 個計畫，但瀏覽器阻擋了自動開啟分頁，請點擊下方按鈕完成安全寫入：','前往公文小老師完成寫入 ↗');})();`;
+  const script = `(async()=>{if(!location.hostname.includes('ceci.com.tw')){alert('請先開啟公司內網 ona.ceci.com.tw（例如計畫名單頁）再點擊此書籤！');return;}const box=document.createElement('div');box.style.cssText='position:fixed;top:16px;right:16px;z-index:999999;background:#141413;color:#f4f3ee;padding:14px 18px;border-radius:10px;font:13px/1.6 sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35);max-width:380px;border:1px solid #34d399;';box.textContent='正在擷取控管計畫資料...';document.body.appendChild(box);const num=s=>Number(String(s||'').replace(/[^0-9.-]/g,''))||0;const txt=u=>fetch(u,{credentials:'include'}).then(r=>r.text()).catch(()=>'');const openTarget=(url,doneMsg,blockMsg,btnText)=>{const w=window.open(url,'_blank');if(w&&!w.closed){box.textContent=doneMsg;setTimeout(()=>box.remove(),4000);return;}box.style.border='1px solid #f59e0b';box.textContent='';const p=document.createElement('div');p.textContent=blockMsg;p.style.marginBottom='10px';const row=document.createElement('div');row.style.cssText='display:flex;gap:8px;align-items:center;flex-wrap:wrap;';const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';a.textContent=btnText;a.style.cssText='background:#10b981;color:#fff;padding:6px 12px;border-radius:6px;text-decoration:none;font-weight:600;display:inline-block;';a.addEventListener('click',()=>setTimeout(()=>box.remove(),800));const btn=document.createElement('button');btn.type='button';btn.textContent='關閉';btn.style.cssText='background:#292524;color:#e7e5e4;border:1px solid #57534e;padding:6px 10px;border-radius:6px;cursor:pointer;';btn.addEventListener('click',()=>box.remove());row.appendChild(a);row.appendChild(btn);box.appendChild(p);box.appendChild(row);};const list=${JSON.stringify(fallbackTargets)};let done=0;const out=await Promise.all(list.map(async no=>{const item={projNo:no};const [t1,t2,t3,t4]=await Promise.all([txt('/Application/PJM/IncomeAndCost/ProjIncomeAndCost/ProjectCost/Index?ProjNo='+no),txt('/Application/PJM/IncomeAndCost/ProjIncomeAndCost/ProjectIncome/Index?ProjNo='+no),txt('/Application/FNE/Outsourcing/OutsourcingPayment.aspx?strPjNo='+no+'IS'),txt('/SheetLayout/ProjMonthlyRpt/ProgressesView.aspx?ProjNo='+no+'&DeptCode=IS')]);if(t1){try{const mName=t1.match(new RegExp('計畫[：:]\\\\s*'+no+'\\\\s+([^<\\r\\n]+)'));if(mName)item.projName=mName[1].trim();const mFee=t1.match(/服務費[：:]\\s*([\\d,]+)/);if(mFee)item.deptServiceFee=num(mFee[1]);const mCol=t1.match(/已收款[^：:]*[：:]\\s*([\\d,]+)/);if(mCol)item.cumCollectedAmount=num(mCol[1]);const mPm=t1.match(/主辦工程師[：:]\\s*([^<\\s]+)/);if(mPm)item.pmName=mPm[1].trim();const mPay=t1.match(/委外應付成本([\\d,]+)元/);if(mPay)item.outsourcingPayable=num(mPay[1]);const d1=new DOMParser().parseFromString(t1,'text/html');d1.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td,th')].map(x=>x.textContent.trim());if(c[0]==='總計'){item.cumActualCost=num(c[4]);item.budgetAmount=num(c[6]);const p=num(c[8]);if(p>0)item.actualProgress=p/100;}else if(c[0]&&c[0].includes('人員薪資')&&!c[0].includes('業務推廣')){item.costSalary=num(c[4]);}else if(c[0]&&c[0].includes('配合工作費')){item.costSupport=num(c[4]);}else if(c[0]==='間接成本'){item.costIndirect=num(c[4]);}});}catch(e){}}if(t2){try{const d2=new DOMParser().parseFromString(t2,'text/html');d2.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td,th')].map(x=>x.textContent.trim());if(c[0]==='合計'&&!item.cumBilledAmount){item.cumBilledAmount=num(c[2]);if(num(c[5])>0)item.cumCollectedAmount=num(c[5]);}});}catch(e){}}if(t3){try{const d3=new DOMParser().parseFromString(t3,'text/html');let est=0,paid=0,est03=0,paid03=0,est08=0,paid08=0;d3.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td')].map(x=>x.textContent.trim());if(c.length===6&&/^[\\d,]+$/.test(c[3]||'')){const eVal=num(c[3]),pVal=num(c[4]);est+=eVal;paid+=pVal;const lbl=c[0]||'';if(lbl.startsWith('03')&&!lbl.includes('派遣')){est03+=eVal;paid03+=pVal;}else if(lbl.startsWith('08')&&!lbl.includes('定期')&&!lbl.includes('顧問')&&!lbl.includes('工讀')){est08+=eVal;paid08+=pVal;}}});if(est>0)item.outsourcingEstSettlement=est;if(paid>0)item.outsourcingPaid=paid;item.outsourcingEst03=est03;item.outsourcingPaid03=paid03;item.outsourcingEst08=est08;item.outsourcingPaid08=paid08;}catch(e){}}if(t4){try{const d4=new DOMParser().parseFromString(t4,'text/html');let feeRef=item.deptServiceFee||0;const costBase=item.budgetAmount||feeRef;const ymMap={};d4.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td')].map(x=>x.textContent.trim());const ym=(c[0]||'').replace(/\\s+/g,'');if(c.length>=8&&/^\\d{3}\\/\\d{2}$/.test(ym)){const off=(c.length===12||c.length===8)?0:1;if(off===1&&num(c[1])>1000)feeRef=num(c[1]);const recPct=num(c[1+off]);const actPct=num(c[3+off]);const costPct=num(c[7+off]);ymMap[ym]={recPct,actPct,costPct,fee:feeRef};if(recPct>0)item.customRecognizedProgress=recPct/100;if(actPct>0||recPct>0||costPct>0)item.dataYm=ym;if(ym==='${prevRocDec}'){if(recPct>0&&feeRef>0)item.prevYearCumRecognized=Math.round(feeRef*(recPct/100));if(costPct>0&&(costBase||feeRef)>0)item.prevYearCumCost=Math.round((costBase||feeRef)*(costPct/100));}}});const ymKeys=Object.keys(ymMap).filter(ym=>(!item.dataYm||ym<=item.dataYm)&&(ymMap[ym].recPct>0||ymMap[ym].actPct>0||ymMap[ym].costPct>0)).sort().reverse().slice(0,24);if(ymKeys.length>0){item.monthlyHistory=ymKeys.map(ym=>({ym,recPct:ymMap[ym].recPct,actPct:ymMap[ym].actPct,costPct:ymMap[ym].costPct,fee:ymMap[ym].fee||feeRef||0}));}if(item.dataYm&&feeRef>0){const pts=item.dataYm.split('/');const py=Number(pts[0])-1;const p2=Number(pts[0])-2;const prevSame=py+'/'+pts[1];const prev2Dec=p2+'/12';item.prevYearSameMonthYm=prevSame;if(ymMap[prevSame]){const bRec=(ymMap[prev2Dec]&&ymMap[prev2Dec].recPct)||0;const bCost=(ymMap[prev2Dec]&&ymMap[prev2Dec].costPct)||0;const yRec=feeRef*((ymMap[prevSame].recPct-bRec)/100);const yCost=(costBase||feeRef)*((ymMap[prevSame].costPct-bCost)/100);item.prevYearSameMonthProfit=Math.round(yRec-yCost);}else{item.prevYearSameMonthProfit=0;}}}catch(e){}}done++;box.textContent='正在擷取控管計畫 ('+done+'/'+list.length+')...';return item;}));const b64=btoa(unescape(encodeURIComponent(JSON.stringify({projects:out}))));const targetUrl='${appOrigin}/#sync_proj='+encodeURIComponent(b64);openTarget(targetUrl,'已擷取 '+out.length+' 個計畫（含歷月進度），正在自動開啟公文小老師安全寫入...','已擷取 '+out.length+' 個計畫，但瀏覽器阻擋了自動開啟分頁，請點擊下方按鈕完成安全寫入：','前往公文小老師完成寫入 ↗');})();`;
 
   return `javascript:${encodeURIComponent(script)}`;
 }
@@ -1188,18 +1217,18 @@ function exportProjectsCsv() {
     '實際計畫進度(%)',
     '認列進度(%)',
     '年度認列金額',
-    '前月認列差',
     '年度實耗成本',
     '累計已請款',
     '年度達成值',
     '累積達成值',
+    '前月達成差',
     '年度人均獲利',
     '認列瓶頸',
     '備註'
   ];
   const rows = cachedProjects.map(p => {
     const c = calculateBR208(p, cachedSettings);
-    const mom = computeMomRecognized(p, c);
+    const mom = computeMomProfit(p, c);
     return [
       p.projNo,
       p.projName,
@@ -1209,11 +1238,11 @@ function exportProjectsCsv() {
       (c.N * 100).toFixed(2),
       (c.M * 100).toFixed(2),
       Math.round(c.F),
-      mom.hasPrev ? Math.round(mom.diff) : '',
       Math.round(c.yearTotalCost),
       Math.round(c.J),
       Math.round(c.K),
       Math.round(c.cumK),
+      mom.hasPrev ? Math.round(mom.diff) : '',
       Math.round(c.L),
       c.bottleneck.label,
       p.notes
@@ -1282,12 +1311,12 @@ function syncProjectChatContext() {
   if (chipsEl) {
     const chips = isAdmin
       ? [
-          '本月哪幾案前月認列差變化最大？',
+          '本月哪幾案前月達成差變化最大？',
           '全組目前各案卡在哪些 BR208 瓶頸？',
           '距離年度達成值目標還差多少？'
         ]
       : [
-          '為什麼本月認列金額與前月有差異？',
+          '為什麼本月達成值與前月有差異？',
           '目前認列瓶頸卡在哪一關，怎麼改善？',
           '如果本月再請款 500 萬，認列會增加多少？'
         ];
@@ -1425,7 +1454,7 @@ export function bindProjectsEvents() {
         projSortDir = projSortDir === 'asc' ? 'desc' : 'asc';
       } else {
         projSortCol = col;
-        projSortDir = col === 'momDiff' ? 'desc' : 'asc';
+        projSortDir = col === 'momProfitDiff' ? 'desc' : 'asc';
       }
       renderProjectsDashboard();
       return;

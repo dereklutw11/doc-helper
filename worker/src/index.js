@@ -199,7 +199,7 @@ export default {
 
   async scheduled(_event, env, ctx) {
     if (env.DB) {
-      ctx.waitUntil(sendTeamsDueReminder(env, { isTest: false }));
+      ctx.waitUntil(sendTeamsDueReminder(env, { isTest: false, triggerSource: 'cron' }));
     }
   }
 };

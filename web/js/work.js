@@ -222,20 +222,41 @@ export async function loadWorkDashboard() {
   }
 }
 
+function isTaskInMyAlertScope(task) {
+  if (cachedWorkUser.isAdmin || cachedWorkUser.orgLevel === 'manager') return true;
+  const myEmail = String(cachedWorkUser.email || '').trim().toLowerCase();
+  if (myEmail) {
+    if (String(task?.assigneeEmail || '').trim().toLowerCase() === myEmail) return true;
+    if (String(task?.deputyEmail || '').trim().toLowerCase() === myEmail) return true;
+  }
+  if (cachedWorkUser.orgLevel === 'pm' || cachedWorkUser.orgLevel === 'pe') {
+    return isSupervisorInTaskScopeClient(task);
+  }
+  return false;
+}
+
+function getMyAlertScopeLabel() {
+  if (cachedWorkUser.isAdmin || cachedWorkUser.orgLevel === 'manager') return '全組';
+  if (cachedWorkUser.orgLevel === 'pm' || cachedWorkUser.orgLevel === 'pe') return '轄管業務';
+  return '個人承辦／代理';
+}
+
 function renderWorkDashboard() {
   document.getElementById('btn-open-work-settings')?.classList.toggle('hidden', !cachedWorkUser.isAdmin);
   document.getElementById('btn-open-work-subsystems')?.classList.toggle('hidden', !isSupervisor());
   document.getElementById('work-view-analytics')?.classList.toggle('hidden', !isSupervisor());
 
-  // 頂部逾期／待審預警橫幅
+  // 頂部逾期／待審預警橫幅（依職階轄管範圍統計到期件數）
   const openTasks = cachedTasks.filter(t => t.status !== 'closed');
-  const overdueCnt = openTasks.filter(t => daysUntil(t.dueDate) < 0).length;
-  const dueSoonCnt = openTasks.filter(t => {
+  const scopedOpenTasks = openTasks.filter(isTaskInMyAlertScope);
+  const overdueCnt = scopedOpenTasks.filter(t => daysUntil(t.dueDate) < 0).length;
+  const dueSoonCnt = scopedOpenTasks.filter(t => {
     const d = daysUntil(t.dueDate);
     return d >= 0 && d <= cachedWorkSettings.dueSoonDays;
   }).length;
   const myPendingReviewCnt = openTasks.filter(t => ['review_pe', 'review_pm', 'review_manager'].includes(t.status) && canReviewTask(t)).length;
   const myPendingDueCnt = openTasks.filter(t => canApproveDue(t)).length;
+  const scopeLabel = getMyAlertScopeLabel();
 
   const alertBanner = document.getElementById('work-alert-banner');
   if (alertBanner) {
@@ -249,7 +270,7 @@ function renderWorkDashboard() {
             ${myPendingReviewCnt > 0 ? `<span class="font-semibold text-sky-700 dark:text-sky-300">🔵 待您審查結案：${myPendingReviewCnt} 件</span>` : ''}
             ${myPendingDueCnt > 0 ? `<span class="font-semibold text-purple-700 dark:text-purple-300">⏱ 待核准展延：${myPendingDueCnt} 件</span>` : ''}
           </div>
-          <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">預警門檻：到期前 ${cachedWorkSettings.dueSoonDays} 天${cachedWorkSettings.teamsWebhookConfigured ? ' ｜ Teams 推播已啟用' : ''}</span>
+          <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">範圍：${scopeLabel} ｜ 預警門檻：到期前 ${cachedWorkSettings.dueSoonDays} 天${cachedWorkSettings.teamsWebhookConfigured ? ' ｜ Teams 推播已啟用' : ''}</span>
         </div>
       `;
     } else {
@@ -447,7 +468,7 @@ function renderWorkTable() {
         <div data-open-task="${t.id}" class="${cardBg} p-3 space-y-1.5 cursor-pointer active:bg-stone-100 dark:active:bg-stone-800/60 transition">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-1.5 min-w-0 text-[0.8125rem]">
-              <span class="font-mono font-semibold text-stone-600 dark:text-stone-300 shrink-0">#${t.id}</span>
+              <span class="font-mono font-semibold text-stone-600 dark:text-stone-300 shrink-0">${t.id}</span>
               <span class="font-medium text-stone-800 dark:text-stone-100 truncate">${escapeHtml(formatShortProjectName(t.projectGroup))}</span>
               <span class="text-stone-600 dark:text-stone-300 shrink-0">· ${escapeHtml(t.specialty)}${t.subsystem ? `/${escapeHtml(t.subsystem)}` : ''}</span>
             </div>
@@ -506,7 +527,7 @@ function renderWorkTable() {
 
       return `
         <tr data-open-task="${t.id}" class="${rowBg} cursor-pointer transition">
-          <td class="py-2.5 px-3 font-mono text-sm font-semibold text-stone-600 dark:text-stone-300 whitespace-nowrap">#${t.id}</td>
+          <td class="py-2.5 px-3 font-mono text-sm font-semibold text-stone-600 dark:text-stone-300 whitespace-nowrap">${t.id}</td>
           <td class="py-2.5 px-2 text-sm font-medium text-stone-800 dark:text-stone-100 whitespace-nowrap" title="${escapeHtml(getFullProjectName(t.projectGroup))}">${escapeHtml(formatShortProjectName(t.projectGroup))}</td>
           <td class="py-2.5 px-2 text-sm text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(t.specialty)}</td>
           <td class="py-2.5 px-2 text-sm text-stone-600 dark:text-stone-300 whitespace-nowrap">${escapeHtml(t.subsystem || '-')}</td>
@@ -645,7 +666,7 @@ async function renderWorkDetailPanel(task) {
       <div class="flex flex-wrap items-start justify-between gap-2 border-b border-stone-200 dark:border-stone-800 pb-3">
         <div>
           <div class="flex items-center gap-2 flex-wrap">
-            <span class="px-2 py-0.5 rounded bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 font-mono text-sm font-bold">#${task.id}</span>
+            <span class="px-2 py-0.5 rounded bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 font-mono text-sm font-bold">${task.id}</span>
             <h3 class="font-bold text-sm text-stone-900 dark:text-stone-100">${escapeHtml(task.title)}</h3>
             <span class="px-2 py-0.5 rounded text-xs font-semibold ${st.cls}">${escapeHtml(st.label)}</span>
           </div>
@@ -1952,6 +1973,22 @@ export function bindWorkEvents() {
       statusEl.textContent = cachedWorkSettings.teamsWebhookConfigured
         ? '目前狀態：已設定 Teams Webhook（留空不變更，輸入新網址將覆蓋）；每日台灣時間 08:30 自動彙整推播。'
         : '目前狀態：尚未設定 Teams Webhook';
+    }
+    const lastRunEl = document.getElementById('work-teams-last-run-hint');
+    if (lastRunEl) {
+      const lr = cachedWorkSettings.lastRun;
+      if (lr && lr.at) {
+        const dt = new Date(lr.at).toLocaleString('zh-TW', { hour12: false });
+        const src = lr.source === 'cron' ? '每日 08:30 排程' : '手動推播';
+        if (lr.skipped) {
+          lastRunEl.textContent = `最近一次執行（${src}）：${dt}｜${lr.reason || '無須提醒，略過推播'}`;
+        } else {
+          const skipExt = lr.skippedExternalCount > 0 ? `、略過外部信箱 ${lr.skippedExternalCount} 人` : '';
+          lastRunEl.textContent = `最近一次執行（${src}）：${dt}｜成功 ${lr.sentCount || 0} 人、失敗 ${lr.failedCount || 0} 人${skipExt}（逾期 ${lr.overdueCount || 0}、預警 ${lr.dueSoonCount || 0}、升級 ${lr.escalatedCount || 0}）`;
+        }
+      } else {
+        lastRunEl.textContent = '最近一次執行：尚無排程／彙整執行紀錄';
+      }
     }
     setModal?.classList.remove('hidden');
   });

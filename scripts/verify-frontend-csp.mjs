@@ -458,9 +458,10 @@ async function main() {
                 cumCollectedAmount: 40000000,
                 customRecognizedProgress: 0.45,
                 monthlySnapshots: [
-                  { dataYm: '115/12', deptServiceFee: 100000000, recognizedProgress: 0.45, cumRecognizedAmount: 45000000, source: 'sync' },
-                  { dataYm: '115/11', deptServiceFee: 100000000, recognizedProgress: 0.42, cumRecognizedAmount: 42000000, source: 'progress_view' },
-                  { dataYm: '115/10', deptServiceFee: 100000000, recognizedProgress: 0.40, cumRecognizedAmount: 40000000, source: 'progress_view' }
+                  { dataYm: '115/12', deptServiceFee: 100000000, budgetAmount: 80000000, recognizedProgress: 0.45, costProgress: 0.425, cumRecognizedAmount: 45000000, source: 'sync' },
+                  { dataYm: '115/11', deptServiceFee: 100000000, budgetAmount: 80000000, recognizedProgress: 0.42, costProgress: 0.40, cumRecognizedAmount: 42000000, source: 'progress_view' },
+                  { dataYm: '115/10', deptServiceFee: 100000000, budgetAmount: 80000000, recognizedProgress: 0.40, costProgress: 0.38, cumRecognizedAmount: 40000000, source: 'progress_view' },
+                  { dataYm: '116/12', deptServiceFee: 100000000, budgetAmount: 80000000, recognizedProgress: 0, actualProgress: 0, costProgress: 0, source: 'progress_view' }
                 ]
               },
               {
@@ -482,8 +483,8 @@ async function main() {
                 cumCollectedAmount: 45000000,
                 customRecognizedProgress: 0.25,
                 monthlySnapshots: [
-                  { dataYm: '115/12', deptServiceFee: 200000000, recognizedProgress: 0.25, cumRecognizedAmount: 50000000, source: 'sync' },
-                  { dataYm: '115/11', deptServiceFee: 200000000, recognizedProgress: 0.255, cumRecognizedAmount: 51000000, source: 'progress_view' }
+                  { dataYm: '115/12', deptServiceFee: 200000000, budgetAmount: 150000000, recognizedProgress: 0.25, costProgress: 0.30, cumRecognizedAmount: 50000000, source: 'sync' },
+                  { dataYm: '115/11', deptServiceFee: 200000000, budgetAmount: 150000000, recognizedProgress: 0.255, costProgress: 0.29, cumRecognizedAmount: 51000000, source: 'progress_view' }
                 ]
               }
             ]
@@ -980,20 +981,21 @@ async function main() {
     await page.waitForTimeout(150);
     console.log('PASS [5/6]: Permissions tab token usage (月/季/年), hidden Email toggle, sort & mobile zero-overflow');
 
-    // ─── Scenario 6: Projects tab — 「前月認列差」column, sort, AI Chat drawer & 390px mobile zero-overflow ───
+    // ─── Scenario 6: Projects tab — 「前月達成差」column, sort, AI Chat drawer & 390px mobile zero-overflow ───
     await page.click('#mode-btn-projects');
     await page.waitForSelector('#projects-dashboard-body table tbody tr[data-open-project]', { timeout: 10000 });
 
     const projTableText = await page.textContent('#projects-dashboard-body');
-    assert(projTableText.includes('前月認列差'), 'Expected 前月認列差 column header in Projects table');
-    assert(projTableText.includes('+300.0 萬'), 'Expected positive MoM diff +300.0 萬 for 13120');
-    assert(projTableText.includes('-100.0 萬'), 'Expected negative MoM diff -100.0 萬 for 14124');
+    assert(projTableText.includes('前月達成差'), 'Expected 前月達成差 column header in Projects table');
+    assert(!projTableText.includes('前月認列差'), 'Expected 前月認列差 removed from Projects table');
+    assert(projTableText.includes('+100.0 萬'), 'Expected positive MoM profit diff +100.0 萬 for 13120');
+    assert(projTableText.includes('-250.0 萬'), 'Expected negative MoM profit diff -250.0 萬 for 14124');
 
-    // First click on momDiff sorts desc -> 13120 (+300.0 萬) first
-    await page.click('[data-sort-proj="momDiff"]');
+    // First click on momProfitDiff sorts desc -> 13120 (+100.0 萬) first
+    await page.click('[data-sort-proj="momProfitDiff"]');
     await page.waitForTimeout(150);
     const firstProjRowText = await page.locator('#projects-dashboard-body tbody tr').first().textContent();
-    assert(firstProjRowText.includes('13120'), `Expected 13120 first after sorting momDiff desc, got '${firstProjRowText}'`);
+    assert(firstProjRowText.includes('13120'), `Expected 13120 first after sorting momProfitDiff desc, got '${firstProjRowText}'`);
 
     // Open AI Chat drawer & send quick-ask chip
     await page.click('#btn-open-project-chat');
@@ -1014,7 +1016,7 @@ async function main() {
     assert(projOverflow <= 0, `Expected 0px mobile overflow on Projects tab, got +${projOverflow}px`);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForTimeout(150);
-    console.log('PASS [6/7]: Projects tab 前月認列差, sort, AI Chat drawer & mobile zero-overflow');
+    console.log('PASS [6/7]: Projects tab 前月達成差, sort, AI Chat drawer & mobile zero-overflow');
 
     // ─── Scenario 7: Clean CSP, runtime errors & assets ───
     const domViolations = await page.evaluate(() => window.__cspViolations || []);

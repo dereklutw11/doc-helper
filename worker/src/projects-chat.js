@@ -79,13 +79,36 @@ export function calculateBR208Server(proj, settings = {}, snapshots = []) {
     }
   }
 
+  const currentYm = String(proj?.dataYm || '').trim();
   const sortedSnaps = Array.isArray(snapshots)
-    ? [...snapshots].filter(s => s?.dataYm).sort((a, b) => String(b.dataYm).localeCompare(String(a.dataYm)))
+    ? [...snapshots]
+        .filter(s => {
+          if (!s?.dataYm) return false;
+          const ym = String(s.dataYm).trim();
+          if (currentYm && ym > currentYm) return false;
+          if (
+            s.source === 'progress_view' &&
+            toNum(s.recognizedProgress) === 0 &&
+            toNum(s.actualProgress) === 0 &&
+            toNum(s.costProgress) === 0
+          ) {
+            return false;
+          }
+          return true;
+        })
+        .sort((a, b) => String(b.dataYm).localeCompare(String(a.dataYm)))
     : [];
 
-  const currentYm = String(proj?.dataYm || '').trim();
-  const prevIdx = currentYm
-    ? sortedSnaps.findIndex(s => String(s.dataYm) < currentYm)
+  let refYm = currentYm;
+  const directCurSnap = refYm ? sortedSnaps.find(s => String(s.dataYm) === refYm) : null;
+  if (directCurSnap && toNum(directCurSnap.recognizedProgress) === 0) {
+    const latestRec = sortedSnaps.find(s => toNum(s.recognizedProgress) > 0);
+    if (latestRec) refYm = String(latestRec.dataYm);
+  }
+  const curSnap = refYm ? sortedSnaps.find(s => String(s.dataYm) === refYm) : sortedSnaps[0] || null;
+
+  const prevIdx = refYm
+    ? sortedSnaps.findIndex(s => String(s.dataYm) < refYm)
     : sortedSnaps.length >= 2
       ? 1
       : -1;
@@ -107,6 +130,33 @@ export function calculateBR208Server(proj, settings = {}, snapshots = []) {
       ? Math.round(momRecognizedDiff - prevMonthGain)
       : null;
 
+  let prevCumProfit = null;
+  let momProfitDiff = null;
+  let momProfitBasis = '';
+  if (prevSnap) {
+    if (prevSnap.source === 'sync' || prevSnap.source === 'manual') {
+      const pRec = snapCumRecognized(prevSnap, A);
+      const pCost = toNum(prevSnap.cumActualCost) + toNum(prevSnap.outsourcingPayable);
+      prevCumProfit = Math.round(pRec - pCost);
+      momProfitDiff = Math.round(cumK - prevCumProfit);
+      momProfitBasis = 'exact_snapshot';
+    } else {
+      const costBase = toNum(proj?.budgetAmount) || toNum(prevSnap.budgetAmount) || A;
+      const curRecPct = M;
+      const curCostPct =
+        curSnap && toNum(curSnap.costProgress) > 0
+          ? toNum(curSnap.costProgress)
+          : costBase > 0
+            ? cumTotalCost / costBase
+            : 0;
+      const deltaRec = A * (curRecPct - toNum(prevSnap.recognizedProgress));
+      const deltaCost = costBase * (curCostPct - toNum(prevSnap.costProgress));
+      momProfitDiff = Math.round(deltaRec - deltaCost);
+      prevCumProfit = Math.round(cumK - momProfitDiff);
+      momProfitBasis = 'progress_view';
+    }
+  }
+
   return {
     A: Math.round(A),
     N,
@@ -126,11 +176,15 @@ export function calculateBR208Server(proj, settings = {}, snapshots = []) {
     cumK: Math.round(cumK),
     L: Math.round(L),
     bottleneckLabel,
+    refYm,
     prevYm: prevSnap?.dataYm || '',
     prevCumRecognized,
     momRecognizedDiff,
     prevMonthGain,
-    momVelocityDiff
+    momVelocityDiff,
+    prevCumProfit,
+    momProfitDiff,
+    momProfitBasis
   };
 }
 
@@ -202,6 +256,9 @@ function buildCompactProjectContext(proj, calc, snapshots) {
     yearRecognized: calc.F,
     prevYearCumRecognized: Math.round(toNum(proj.prevYearCumRecognized, 0)),
     prevMonthYm: calc.prevYm || null,
+    prevMonthCumProfit: calc.prevCumProfit,
+    momProfitDiff: calc.momProfitDiff,
+    momProfitBasis: calc.momProfitBasis || null,
     prevMonthCumRecognized: calc.prevCumRecognized,
     momRecognizedDiff: calc.momRecognizedDiff,
     prevMonthSingleGain: calc.prevMonthGain,
@@ -337,7 +394,8 @@ export async function handleProjectChatRequest(
     '- 三關認列上限 M_cap = min(N 實際計畫進度, P = Q 已請款進度 + O 可容許差異, T 成本指定進度)。',
     '- O 可容許差異：部門服務費 A <= 2.5 億時為 20%，否則為 5,000 萬 / A。',
     '- T 成本指定進度：S = 累計總成本 / A / (1 - 20%)，R = 累計總成本 / A / (1 - 35%)；當 Q < 85% 時 T = min(R, max(Q, S))，否則 T = max(Q, S)。',
-    '- 前月認列差 (momRecognizedDiff) = 本月累計認列金額 − 上月累計認列金額（正值為本月新增入帳，負值為回沖／調降）；prevMonthSingleGain 為上月單月認列金額，momVelocityDiff 為本月單月相較上月單月的增減比較。',
+    '- 前月達成差 (momProfitDiff) = 本月累積達成值 − 前月累積達成值（正值代表本月累積獲利增加，負值代表滑落；若 momProfitBasis 為 progress_view，係依月報進度表同口徑估算「服務費×認列%變動 − 成本基準×成本%變動」；若為 exact_snapshot，則為完整月快照精確差額）。',
+    '- 另提供診斷輔助欄位 momRecognizedDiff（本月累計認列 − 上月累計認列）。',
     '【嚴格事實原則】',
     '- 只能引用以下 JSON 提供的真實數據，嚴禁捏造未提供的歷史月份細項。',
     '- 若某歷史月份之 source 為 progress_view（代表來自 ProgressesView.aspx 歷月進度表，僅含認列／實際／成本進度與累計認列額，尚未保存該月請款或委外應付明細），請誠實註明「該歷史月份僅留存進度序列、未含請款／委外應付明細」，再依據現有進度變化與當期 BR208 三關給予具體分析。',

@@ -884,7 +884,7 @@
       <div id="project-chat-messages" class="flex-1 overflow-y-auto p-3.5 space-y-3 text-sm custom-scrollbar bg-white dark:bg-stone-950/40"></div>
 
       <form id="form-project-chat" class="p-2.5 border-t border-stone-200 dark:border-stone-700 bg-stone-50/70 dark:bg-stone-900/60 flex items-end gap-2">
-        <textarea id="project-chat-input" rows="2" maxlength="1000" placeholder="詢問前月認列差原因、BR208 瓶頸或假設試算..." class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 text-sm text-stone-900 dark:text-stone-100 resize-none focus:outline-none focus:border-brand-600"></textarea>
+        <textarea id="project-chat-input" rows="2" maxlength="1000" placeholder="詢問前月達成差原因、BR208 瓶頸或假設試算..." class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 text-sm text-stone-900 dark:text-stone-100 resize-none focus:outline-none focus:border-brand-600"></textarea>
         <button type="submit" id="btn-send-project-chat" class="px-3.5 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white text-sm font-semibold shrink-0 transition">送出</button>
       </form>
     </aside>
@@ -1079,7 +1079,7 @@
         <button type="button" id="btn-close-mis-sync" aria-label="關閉" class="w-7 h-7 rounded-md bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 font-bold flex items-center justify-center transition">✕</button>
       </div>
       <p class="text-stone-600 dark:text-stone-300 leading-relaxed">
-        此書籤只在您的公司本機瀏覽器內執行（直接沿用您已登入的 <code>ona.ceci.com.tw</code> 狀態，<strong>不儲存任何公司密碼</strong>）。擷取後會開啟「公文小老師」分頁，透過您的 Cloudflare Zero Trust 登入憑證安全寫入雲端資料庫（並一併回傳近 24 個月歷月進度供「前月認列差」與 AI 診斷使用；<strong>新增計畫或版本更新後請重新拖曳一次書籤</strong>）。
+        此書籤只在您的公司本機瀏覽器內執行（直接沿用您已登入的 <code>ona.ceci.com.tw</code> 狀態，<strong>不儲存任何公司密碼</strong>）。擷取後會開啟「公文小老師」分頁，透過您的 Cloudflare Zero Trust 登入憑證安全寫入雲端資料庫（並一併回傳近 24 個月已發生之歷月進度供「前月達成差」與 AI 診斷使用；<strong>新增計畫或版本更新後請重新拖曳一次書籤</strong>）。
       </p>
       <div class="p-3 rounded-lg bg-brand-50/60 dark:bg-brand-900/25 border border-brand-200/80 dark:border-brand-700/60 space-y-2">
         <div class="font-semibold text-brand-900 dark:text-brand-200">安裝方式（新增計畫後再重拖一次）：</div>
@@ -1452,6 +1452,7 @@
             <input type="url" name="teamsWebhookUrl" placeholder="https://...logic.azure.com/... 或 https://...powerplatform.com/..." class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono text-[0.8125rem]" />
           </label>
           <p id="work-teams-status-hint" class="text-xs text-stone-600 dark:text-stone-300">設定後，系統將於每日台灣時間 08:30 自動彙整私訊（配合同仁輪班）。</p>
+          <p id="work-teams-last-run-hint" class="text-xs text-stone-600 dark:text-stone-300"></p>
           <details class="rounded-md bg-stone-50 dark:bg-stone-800/40 border border-stone-200/70 dark:border-stone-700 px-2.5 py-1.5 text-xs text-stone-600 dark:text-stone-300">
             <summary class="cursor-pointer font-semibold text-brand-700 dark:text-brand-400">查看 Power Automate 1 對 1 私訊欄位公式</summary>
             <div class="pt-1.5 space-y-1 font-mono select-all">
