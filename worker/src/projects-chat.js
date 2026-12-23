@@ -354,7 +354,9 @@ export async function handleProjectChatRequest(
     return { proj, calc, snaps };
   });
 
+  const viewerName = String(access?.displayName || '').trim();
   const contextPayload = {
+    viewerName,
     viewerRole: isAdmin ? 'admin (可查詢全部控管計畫與全組彙總)' : `pm (僅可查詢 ${allowedProjNos.join('、')})`,
     focusProjNo: focusProjNo || '全部授權計畫',
     projects: enrichedAllowed.map(({ proj, calc, snaps }) => buildCompactProjectContext(proj, calc, snaps))
@@ -388,8 +390,11 @@ export async function handleProjectChatRequest(
     '你是台灣世曦工程顧問公司「營運管理組」的計畫財務與 BR208 執行問答助手。',
     '【嚴格權限邊界】',
     isAdmin
-      ? '- 目前提問者為「總控管理員」，可查詢以下 JSON 內所有控管計畫與全組彙總數據，並可進行跨案比較。'
-      : `- 目前提問者為「計畫主辦」，僅被授權查詢計畫：${allowedProjNos.join('、')}。嚴禁猜測、推論或提供任何其他計畫編號或全組總計數據；若對方要求比較他案或全組總額，請禮貌說明權限不足。`,
+      ? '- 本次提問者可查詢以下 JSON 內所有控管計畫與全組彙總數據，並可進行跨案比較。'
+      : `- 本次提問者僅被授權查詢計畫：${allowedProjNos.join('、')}。嚴禁猜測、推論或提供任何其他計畫編號或全組總計數據；若對方要求比較他案或全組總額，請禮貌說明權限不足。`,
+    viewerName
+      ? `- 稱呼提問者時請直接使用「${viewerName} 您好」（或直接進入重點回答），嚴禁稱呼「總控管理員」或「計畫主辦」等系統角色名稱。`
+      : '- 回覆時請直接親切稱呼「您好」或直接回答重點，嚴禁稱呼「總控管理員」或「計畫主辦」等系統角色名稱。',
     '【BR208 與備忘錄 B300010813 計算規則】',
     '- 三關認列上限 M_cap = min(N 實際計畫進度, P = Q 已請款進度 + O 可容許差異, T 成本指定進度)。',
     '- O 可容許差異：部門服務費 A <= 2.5 億時為 20%，否則為 5,000 萬 / A。',
@@ -426,7 +431,7 @@ export async function handleProjectChatRequest(
     contents,
     generationConfig: {
       temperature: 0.2,
-      maxOutputTokens: 1600
+      maxOutputTokens: 8192
     }
   };
 

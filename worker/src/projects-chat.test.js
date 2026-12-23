@@ -200,7 +200,7 @@ describe('Projects BR208 Server & RBAC AI Chat', () => {
       req,
       { GEMINI_API_KEY: 'free-key-1', DB: mockDb },
       {},
-      { email: 'admin@example.com', role: 'admin', assignedProjects: [] },
+      { email: 'admin@example.com', displayName: '測試主管', role: 'admin', assignedProjects: [] },
       { unitHeadcountLimit: 52, annualProfitTarget: 50_000_000 },
       null,
       { allProjects: MOCK_PROJECTS, snapshotsMap: createSnapshotsMap(), usedHeadcount: 52 }
@@ -212,6 +212,8 @@ describe('Projects BR208 Server & RBAC AI Chat', () => {
     expect(capturedPrompt).toContain('13120');
     expect(capturedPrompt).toContain('14124');
     expect(capturedPrompt).toContain('teamSummary');
+    expect(capturedPrompt).toContain('測試主管');
+    expect(capturedPrompt).toContain('8192');
     expect(logged.length).toBe(1);
     expect(logged[0][0]).toBe('admin@example.com');
     expect(logged[0][5]).toBe(1000);

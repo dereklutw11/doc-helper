@@ -1304,10 +1304,11 @@ function renderProjectChatMessages() {
 
   if (projectChatHistory.length === 0 && !projectChatBusy) {
     const isAdmin = appState.projectAccess?.role === 'admin';
+    const viewerName = String(appState.projectAccess?.displayName || '').trim();
     listEl.innerHTML = `
       <div class="p-3 rounded-lg bg-emerald-50/60 dark:bg-emerald-950/25 border border-emerald-200/70 dark:border-emerald-800/60 text-[0.8125rem] text-stone-700 dark:text-stone-300 leading-relaxed space-y-1.5">
-        <div class="font-semibold text-emerald-900 dark:text-emerald-200">👋 您好，我是計畫執行 AI 問答助手</div>
-        <p>${isAdmin ? '您目前以「總控管理員」身分登入，可詢問任一控管計畫或進行全組跨案比較。' : '系統已依您的登入身分鎖定授權範圍，僅會根據您負責的計畫數據回覆，無法查詢其他計畫。'}</p>
+        <div class="font-semibold text-emerald-900 dark:text-emerald-200">👋 ${viewerName ? `${escapeHtml(viewerName)} 您好` : '您好'}，我是計畫執行 AI 問答助手</div>
+        <p>${isAdmin ? '您可以詢問任一控管計畫的執行數字、前月達成差原因，或進行全組跨案比較。' : '系統已依您的登入身分鎖定授權範圍，僅會根據您負責的計畫數據回覆，無法查詢其他計畫。'}</p>
         <p class="text-xs text-stone-600 dark:text-stone-400">可直接輸入例如：「為什麼本月達成值與前月有差異？」、「再請款 500 萬能多認列多少？」</p>
       </div>
     `;
