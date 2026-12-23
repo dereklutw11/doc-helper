@@ -272,13 +272,12 @@ export function computeMomProfit(proj, calc, baseCalc = calc) {
   }
 
   let diff = 0;
-  let tooltip = '';
+  let prevCumK = 0;
   if (prevSnap.source === 'sync' || prevSnap.source === 'manual') {
     const prevCumRec = computeSnapCumRec(prevSnap, calc.A);
     const prevCumCost = (Number(prevSnap.cumActualCost) || 0) + (Number(prevSnap.outsourcingPayable) || 0);
-    const prevCumK = Math.round(prevCumRec - prevCumCost);
+    prevCumK = Math.round(prevCumRec - prevCumCost);
     diff = Math.round(calc.cumK - prevCumK);
-    tooltip = `完整月快照比對：本月 (${refYm || '最新'}) 累積達成值 NT$ ${formatMoney(calc.cumK)} − 前月 (${prevSnap.dataYm}) 累積達成值 NT$ ${formatMoney(prevCumK)} = ${diff >= 0 ? '+' : ''}NT$ ${formatMoney(diff)}`;
   } else {
     const fee = calc.A || Number(prevSnap.deptServiceFee) || 0;
     const costBase = Number(proj.budgetAmount) || Number(prevSnap.budgetAmount) || fee;
@@ -294,8 +293,10 @@ export function computeMomProfit(proj, calc, baseCalc = calc) {
     const deltaRec = Math.round(fee * (curRecPct - (Number(prevSnap.recognizedProgress) || 0)));
     const deltaCost = Math.round(costBase * (curCostPct - (Number(prevSnap.costProgress) || 0)));
     diff = deltaRec - deltaCost;
-    tooltip = `月報進度表同口徑估算（${refYm || '最新'} 較前月 ${prevSnap.dataYm}）：認列變動 ${deltaRec >= 0 ? '+' : ''}NT$ ${formatMoney(deltaRec)} − 成本變動 ${deltaCost >= 0 ? '+' : ''}NT$ ${formatMoney(deltaCost)} = ${diff >= 0 ? '+' : ''}NT$ ${formatMoney(diff)}`;
+    prevCumK = Math.round(calc.cumK - diff);
   }
+  const fmtSignedWan = v => `${v > 0 ? '+' : ''}${formatWan(v)}`;
+  const tooltip = `前月達成值 ${fmtSignedWan(prevCumK)} → 本月 ${fmtSignedWan(calc.cumK)}`;
 
   return {
     hasPrev: true,
@@ -1271,61 +1272,27 @@ function formatSafeChatText(rawText) {
 }
 
 function syncProjectChatContext() {
-  const isAdmin = appState.projectAccess?.role === 'admin';
-  const badgeEl = document.getElementById('project-chat-scope-badge');
   const selectEl = document.getElementById('project-chat-focus-select');
-  const focusWrap = document.getElementById('project-chat-focus-wrap');
-  const chipsEl = document.getElementById('project-chat-quick-chips');
-
-  const activeProjects = cachedProjects.filter(p => p.status === 'active');
-  const list = activeProjects.length > 0 ? activeProjects : cachedProjects;
-
-  if (badgeEl) {
-    badgeEl.textContent = isAdmin
-      ? `權限：全組全部計畫（${cachedProjects.length} 案，可跨案比較）`
-      : list.length > 0
-        ? `權限：僅限 ${list.map(p => p.projNo).join('、')}`
-        : '權限：尚無授權計畫';
-  }
+  const focusBar = document.getElementById('project-chat-focus-bar');
 
   if (selectEl) {
     const validNos = new Set(cachedProjects.map(p => p.projNo));
     if (projectChatFocusProjNo && !validNos.has(projectChatFocusProjNo)) {
       projectChatFocusProjNo = '';
     }
-    if (cachedProjects.length === 1) {
-      projectChatFocusProjNo = cachedProjects[0].projNo;
-      if (focusWrap) focusWrap.classList.add('hidden');
+    if (cachedProjects.length <= 1) {
+      projectChatFocusProjNo = cachedProjects[0]?.projNo || '';
+      if (focusBar) focusBar.classList.add('hidden');
     } else {
-      if (focusWrap) focusWrap.classList.remove('hidden');
+      if (focusBar) focusBar.classList.remove('hidden');
       selectEl.innerHTML = [
-        `<option value="">全部授權計畫（${cachedProjects.length} 案）</option>`,
+        `<option value="">全部計畫（${cachedProjects.length} 案）</option>`,
         ...cachedProjects.map(
           p => `<option value="${escapeHtml(p.projNo)}">${escapeHtml(p.projNo)} ${escapeHtml((p.projName || '').slice(0, 18))}</option>`
         )
       ].join('');
       selectEl.value = projectChatFocusProjNo;
     }
-  }
-
-  if (chipsEl) {
-    const chips = isAdmin
-      ? [
-          '本月哪幾案前月達成差變化最大？',
-          '全組目前各案卡在哪些 BR208 瓶頸？',
-          '距離年度達成值目標還差多少？'
-        ]
-      : [
-          '為什麼本月達成值與前月有差異？',
-          '目前認列瓶頸卡在哪一關，怎麼改善？',
-          '如果本月再請款 500 萬，認列會增加多少？'
-        ];
-    chipsEl.innerHTML = chips
-      .map(
-        text =>
-          `<button type="button" data-project-chat-chip="${escapeHtml(text)}" class="px-2 py-1 rounded-full border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-stone-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 text-xs text-emerald-800 dark:text-emerald-300 transition">${escapeHtml(text)}</button>`
-      )
-      .join('');
   }
 
   renderProjectChatMessages();
@@ -1341,7 +1308,7 @@ function renderProjectChatMessages() {
       <div class="p-3 rounded-lg bg-emerald-50/60 dark:bg-emerald-950/25 border border-emerald-200/70 dark:border-emerald-800/60 text-[0.8125rem] text-stone-700 dark:text-stone-300 leading-relaxed space-y-1.5">
         <div class="font-semibold text-emerald-900 dark:text-emerald-200">👋 您好，我是計畫執行 AI 問答助手</div>
         <p>${isAdmin ? '您目前以「總控管理員」身分登入，可詢問任一控管計畫或進行全組跨案比較。' : '系統已依您的登入身分鎖定授權範圍，僅會根據您負責的計畫數據回覆，無法查詢其他計畫。'}</p>
-        <p class="text-xs text-stone-600 dark:text-stone-400">可點擊上方快問按鈕，或直接輸入例如：「為什麼本月認列比上月少？」、「再請款 500 萬能多認列多少？」</p>
+        <p class="text-xs text-stone-600 dark:text-stone-400">可直接輸入例如：「為什麼本月達成值與前月有差異？」、「再請款 500 萬能多認列多少？」</p>
       </div>
     `;
     return;
@@ -1494,21 +1461,35 @@ export function bindProjectsEvents() {
   document.getElementById('project-chat-focus-select')?.addEventListener('change', e => {
     projectChatFocusProjNo = String(e.target.value || '').trim();
   });
-  document.getElementById('project-chat-quick-chips')?.addEventListener('click', e => {
-    const chip = e.target.closest('[data-project-chat-chip]');
-    if (!chip) return;
-    sendProjectChatMessage(chip.dataset.projectChatChip || '');
-  });
   document.getElementById('form-project-chat')?.addEventListener('submit', e => {
     e.preventDefault();
     sendProjectChatMessage(document.getElementById('project-chat-input')?.value || '');
   });
-  document.getElementById('project-chat-input')?.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-      e.preventDefault();
-      sendProjectChatMessage(e.target.value || '');
-    }
-  });
+  const projChatInput = document.getElementById('project-chat-input');
+  if (projChatInput) {
+    let isProjImeComposing = false;
+    let lastProjImeEndAt = 0;
+    projChatInput.addEventListener('compositionstart', () => {
+      isProjImeComposing = true;
+    });
+    projChatInput.addEventListener('compositionend', () => {
+      isProjImeComposing = false;
+      lastProjImeEndAt = Date.now();
+    });
+    projChatInput.addEventListener('keydown', e => {
+      if (
+        e.key === 'Enter' &&
+        !e.shiftKey &&
+        !e.isComposing &&
+        !isProjImeComposing &&
+        e.keyCode !== 229 &&
+        Date.now() - lastProjImeEndAt >= 120
+      ) {
+        e.preventDefault();
+        sendProjectChatMessage(e.target.value || '');
+      }
+    });
+  }
 
   // 切回瀏覽器分頁時自動靜默刷新最新同步數據（免 Ctrl + F5）
   window.addEventListener('focus', () => {

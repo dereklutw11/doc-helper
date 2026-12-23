@@ -997,13 +997,35 @@ async function main() {
     const firstProjRowText = await page.locator('#projects-dashboard-body tbody tr').first().textContent();
     assert(firstProjRowText.includes('13120'), `Expected 13120 first after sorting momProfitDiff desc, got '${firstProjRowText}'`);
 
-    // Open AI Chat drawer & send quick-ask chip
+    // Verify simplified tooltip on +100.0 萬 cell: 前月達成值 X → 本月 Y
+    const momTooltip = await page.locator('#projects-dashboard-body td[title^="前月達成值"]').first().getAttribute('title');
+    assert(momTooltip && momTooltip.includes('前月達成值') && momTooltip.includes('→ 本月'), `Expected concise MoM tooltip, got '${momTooltip}'`);
+
+    // Open AI Chat drawer & verify minimal layout (no scope badge, no quick chips, 計畫： / 全部計畫（2 案）)
     await page.click('#btn-open-project-chat');
     await page.waitForSelector('#project-chat-drawer:not(.hidden)', { timeout: 5000 });
-    assert((await page.textContent('#project-chat-scope-badge')).includes('全組全部計畫'), 'Expected admin scope badge in project chat drawer');
-    await page.locator('[data-project-chat-chip]').first().click();
+    assert((await page.locator('#project-chat-scope-badge').count()) === 0, 'Expected #project-chat-scope-badge removed');
+    assert((await page.locator('#project-chat-quick-chips').count()) === 0, 'Expected #project-chat-quick-chips removed');
+    assert((await page.textContent('#project-chat-focus-bar')).includes('計畫：'), 'Expected label 計畫：');
+    const focusOptText = await page.textContent('#project-chat-focus-select');
+    assert(focusOptText.includes('全部計畫（2 案）') && !focusOptText.includes('全部授權計畫'), `Expected option 全部計畫（2 案）, got '${focusOptText}'`);
+
+    // Verify Zhuyin IME Enter guard blocks premature send right after compositionend
+    await page.fill('#project-chat-input', '請問 13120 前月達成差？');
+    await page.evaluate(() => {
+      const el = document.getElementById('project-chat-input');
+      el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    });
+    await page.waitForTimeout(80);
+    assert(!(await page.textContent('#project-chat-messages')).includes('300.0 萬元'), 'Expected IME cooldown to block premature Enter send');
+
+    // After cooldown (>120ms), pressing Enter sends normally
+    await page.waitForTimeout(160);
+    await page.press('#project-chat-input', 'Enter');
     await page.waitForTimeout(300);
-    assert((await page.textContent('#project-chat-messages')).includes('300.0 萬元'), 'Expected AI chat reply rendered in drawer');
+    assert((await page.textContent('#project-chat-messages')).includes('300.0 萬元'), 'Expected AI chat reply rendered after IME-safe Enter');
 
     // Mobile 390px overflow check with drawer open and closed
     await page.setViewportSize({ width: 390, height: 844 });
@@ -1016,7 +1038,7 @@ async function main() {
     assert(projOverflow <= 0, `Expected 0px mobile overflow on Projects tab, got +${projOverflow}px`);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForTimeout(150);
-    console.log('PASS [6/7]: Projects tab 前月達成差, sort, AI Chat drawer & mobile zero-overflow');
+    console.log('PASS [6/7]: Projects tab 前月達成差 tooltip, minimal AI Chat drawer, IME guard & mobile zero-overflow');
 
     // ─── Scenario 7: Clean CSP, runtime errors & assets ───
     const domViolations = await page.evaluate(() => window.__cspViolations || []);

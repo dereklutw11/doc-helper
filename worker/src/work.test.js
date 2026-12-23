@@ -891,4 +891,55 @@ describe('Work Teams 1-on-1 DM, 3-Stage Alerts & Intranet Source Tracking', () =
     expect(s1.recipients).toEqual(expect.arrayContaining(['eng@ceci.com.tw', 'dep@ceci.com.tw']));
     expect(s1.recipients).not.toContain('pe@ceci.com.tw');
   });
+
+  it('forwards external email with isExternal flag when allowExternalEmail is enabled', async () => {
+    const sent = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url, init) => {
+        sent.push(JSON.parse(init.body));
+        return new Response('ok', { status: 200 });
+      })
+    );
+
+    const now = new Date('2026-12-23T00:30:00.000Z');
+    const db = createMockWorkDB({
+      members: [
+        ...sampleMembers,
+        { email: 'ext@gmail.com', display_name: '外部帳號', is_in_unit: 1, org_level: 'engineer', work_project_scope: '["14124"]', work_specialty: '["機電"]' }
+      ],
+      tasks: [
+        {
+          id: 33,
+          project_group: '14124 蘇花',
+          specialty: '機電',
+          subsystem: '照明',
+          title: '分流測試',
+          assignee_email: 'ext@gmail.com',
+          assignee_name: '外部帳號',
+          deputy_email: 'dep@ceci.com.tw',
+          deputy_name: '代理人乙',
+          status: 'in_progress',
+          due_date: '2026-12-24',
+          created_at: '2026-12-22T01:00:00.000Z',
+          updated_at: '2026-12-22T01:00:00.000Z'
+        }
+      ],
+      settings: {
+        work_teams_allow_external: 'true',
+        work_stage1_days: '5',
+        work_stage2_days: '3',
+        work_stage3_days: '1'
+      }
+    });
+
+    const result = await sendTeamsDueReminder({ DB: db }, { isTest: false, nowDate: now, triggerSource: 'cron' });
+    expect(result.ok).toBe(true);
+    expect(result.skippedExternalCount).toBe(0);
+
+    const extMsg = sent.find(m => m.recipientEmail === 'ext@gmail.com');
+    const ceciMsg = sent.find(m => m.recipientEmail === 'dep@ceci.com.tw');
+    expect(extMsg?.isExternal).toBe(true);
+    expect(ceciMsg?.isExternal).toBe(false);
+  });
 });

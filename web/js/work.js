@@ -1967,6 +1967,7 @@ export function bindWorkEvents() {
       if (form.elements.stage3Days) form.elements.stage3Days.value = String(cachedWorkSettings.stage3Days ?? 1);
       if (form.elements.unassignedEscalateDays) form.elements.unassignedEscalateDays.value = String(cachedWorkSettings.unassignedEscalateDays ?? 1);
       if (form.elements.instantNotify) form.elements.instantNotify.checked = cachedWorkSettings.instantNotify !== false;
+      if (form.elements.allowExternalEmail) form.elements.allowExternalEmail.checked = Boolean(cachedWorkSettings.allowExternalEmail);
     }
     const statusEl = document.getElementById('work-teams-status-hint');
     if (statusEl) {
@@ -2008,7 +2009,8 @@ export function bindWorkEvents() {
       stage2Days: Number(fd.get('stage2Days') || 3),
       stage3Days: Number(fd.get('stage3Days') ?? 1),
       unassignedEscalateDays: Number(fd.get('unassignedEscalateDays') || 1),
-      instantNotify: Boolean(e.target.elements.instantNotify?.checked)
+      instantNotify: Boolean(e.target.elements.instantNotify?.checked),
+      allowExternalEmail: Boolean(e.target.elements.allowExternalEmail?.checked)
     };
     if (webhookVal) payload.teamsWebhookUrl = webhookVal;
     const res = await fetch(`${PROXY_BASE_URL}/api/work/settings`, {

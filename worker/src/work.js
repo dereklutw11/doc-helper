@@ -78,7 +78,7 @@ async function getWorkSettings(db) {
       `SELECT key, value FROM unit_settings WHERE key IN (
         'work_due_soon_days', 'work_teams_webhook_url',
         'work_teams_mode', 'work_stage1_days', 'work_stage2_days', 'work_stage3_days',
-        'work_unassigned_escalate_days', 'work_instant_notify', 'work_teams_last_run'
+        'work_unassigned_escalate_days', 'work_instant_notify', 'work_teams_allow_external', 'work_teams_last_run'
       )`
     )
     .all();
@@ -91,6 +91,7 @@ async function getWorkSettings(db) {
     ['work_stage3_days', '1'],
     ['work_unassigned_escalate_days', '1'],
     ['work_instant_notify', 'true'],
+    ['work_teams_allow_external', 'false'],
     ['work_teams_last_run', '']
   ]);
   for (const r of results || []) {
@@ -103,6 +104,7 @@ async function getWorkSettings(db) {
   const unassignedEscalateDays = Math.max(1, Math.min(14, Number(map.get('work_unassigned_escalate_days')) || 1));
   const teamsMode = String(map.get('work_teams_mode') || 'dm').toLowerCase() === 'channel' ? 'channel' : 'dm';
   const instantNotify = String(map.get('work_instant_notify') || 'true').toLowerCase() !== 'false';
+  const allowExternalEmail = String(map.get('work_teams_allow_external') || 'false').toLowerCase() === 'true';
   const teamsWebhookUrl = String(map.get('work_teams_webhook_url') || '').trim();
   let lastRun = null;
   const rawLastRun = map.get('work_teams_last_run');
@@ -122,6 +124,7 @@ async function getWorkSettings(db) {
     unassignedEscalateDays,
     teamsMode,
     instantNotify,
+    allowExternalEmail,
     teamsWebhookUrl,
     teamsWebhookConfigured: Boolean(teamsWebhookUrl),
     lastRun
@@ -137,6 +140,7 @@ function serializePublicSettings(settings) {
     unassignedEscalateDays: settings.unassignedEscalateDays,
     teamsMode: settings.teamsMode,
     instantNotify: settings.instantNotify,
+    allowExternalEmail: Boolean(settings.allowExternalEmail),
     teamsWebhookConfigured: settings.teamsWebhookConfigured,
     lastRun: settings.lastRun || null
   };
@@ -423,9 +427,11 @@ async function loadWorkMembersForNotify(db) {
   return results || [];
 }
 
-async function sendTeamsDirectMessage(webhookUrl, recipientEmail, subject, htmlMessage, plainText) {
+async function sendTeamsDirectMessage(webhookUrl, recipientEmail, subject, htmlMessage, plainText, env = {}) {
+  const email = String(recipientEmail || '').trim().toLowerCase();
   const payload = {
-    recipientEmail: String(recipientEmail || '').trim().toLowerCase(),
+    recipientEmail: email,
+    isExternal: !isTeamsEligibleEmail(email, env),
     subject,
     message: htmlMessage,
     text: plainText,
@@ -460,14 +466,14 @@ async function dispatchInstantNotice(env, ctx, recipientEmails, subject, lines) 
       new Set(
         (recipientEmails || [])
           .map(e => String(e || '').trim().toLowerCase())
-          .filter(e => isTeamsEligibleEmail(e, env))
+          .filter(e => (settings.allowExternalEmail ? isValidEmail(e) : isTeamsEligibleEmail(e, env)))
       )
     );
     if (unique.length === 0) return;
 
     const { html, plain } = buildHtmlAndPlain(subject, lines);
     const job = Promise.allSettled(
-      unique.map(email => sendTeamsDirectMessage(settings.teamsWebhookUrl, email, subject, html, plain))
+      unique.map(email => sendTeamsDirectMessage(settings.teamsWebhookUrl, email, subject, html, plain, env))
     );
     if (ctx && typeof ctx.waitUntil === 'function') {
       ctx.waitUntil(job);
@@ -523,7 +529,7 @@ export async function sendTeamsDueReminder(
       if (!target) {
         return { ok: false, error: '找不到測試私訊接收者 Email' };
       }
-      if (!isTeamsEligibleEmail(target, env)) {
+      if (!settings.allowExternalEmail && !isTeamsEligibleEmail(target, env)) {
         return {
           ok: false,
           error: 'Teams 1 對 1 私訊僅支援公司組織信箱（@ceci.com.tw），無法寄送至外部信箱。'
@@ -535,7 +541,7 @@ export async function sendTeamsDueReminder(
         `待指派升級天數：${settings.unassignedEscalateDays} 個工作天`,
         `每日台灣時間 08:30 將自動彙整個人與旗下工作發送私訊。`
       ]);
-      const r = await sendTeamsDirectMessage(settings.teamsWebhookUrl, target, '公文小老師私訊測試', html, plain);
+      const r = await sendTeamsDirectMessage(settings.teamsWebhookUrl, target, '公文小老師私訊測試', html, plain, env);
       if (!r.ok) {
         return { ok: false, error: `Teams 回傳錯誤 (${r.status})：${r.error}` };
       }
@@ -552,7 +558,7 @@ export async function sendTeamsDueReminder(
     const ensureBucket = email => {
       const em = String(email || '').trim().toLowerCase();
       if (!isValidEmail(em)) return null;
-      if (!isTeamsEligibleEmail(em, env)) {
+      if (!settings.allowExternalEmail && !isTeamsEligibleEmail(em, env)) {
         skippedExternalEmails.add(em);
         return null;
       }
@@ -691,7 +697,7 @@ export async function sendTeamsDueReminder(
         b.stage1.slice(0, 10).forEach(x => lines.push(fmtRow(x)));
       }
       const { html, plain } = buildHtmlAndPlain('【營運管理組工作控管 — 每日個人彙整提醒】', lines);
-      const r = await sendTeamsDirectMessage(settings.teamsWebhookUrl, email, '營運管理組每日工作提醒', html, plain);
+      const r = await sendTeamsDirectMessage(settings.teamsWebhookUrl, email, '營運管理組每日工作提醒', html, plain, env);
       if (r.ok) sentCount += 1;
       else failedCount += 1;
     }
@@ -950,6 +956,9 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
     }
     if (body.instantNotify !== undefined) {
       await upsertSetting(env.DB, 'work_instant_notify', body.instantNotify ? 'true' : 'false', now);
+    }
+    if (body.allowExternalEmail !== undefined) {
+      await upsertSetting(env.DB, 'work_teams_allow_external', body.allowExternalEmail ? 'true' : 'false', now);
     }
     if (body.teamsWebhookUrl !== undefined) {
       const webhook = String(body.teamsWebhookUrl || '').trim();

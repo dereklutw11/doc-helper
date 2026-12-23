@@ -1624,12 +1624,31 @@ function bindEvents() {
   });
   document.getElementById('btn-send-refinement')?.addEventListener('click', runChatRefinement);
   document.getElementById('btn-undo-revision')?.addEventListener('click', undoLastRevision);
-  document.getElementById('chat-refinement-input')?.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      runChatRefinement();
-    }
-  });
+  const refInput = document.getElementById('chat-refinement-input');
+  if (refInput) {
+    let isRefImeComposing = false;
+    let lastRefImeEndAt = 0;
+    refInput.addEventListener('compositionstart', () => {
+      isRefImeComposing = true;
+    });
+    refInput.addEventListener('compositionend', () => {
+      isRefImeComposing = false;
+      lastRefImeEndAt = Date.now();
+    });
+    refInput.addEventListener('keydown', e => {
+      if (
+        e.key === 'Enter' &&
+        !e.shiftKey &&
+        !e.isComposing &&
+        !isRefImeComposing &&
+        e.keyCode !== 229 &&
+        Date.now() - lastRefImeEndAt >= 120
+      ) {
+        e.preventDefault();
+        runChatRefinement();
+      }
+    });
+  }
 
   // History filter & item actions
   document.getElementById('history-filter-mode')?.addEventListener('change', e => {
