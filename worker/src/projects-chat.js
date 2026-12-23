@@ -22,6 +22,15 @@ function toNum(val, fallback = 0) {
   return Number.isFinite(n) ? n : fallback;
 }
 
+function extractCandidateText(data) {
+  const parts = data?.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts)) return '';
+  return parts
+    .filter(p => p && typeof p.text === 'string' && !p.thought)
+    .map(p => p.text)
+    .join('');
+}
+
 function snapCumRecognized(snap, fallbackFee) {
   const direct = toNum(snap?.cumRecognizedAmount, 0);
   if (direct > 0) return direct;
@@ -407,6 +416,7 @@ export async function handleProjectChatRequest(
     '【口語 What-if 試算】',
     '- 若提問者詢問假設情境（例如：再請款 500 萬、進度推到 60%、調整委外應付），請用上述 BR208 公式逐步試算前後差異（M_cap、累計認列、年度認列、年度達成值 K），並提醒對方也可在計畫明細區下方的「What-if 試算」實際拉動確認。',
     '【回覆格式】',
+    '- 採「結論優先、精簡條列」風格：先用 1～2 句直接說出核心結論，再用 3～5 條精簡重點交代關鍵數字與主因（一般問答控制在 200～350 字內，避免把無關欄位全部展開）；僅當對方追問細節或要求試算步驟時才展開完整算式。',
     '- 以精煉、專業、友善的繁體中文條列回覆；金額優先以「萬元」（或億元）呈現，必要時括號補充精確元數。',
     '- 嚴禁輸出 LaTeX 數學語法（如 $...$、\\text{...}、\\times 等）或英文程式變數名稱（如 momProfitDiff、cumK），所有算式與欄位請一律以純繁體中文與數字書寫（例：前月達成差 = 26,218 - (-242,904) = +269,122 元）。',
     '',
@@ -430,8 +440,7 @@ export async function handleProjectChatRequest(
     systemInstruction: { parts: [{ text: systemInstructionText }] },
     contents,
     generationConfig: {
-      temperature: 0.2,
-      maxOutputTokens: 8192
+      temperature: 0.2
     }
   };
 
@@ -448,7 +457,31 @@ export async function handleProjectChatRequest(
     );
   }
 
-  const answer = String(result.data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+  let answer = extractCandidateText(result.data).trim();
+  const finishReason = result.data?.candidates?.[0]?.finishReason || '';
+  if (answer && finishReason === 'MAX_TOKENS') {
+    const contPayload = {
+      systemInstruction: payload.systemInstruction,
+      contents: [
+        ...contents,
+        { role: 'model', parts: [{ text: answer }] },
+        {
+          role: 'user',
+          parts: [{ text: '請從剛才中斷處直接無縫接續寫完剩餘內容，不要重複前面已說過的部分。' }]
+        }
+      ],
+      generationConfig: payload.generationConfig
+    };
+    const contResult = await callGeminiWithFailover(env, requestedModel, contPayload, {
+      user: { email: access?.email },
+      ctx
+    });
+    if (contResult.ok) {
+      const tail = extractCandidateText(contResult.data).trim();
+      if (tail) answer = `${answer}${tail}`;
+    }
+  }
+
   if (!answer) {
     return jsonResponse({ error: 'AI 未產生有效回覆，請換個問法重試。' }, 502, corsHeaders);
   }

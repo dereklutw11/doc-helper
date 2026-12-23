@@ -213,9 +213,72 @@ describe('Projects BR208 Server & RBAC AI Chat', () => {
     expect(capturedPrompt).toContain('14124');
     expect(capturedPrompt).toContain('teamSummary');
     expect(capturedPrompt).toContain('測試主管');
-    expect(capturedPrompt).toContain('8192');
+    expect(capturedPrompt).not.toContain('maxOutputTokens');
     expect(logged.length).toBe(1);
     expect(logged[0][0]).toBe('admin@example.com');
     expect(logged[0][5]).toBe(1000);
+  });
+
+  it('merges multi-part non-thought text and auto-continues on MAX_TOKENS', async () => {
+    let callCount = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        callCount += 1;
+        if (callCount === 1) {
+          return new Response(
+            JSON.stringify({
+              candidates: [
+                {
+                  finishReason: 'MAX_TOKENS',
+                  content: {
+                    parts: [
+                      { thought: true, text: '內部思考不應出現' },
+                      { text: '前半段重點，' },
+                      { text: '但整體仍處於' }
+                    ]
+                  }
+                }
+              ]
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                finishReason: 'STOP',
+                content: {
+                  parts: [{ text: '穩健獲利狀態。' }]
+                }
+              }
+            ]
+          }),
+          { status: 200 }
+        );
+      })
+    );
+
+    const req = new Request('https://worker.example/api/projects/chat', {
+      method: 'POST',
+      body: JSON.stringify({ question: '簡述 13120 執行情形' })
+    });
+
+    const res = await handleProjectChatRequest(
+      req,
+      { GEMINI_API_KEY: 'free-key-1' },
+      {},
+      { email: 'admin@example.com', displayName: '測試主管', role: 'admin', assignedProjects: [] },
+      { unitHeadcountLimit: 52 },
+      null,
+      { allProjects: MOCK_PROJECTS, snapshotsMap: createSnapshotsMap(), usedHeadcount: 52 }
+    );
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(callCount).toBe(2);
+    expect(data.answer).not.toContain('內部思考不應出現');
+    expect(data.answer).toBe('前半段重點，但整體仍處於穩健獲利狀態。');
   });
 });
