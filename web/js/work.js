@@ -10,6 +10,15 @@ import { PROXY_BASE_URL } from './config.js';
 import { appState } from './state.js';
 import { resolveCurrentUserIdentity } from './history.js';
 import { buildAuthHeaders } from './auth-client.js';
+import {
+  formatProjectShortName as formatCanonicalProjectShortName,
+  formatRocDate,
+  formatRocDateTime,
+  getRocInputIso,
+  initRocDatePicker,
+  setRocInputIso,
+  todayIsoTw
+} from './roc-date.js';
 import { escapeHtml, showToast } from './ui-renderer.js';
 
 const SPECIALTY_OPTIONS = ['機電', '交控', '防災', '交管', '行政', '綜合'];
@@ -28,16 +37,27 @@ let cachedWorkSettings = {
 };
 let cachedWorkUser = { email: '', displayName: '', isAdmin: false, orgLevel: 'engineer', workProjectScope: [], workSpecialty: [] };
 let cachedUnitMembers = [];
-let cachedProjectOptions = ['14124 蘇花', '13120 南迴', '組務／其他'];
+let cachedProjectOptions = ['14124 蘇花', '13120 南迴', '組務／跨案'];
 let cachedProjectFullNames = {};
+let cachedRecurringRules = [];
+let newTaskDeputyManuallyChanged = false;
 
 function formatShortProjectName(raw) {
-  const s = String(raw || '').trim();
-  const m = s.match(/^(\d+)\s+(.+)$/);
-  if (!m) return s;
-  const rest = m[2].replace(/^[「『\s]+/, '');
-  const shortMatch = rest.match(/^([A-Za-z0-9]*[\u4e00-\u9fff]{1,2})/);
-  return shortMatch ? `${m[1]} ${shortMatch[1]}` : `${m[1]} ${rest.slice(0, 4)}`;
+  return formatCanonicalProjectShortName(raw);
+}
+
+function getActiveSelectableMembers(keepEmail = '') {
+  const keep = String(keepEmail || '').trim().toLowerCase();
+  return cachedUnitMembers.filter(m => {
+    const em = String(m.email || '').trim().toLowerCase();
+    return !m.isOnLeave || (keep && em === keep);
+  });
+}
+
+function getMemberByEmail(email) {
+  const em = String(email || '').trim().toLowerCase();
+  if (!em) return null;
+  return cachedUnitMembers.find(m => String(m.email || '').trim().toLowerCase() === em) || null;
 }
 
 function getFullProjectName(raw) {
@@ -541,19 +561,20 @@ function renderWorkTable() {
             <span class="px-2 py-0.5 rounded-md text-xs font-semibold shrink-0 ${st.cls}">${escapeHtml(st.label)}</span>
           </div>
           <div class="text-sm font-semibold text-stone-900 dark:text-stone-100 leading-snug line-clamp-2 flex items-start gap-1">
+            ${t.recurringRuleId ? '<span class="px-1 py-0.2 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-200 text-xs font-medium shrink-0 mt-0.5">例行</span>' : ''}
             ${t.sourceSheetNo ? `<span class="px-1 py-0.2 rounded bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-sky-300 text-xs font-medium shrink-0 mt-0.5">${escapeHtml(t.sourceFormType || '來文')}</span>` : ''}
             <span>${escapeHtml(t.title)}</span>
           </div>
           ${t.progressNote ? `<div class="text-[0.8125rem] text-stone-600 dark:text-stone-300 line-clamp-1">${escapeHtml(t.progressNote)}</div>` : ''}
           <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[0.8125rem]">
             <span class="text-stone-600 dark:text-stone-300">
-              ${t.assigneeEmail ? `承辦：${escapeHtml(t.assigneeName || '-')}` : '<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 text-xs font-semibold">待指派</span>'}
+              ${t.assigneeEmail ? `承辦：${escapeHtml(t.assigneeName || '-')}${getMemberByEmail(t.assigneeEmail)?.isOnLeave && !isTaskClosedOrCancelled(t) ? ' <span class="px-1 rounded bg-amber-200 dark:bg-amber-900/70 text-amber-900 dark:text-amber-100 text-xs font-semibold">留停中</span>' : ''}` : '<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 text-xs font-semibold">待指派</span>'}
               ${t.deputyName ? `<span class="text-xs text-stone-600 dark:text-stone-300 ml-1">（代：${escapeHtml(t.deputyName)}）</span>` : ''}
             </span>
             <div class="flex items-center gap-1 font-mono">
               ${
                 t.dueDate
-                  ? `<span class="${isOverdue ? 'text-rose-700 dark:text-rose-300 font-bold' : 'text-stone-600 dark:text-stone-300'}">${escapeHtml(t.dueDate)}</span>${dueBadge}`
+                  ? `<span class="${isOverdue ? 'text-rose-700 dark:text-rose-300 font-bold' : 'text-stone-600 dark:text-stone-300'}">${escapeHtml(formatRocDate(t.dueDate))}</span>${dueBadge}`
                   : '<span class="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 text-xs font-medium">待分派設定</span>'
               }
             </div>
@@ -581,7 +602,7 @@ function renderWorkTable() {
                 : '';
       const extBadge =
         t.dueChangeStatus === 'pending'
-          ? `<div class="mt-0.5 text-xs text-purple-700 dark:text-purple-300 font-medium">⏱ 申請展延至 ${escapeHtml(t.pendingDueDate)}</div>`
+          ? `<div class="mt-0.5 text-xs text-purple-700 dark:text-purple-300 font-medium">⏱ 申請展延至 ${escapeHtml(formatRocDate(t.pendingDueDate))}</div>`
           : '';
       const rowBg =
         selectedTaskId === t.id
@@ -591,7 +612,8 @@ function renderWorkTable() {
             : isDueSoon
               ? 'bg-amber-50/40 dark:bg-amber-950/15 hover:bg-amber-50/80 dark:hover:bg-amber-950/30'
               : 'hover:bg-stone-50/90 dark:hover:bg-stone-800/40';
-      const createdDate = t.createdAt ? t.createdAt.slice(0, 10) : '-';
+      const createdDate = t.createdAt ? formatRocDate(t.createdAt) : '-';
+      const assigneeOnLeave = !isTaskClosedOrCancelled(t) && Boolean(getMemberByEmail(t.assigneeEmail)?.isOnLeave);
 
       return `
         <tr data-open-task="${t.id}" class="${rowBg} cursor-pointer transition">
@@ -601,13 +623,14 @@ function renderWorkTable() {
           <td class="py-2.5 px-2 text-sm text-stone-600 dark:text-stone-300 whitespace-nowrap">${escapeHtml(t.subsystem || '-')}</td>
           <td class="py-2.5 px-2 text-sm text-stone-900 dark:text-stone-100 max-w-[260px]">
             <div class="font-semibold line-clamp-1 flex items-center gap-1" title="${escapeHtml(t.title)}">
+              ${t.recurringRuleId ? '<span class="px-1 py-0.2 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-200 text-xs font-medium shrink-0">例行</span>' : ''}
               ${t.sourceSheetNo ? `<span class="px-1 py-0.2 rounded bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-sky-300 text-xs font-medium shrink-0">${escapeHtml(t.sourceFormType || '來文')}</span>` : ''}
               <span class="truncate">${escapeHtml(t.title)}</span>
             </div>
             ${t.progressNote ? `<div class="text-[0.8125rem] text-stone-600 dark:text-stone-300 line-clamp-1" title="${escapeHtml(t.progressNote)}">${escapeHtml(t.progressNote)}</div>` : ''}
           </td>
           <td class="py-2.5 px-2 text-sm text-stone-700 dark:text-stone-200 whitespace-nowrap">
-            <div>${t.assigneeEmail ? escapeHtml(t.assigneeName || '-') : '<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 text-xs font-semibold">待指派</span>'}</div>
+            <div>${t.assigneeEmail ? `${escapeHtml(t.assigneeName || '-')}${assigneeOnLeave ? ' <span class="px-1 py-0.2 rounded bg-amber-200 dark:bg-amber-900/70 text-amber-900 dark:text-amber-100 text-xs font-semibold">留停中</span>' : ''}` : '<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 text-xs font-semibold">待指派</span>'}</div>
             ${t.deputyName ? `<div class="text-xs text-stone-600 dark:text-stone-300">代：${escapeHtml(t.deputyName)}${myEmail && (t.deputyEmail || '').toLowerCase() === myEmail ? ' <span class="px-1 rounded bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-sky-300 font-semibold">我代理</span>' : ''}</div>` : ''}
           </td>
           <td class="py-2.5 px-2 whitespace-nowrap">
@@ -621,7 +644,7 @@ function renderWorkTable() {
             <div class="flex items-center gap-1.5">
               ${
                 t.dueDate
-                  ? `<span class="${isOverdue ? 'text-rose-700 dark:text-rose-300 font-bold' : 'text-stone-700 dark:text-stone-200'}">${escapeHtml(t.dueDate)}</span>${dueBadge}`
+                  ? `<span class="${isOverdue ? 'text-rose-700 dark:text-rose-300 font-bold' : 'text-stone-700 dark:text-stone-200'}">${escapeHtml(formatRocDate(t.dueDate))}</span>${dueBadge}`
                   : '<span class="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 text-xs font-medium">待分派設定</span>'
               }
             </div>
@@ -695,19 +718,21 @@ async function renderWorkDetailPanel(task) {
   const specOpts = SPECIALTY_OPTIONS.map(
     s => `<option value="${escapeHtml(s)}" ${task.specialty === s ? 'selected' : ''}>${escapeHtml(s)}</option>`
   ).join('');
-  const memberOpts = cachedUnitMembers
+  const memberOpts = getActiveSelectableMembers(task.assigneeEmail)
     .map(m => {
       const val = `${m.displayName}||${m.email}`;
       const sel = m.email.toLowerCase() === (task.assigneeEmail || '').toLowerCase() ? 'selected' : '';
-      return `<option value="${escapeHtml(val)}" ${sel}>${escapeHtml(m.displayName)} (${escapeHtml(m.empNo || m.email)})</option>`;
+      const leaveTag = m.isOnLeave ? ' [留停中]' : '';
+      return `<option value="${escapeHtml(val)}" ${sel}>${escapeHtml(m.displayName)}${leaveTag} (${escapeHtml(m.empNo || m.email)})</option>`;
     })
     .join('');
   const deputyOpts = [
     '<option value="">-- 無代理人 --</option>',
-    ...cachedUnitMembers.map(m => {
+    ...getActiveSelectableMembers(task.deputyEmail).map(m => {
       const val = `${m.displayName}||${m.email}`;
       const sel = m.email.toLowerCase() === (task.deputyEmail || '').toLowerCase() ? 'selected' : '';
-      return `<option value="${escapeHtml(val)}" ${sel}>${escapeHtml(m.displayName)} (${escapeHtml(m.empNo || m.email)})</option>`;
+      const leaveTag = m.isOnLeave ? ' [留停中]' : '';
+      return `<option value="${escapeHtml(val)}" ${sel}>${escapeHtml(m.displayName)}${leaveTag} (${escapeHtml(m.empNo || m.email)})</option>`;
     })
   ].join('');
   const buildSubOpts = (spec, currentSub) => {
@@ -742,7 +767,7 @@ async function renderWorkDetailPanel(task) {
             <span class="px-2 py-0.5 rounded text-xs font-semibold ${st.cls}">${escapeHtml(st.label)}</span>
           </div>
           <p class="text-[0.8125rem] text-stone-600 dark:text-stone-300 mt-1">
-            登錄人：${escapeHtml(task.createdByName || '-')} ｜ 登錄時間：${escapeHtml(task.createdAt ? new Date(task.createdAt).toLocaleString('zh-TW', { hour12: false }) : '-')} ｜ 累計展延：${task.extensionCount} 次
+            登錄人：${escapeHtml(task.createdByName || '-')} ｜ 登錄時間：${escapeHtml(task.createdAt ? formatRocDateTime(task.createdAt, { includeSeconds: true }) : '-')} ｜ 累計展延：${task.extensionCount} 次
             ${
               task.sourceSheetNo
                 ? ` ｜ 來源：${escapeHtml(task.sourceFormType || '內網表單')} <span class="font-mono">${escapeHtml(task.sourceSheetNo)}</span>${task.sourceDocNo ? ` (${escapeHtml(task.sourceDocNo)})` : ''}${task.sourceUrl && task.sourceUrl.startsWith('https://ona.ceci.com.tw/') ? ` <a href="${escapeHtml(task.sourceUrl)}" target="_blank" rel="noopener noreferrer" class="text-brand-700 dark:text-brand-400 hover:underline font-medium">開啟原表單↗</a>` : ''}`
@@ -769,7 +794,7 @@ async function renderWorkDetailPanel(task) {
           ? `
         <div class="p-3 rounded-lg bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800 flex flex-wrap items-center justify-between gap-2 text-sm">
           <div class="text-purple-900 dark:text-purple-200">
-            <strong>⏱ 預計完成時間展延申請：</strong>由 <span class="font-mono">${escapeHtml(task.dueDate)}</span> 申請調整為 <span class="font-mono font-bold">${escapeHtml(task.pendingDueDate)}</span>（原因：${escapeHtml(task.dueChangeReason || '未填寫')}）
+            <strong>⏱ 預計完成時間展延申請：</strong>由 <span class="font-mono">${escapeHtml(formatRocDate(task.dueDate))}</span> 申請調整為 <span class="font-mono font-bold">${escapeHtml(formatRocDate(task.pendingDueDate))}</span>（原因：${escapeHtml(task.dueChangeReason || '未填寫')}）
           </div>
           ${
             canExtAct
@@ -849,8 +874,8 @@ async function renderWorkDetailPanel(task) {
           <select id="edit-task-deputy" name="deputySelect" ${editDisabledAttr} class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 disabled:opacity-60">${deputyOpts}</select>
         </div>
         <label class="flex flex-col gap-1">
-          <span id="edit-task-due-label" class="text-[0.8125rem] text-stone-600 dark:text-stone-300">${task.dueDate ? '預計完成時間（修改須主管同意）' : '預計完成時間（待分派時可選填，指派承辦人時必填）'}</span>
-          <input type="date" id="edit-task-due-date" name="dueDate" value="${escapeHtml(task.dueDate)}" ${editDisabledAttr} ${task.dueDate || task.assigneeEmail ? 'required' : ''} class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono disabled:opacity-60" />
+          <span id="edit-task-due-label" class="text-[0.8125rem] text-stone-600 dark:text-stone-300">${task.dueDate ? '預計完成時間（民國，修改須主管同意）' : '預計完成時間（民國，待分派時可選填）'}</span>
+          <input type="text" id="edit-task-due-date" name="dueDate" data-roc-date="true" data-iso="${escapeHtml(task.dueDate)}" value="${escapeHtml(formatRocDate(task.dueDate))}" placeholder="例：115/12/31" ${editDisabledAttr} ${task.dueDate || task.assigneeEmail ? 'required' : ''} class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono disabled:opacity-60" />
         </label>
         <label class="flex flex-col gap-1 col-span-2 sm:col-span-3">
           <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">辦理情形（每次更新皆會留存歷次更新紀錄）</span>
@@ -940,15 +965,19 @@ async function renderWorkDetailPanel(task) {
     if (curSub && !names.includes(curSub)) items.push({ value: curSub, label: `${curSub}（原資料）` });
     setSearchableSelectOptions('edit-task-subsystem', items, curSub);
   };
-  const editMemberItems = cachedUnitMembers.map(m => ({
+  const editAssigneePoolItems = getActiveSelectableMembers(task.assigneeEmail).map(m => ({
     value: `${m.displayName}||${m.email}`,
-    label: `${m.displayName}${m.empNo ? ` (${m.empNo})` : ''}`
+    label: `${m.displayName}${m.isOnLeave ? ' [留停中]' : ''}${m.empNo ? ` (${m.empNo})` : ''}`
+  }));
+  const editDeputyPoolItems = getActiveSelectableMembers(task.deputyEmail).map(m => ({
+    value: `${m.displayName}||${m.email}`,
+    label: `${m.displayName}${m.isOnLeave ? ' [留停中]' : ''}${m.empNo ? ` (${m.empNo})` : ''}`
   }));
   const editAssigneeItems = !task.assigneeEmail
-    ? [{ value: '', label: '-- 尚未指派（待主管分派） --' }, ...editMemberItems]
-    : editMemberItems;
-  const curAssItem = editMemberItems.find(x => x.value.toLowerCase().endsWith(`||${(task.assigneeEmail || '').toLowerCase()}`));
-  const curDepItem = editMemberItems.find(x => x.value.toLowerCase().endsWith(`||${(task.deputyEmail || '').toLowerCase()}`));
+    ? [{ value: '', label: '-- 尚未指派（待主管分派） --' }, ...editAssigneePoolItems]
+    : editAssigneePoolItems;
+  const curAssItem = editAssigneePoolItems.find(x => x.value.toLowerCase().endsWith(`||${(task.assigneeEmail || '').toLowerCase()}`));
+  const curDepItem = editDeputyPoolItems.find(x => x.value.toLowerCase().endsWith(`||${(task.deputyEmail || '').toLowerCase()}`));
   const editProjPoolForCombo = task.projectGroup && !cachedProjectOptions.includes(task.projectGroup)
     ? [...cachedProjectOptions, task.projectGroup]
     : cachedProjectOptions;
@@ -956,7 +985,9 @@ async function renderWorkDetailPanel(task) {
   setSearchableSelectOptions('edit-task-specialty', SPECIALTY_OPTIONS.map(s => ({ value: s, label: s })), task.specialty);
   syncEditSubPool(task.specialty, task.subsystem);
   setSearchableSelectOptions('edit-task-assignee', editAssigneeItems, curAssItem ? curAssItem.value : '');
-  setSearchableSelectOptions('edit-task-deputy', [{ value: '', label: '-- 無代理人 --' }, ...editMemberItems], curDepItem ? curDepItem.value : '');
+  setSearchableSelectOptions('edit-task-deputy', [{ value: '', label: '-- 無代理人 --' }, ...editDeputyPoolItems], curDepItem ? curDepItem.value : '');
+
+  initRocDatePicker(document.getElementById('edit-task-due-date'));
 
   [
     ['edit-task-project', '選擇或輸入計畫...'],
@@ -992,7 +1023,7 @@ async function renderWorkDetailPanel(task) {
     e.preventDefault();
     if (!canEdit) return;
     const fd = new FormData(e.target);
-    const newDue = String(fd.get('dueDate') || '');
+    const newDue = getRocInputIso(document.getElementById('edit-task-due-date'));
     const selAssignee = String(fd.get('assigneeSelect') || '');
     const [aName = '', aEmail = ''] = selAssignee
       ? selAssignee.split('||')
@@ -1000,13 +1031,13 @@ async function renderWorkDetailPanel(task) {
         ? ['', '']
         : [task.assigneeName, task.assigneeEmail];
     if (aEmail && !newDue) {
-      showToast('指派承辦人時，請一併填寫預計完成時間');
+      showToast('指派承辦人時，請填寫正確的民國預計完成時間（例：115/12/31）');
       document.getElementById('edit-task-due-date')?.focus();
       return;
     }
     let dueChangeReason = '';
     if (task.dueDate && newDue && newDue !== task.dueDate) {
-      const r = window.prompt(`修改預計完成時間（${task.dueDate} → ${newDue}）須經上一層主管同意，請填寫展延／調整原因：`, '');
+      const r = window.prompt(`修改預計完成時間（${formatRocDate(task.dueDate)} → ${formatRocDate(newDue)}）須經上一層主管同意，請填寫展延／調整原因：`, '');
       if (r === null) return;
       dueChangeReason = r;
     }
@@ -1059,7 +1090,7 @@ async function renderWorkDetailPanel(task) {
             `<div class="space-y-1.5 max-h-48 overflow-y-auto custom-scrollbar pr-1">` +
             logs
               .map(l => {
-                const ts = new Date(l.created_at).toLocaleString('zh-TW', { hour12: false });
+                const ts = formatRocDateTime(l.created_at, { includeSeconds: true });
                 const actionLabel = logActionLabelMap[l.action] || l.action;
                 return `<div class="px-2.5 py-1.5 rounded-md bg-stone-50/90 dark:bg-stone-800/50 border border-stone-200/70 dark:border-stone-700/70 flex flex-col gap-0.5">
                   <div class="flex items-center justify-between gap-2">
@@ -1136,6 +1167,7 @@ function renderWorkAnalytics() {
   const byPerson = new Map();
   if (analyticsIncludeZero) {
     for (const m of cachedUnitMembers) {
+      if (m.isOnLeave) continue;
       if (!m.displayName && !m.email) continue;
       const mKey = m.displayName || m.email;
       const mProj = String(m.primaryProject || '').trim().toUpperCase();
@@ -1549,19 +1581,71 @@ function saveUserTaskDefaults(defaults) {
   }
 }
 
-function syncNewTaskDueDateRequirement() {
-  const dueInput = document.getElementById('new-task-due-date');
-  const dueLabel = document.getElementById('new-task-due-label');
-  const hasAssignee = Boolean(document.getElementById('new-task-assignee')?.value);
-  if (dueInput) dueInput.required = hasAssignee;
-  if (dueLabel) {
-    dueLabel.textContent = hasAssignee
-      ? '預計完成時間 *'
-      : '預計完成時間（待指派時可選填，由主管分派時填寫）';
+function applyDefaultDeputyForAssignee(assigneeSelectVal, { force = false } = {}) {
+  if (!force && newTaskDeputyManuallyChanged) return;
+  const deputySel = document.getElementById('new-task-deputy');
+  if (!deputySel) return;
+  const [, aEmail = ''] = String(assigneeSelectVal || '').split('||');
+  const member = aEmail ? getMemberByEmail(aEmail) : null;
+  const defDepEmail = String(member?.defaultDeputyEmail || '').trim().toLowerCase();
+  if (!defDepEmail) {
+    if (force) {
+      deputySel.value = '';
+      syncComboboxDisplay('new-task-deputy');
+    }
+    return;
+  }
+  const depMeta = getMemberByEmail(defDepEmail);
+  if (depMeta && depMeta.isOnLeave) {
+    deputySel.value = '';
+    syncComboboxDisplay('new-task-deputy');
+    return;
+  }
+  const matchedOpt = [...deputySel.options].find(o => o.value.toLowerCase().endsWith(`||${defDepEmail}`));
+  if (matchedOpt) {
+    deputySel.value = matchedOpt.value;
+    syncComboboxDisplay('new-task-deputy');
   }
 }
 
-function populateNewTaskModalSelects({ fromIntranetDoc = false } = {}) {
+function updateNewTaskRecurringPreview() {
+  const preview = document.getElementById('new-task-rec-preview');
+  const isRec = Boolean(document.getElementById('new-task-is-recurring')?.checked);
+  const dueWrap = document.getElementById('new-task-due-date');
+  const dueLabel = document.getElementById('new-task-due-label');
+  const submitBtn = document.getElementById('btn-submit-new-task');
+  if (submitBtn) submitBtn.textContent = isRec ? '建立例行排程' : '建立工作';
+  if (dueWrap) dueWrap.required = !isRec && Boolean(document.getElementById('new-task-assignee')?.value);
+  if (dueLabel && isRec) {
+    dueLabel.textContent = '預計完成時間（由排程依每月到期日自動計算）';
+  }
+  if (!preview || !isRec) return;
+  const dueDay = Number(document.getElementById('new-task-rec-due-day')?.value || 25);
+  const leadDays = Number(document.getElementById('new-task-rec-lead-days')?.value || 7);
+  const dueText = dueDay >= 31 ? '月底最後一天' : `每月 ${dueDay} 號`;
+  const titleVal = document.querySelector('#form-new-work-task [name="title"]')?.value?.trim() || '例行工作名稱';
+  const todayParts = todayIsoTw().split('-').map(Number);
+  const rocTag = todayParts.length === 3 ? `[${todayParts[0] - 1911}/${String(todayParts[1]).padStart(2, '0')}]` : '[115/01]';
+  preview.textContent = `預覽：${rocTag} ${titleVal}（${dueText}到期、提前 ${leadDays} 天開單）`;
+}
+
+function syncNewTaskDueDateRequirement() {
+  const isRec = Boolean(document.getElementById('new-task-is-recurring')?.checked);
+  const dueInput = document.getElementById('new-task-due-date');
+  const dueLabel = document.getElementById('new-task-due-label');
+  const hasAssignee = Boolean(document.getElementById('new-task-assignee')?.value);
+  if (dueInput) dueInput.required = !isRec && hasAssignee;
+  if (dueLabel) {
+    dueLabel.textContent = isRec
+      ? '預計完成時間（由排程依每月到期日自動計算）'
+      : hasAssignee
+        ? '預計完成時間（民國） *'
+        : '預計完成時間（待指派時可選填）';
+  }
+}
+
+function populateNewTaskModalSelects({ fromIntranetDoc = false, defaultRecurring = false } = {}) {
+  newTaskDeputyManuallyChanged = false;
   const saved = loadUserTaskDefaults();
   const defProject = saved.projectGroup && cachedProjectOptions.includes(saved.projectGroup)
     ? saved.projectGroup
@@ -1591,7 +1675,8 @@ function populateNewTaskModalSelects({ fromIntranetDoc = false } = {}) {
 
   const canAssignOthers = cachedWorkUser.isAdmin || cachedWorkUser.orgLevel !== 'engineer';
   const assigneeSel = document.getElementById('new-task-assignee');
-  const memberItems = cachedUnitMembers.map(m => ({
+  const activeMembers = getActiveSelectableMembers();
+  const memberItems = activeMembers.map(m => ({
     value: `${m.displayName}||${m.email}`,
     label: `${m.displayName}${m.empNo ? ` (${m.empNo})` : ''}`
   }));
@@ -1626,6 +1711,14 @@ function populateNewTaskModalSelects({ fromIntranetDoc = false } = {}) {
     form.elements.approvalLevel.value = saved.approvalLevel;
   }
 
+  const recCb = document.getElementById('new-task-is-recurring');
+  const recFields = document.getElementById('new-task-recurring-fields');
+  const recWrap = document.getElementById('new-task-recurring-wrap');
+  if (recWrap) recWrap.classList.toggle('hidden', fromIntranetDoc);
+  if (recCb) recCb.checked = Boolean(!fromIntranetDoc && defaultRecurring);
+  if (recFields) recFields.classList.toggle('hidden', !recCb?.checked);
+  setRocInputIso(document.getElementById('new-task-rec-end-date'), '');
+
   [
     ['new-task-project', '選擇或輸入計畫...'],
     ['new-task-specialty', '選擇或輸入專業...'],
@@ -1633,7 +1726,15 @@ function populateNewTaskModalSelects({ fromIntranetDoc = false } = {}) {
     ['new-task-assignee', '選擇或輸入姓名／員編...'],
     ['new-task-deputy', '選擇或輸入代理人...']
   ].forEach(([selId, ph]) => enhanceSearchableCombobox(selId, ph));
+  initRocDatePicker(document.getElementById('new-task-due-date'));
+  initRocDatePicker(document.getElementById('new-task-rec-end-date'));
+
+  // 優先帶入選定承辦人在「權限」頁設定的預設代理人
+  if (defaultAssignee) {
+    applyDefaultDeputyForAssignee(defaultAssignee, { force: false });
+  }
   syncNewTaskDueDateRequirement();
+  updateNewTaskRecurringPreview();
 }
 
 function renderManageSubsystemsList() {
@@ -1720,7 +1821,7 @@ export async function openNewWorkTaskModalWithPrefill({ title = '', owner = '', 
     } else if (roc) {
       iso = `${Number(roc[1]) + 1911}-${roc[2].padStart(2, '0')}-${roc[3].padStart(2, '0')}`;
     }
-    form.elements.dueDate.value = iso;
+    setRocInputIso(form.elements.dueDate, iso);
   }
   if (form.elements.progressNote) {
     form.elements.progressNote.value = [owner ? `權責單位：${owner}` : '', note].filter(Boolean).join('｜');
@@ -1761,7 +1862,7 @@ export async function handleIncomingDocSyncHash(b64Payload) {
   form.elements.sourceUrl.value = sourceUrl.startsWith('https://ona.ceci.com.tw/') ? sourceUrl : '';
   form.elements.title.value = subject;
   form.elements.progressNote.value = summary;
-  form.elements.dueDate.value = dueIso;
+  setRocInputIso(form.elements.dueDate, dueIso);
 
   // 計畫自動比對
   if (projNo) {
@@ -2047,21 +2148,85 @@ export function bindWorkEvents() {
   });
 
   document.getElementById('new-task-specialty')?.addEventListener('change', refreshNewTaskSubsystemOptions);
-  document.getElementById('new-task-assignee')?.addEventListener('change', syncNewTaskDueDateRequirement);
+  document.getElementById('new-task-assignee')?.addEventListener('change', e => {
+    syncNewTaskDueDateRequirement();
+    applyDefaultDeputyForAssignee(e.target.value, { force: true });
+  });
+  document.getElementById('new-task-deputy')?.addEventListener('change', () => {
+    newTaskDeputyManuallyChanged = true;
+  });
+  document.getElementById('new-task-is-recurring')?.addEventListener('change', e => {
+    document.getElementById('new-task-recurring-fields')?.classList.toggle('hidden', !e.target.checked);
+    syncNewTaskDueDateRequirement();
+    updateNewTaskRecurringPreview();
+  });
+  document.getElementById('new-task-rec-due-day')?.addEventListener('change', updateNewTaskRecurringPreview);
+  document.getElementById('new-task-rec-lead-days')?.addEventListener('input', updateNewTaskRecurringPreview);
+  document.querySelector('#form-new-work-task [name="title"]')?.addEventListener('input', updateNewTaskRecurringPreview);
 
   document.getElementById('form-new-work-task')?.addEventListener('submit', async e => {
     e.preventDefault();
     const fd = new FormData(e.target);
+    const isRecurring = Boolean(document.getElementById('new-task-is-recurring')?.checked);
     const selAssignee = String(document.getElementById('new-task-assignee')?.value || fd.get('assigneeSelect') || '');
     const [aName = '', aEmail = ''] = selAssignee ? selAssignee.split('||') : ['', ''];
-    const dueDate = String(fd.get('dueDate') || '');
+    const selDeputy = String(fd.get('deputySelect') || '');
+    const [dName = '', dEmail = ''] = selDeputy ? selDeputy.split('||') : ['', ''];
+
+    if (isRecurring) {
+      const recEndDate = getRocInputIso(document.getElementById('new-task-rec-end-date'));
+      const rawEnd = String(document.getElementById('new-task-rec-end-date')?.value || '').trim();
+      if (rawEnd && !recEndDate) {
+        showToast('自動終止日格式不正確（請輸入民國日期，例：116/12/31）');
+        return;
+      }
+      const recPayload = {
+        projectGroup: String(fd.get('projectGroup') || ''),
+        specialty: String(fd.get('specialty') || ''),
+        subsystem: String(fd.get('subsystem') || '').trim(),
+        titleTemplate: String(fd.get('title') || '').trim(),
+        progressNote: String(fd.get('progressNote') || '').trim(),
+        approvalLevel: String(fd.get('approvalLevel') || 'pe'),
+        assigneeName: aName,
+        assigneeEmail: aEmail,
+        deputyName: dName,
+        deputyEmail: dEmail,
+        dueDay: Number(fd.get('recurringDueDay') || 25),
+        leadDays: Number(fd.get('recurringLeadDays') || 7),
+        endDate: recEndDate,
+        createCurrentNow: Boolean(e.target.elements.createCurrentNow?.checked)
+      };
+      const rRes = await fetch(`${PROXY_BASE_URL}/api/work/recurring`, {
+        method: 'POST',
+        headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(recPayload)
+      });
+      const rData = await rRes.json();
+      if (!rRes.ok) {
+        showToast(rData?.error || '建立例行排程失敗');
+        return;
+      }
+      saveUserTaskDefaults({
+        projectGroup: recPayload.projectGroup,
+        specialty: recPayload.specialty,
+        subsystem: recPayload.subsystem,
+        deputySelect: selDeputy,
+        approvalLevel: recPayload.approvalLevel
+      });
+      e.target.reset();
+      closeTaskModal();
+      const createdMsg = rData?.generated?.createdCount > 0 ? '，並已同步建立本期工作！' : '！';
+      showToast(`已建立每月例行排程${createdMsg}`);
+      await loadWorkDashboard();
+      return;
+    }
+
+    const dueDate = getRocInputIso(document.getElementById('new-task-due-date'));
     if (aEmail && !dueDate) {
-      showToast('已指派承辦人時，請填寫預計完成時間');
+      showToast('已指派承辦人時，請填寫正確的民國預計完成時間（例：115/12/31）');
       document.getElementById('new-task-due-date')?.focus();
       return;
     }
-    const selDeputy = String(fd.get('deputySelect') || '');
-    const [dName = '', dEmail = ''] = selDeputy ? selDeputy.split('||') : ['', ''];
     const payload = {
       projectGroup: String(fd.get('projectGroup') || ''),
       specialty: String(fd.get('specialty') || ''),
@@ -2110,8 +2275,133 @@ export function bindWorkEvents() {
     });
     e.target.reset();
     closeTaskModal();
-    showToast(aEmail ? `已登錄工作 #${d.task.id}！` : `已建立待指派工作 #${d.task.id}，並通知計畫工程師分派！`);
+    showToast(aEmail ? `已登錄工作 ${d.task.id}！` : `已建立待指派工作 ${d.task.id}，並通知計畫工程師分派！`);
     await loadWorkDashboard();
+  });
+
+  // Recurring Monthly Work Schedule Manager Modal
+  const recModal = document.getElementById('modal-work-recurring');
+  const closeRecModal = () => recModal?.classList.add('hidden');
+  const renderRecurringRulesList = () => {
+    const listEl = document.getElementById('work-recurring-list');
+    if (!listEl) return;
+    if (cachedRecurringRules.length === 0) {
+      listEl.innerHTML = '<div class="p-8 text-center text-stone-600 dark:text-stone-300">目前尚未設定任何每月例行工作排程，點擊下方「＋ 新增例行工作」即可開始設定！</div>';
+      return;
+    }
+    listEl.innerHTML = cachedRecurringRules
+      .map(r => {
+        const dueTxt = r.dueDay >= 31 ? '月底最後一天' : `每月 ${r.dueDay} 號`;
+        const endTxt = r.endDate ? `｜終止：${formatRocDate(r.endDate)}` : '';
+        const assMeta = r.assigneeEmail ? getMemberByEmail(r.assigneeEmail) : null;
+        const leaveHint = assMeta?.isOnLeave ? ' <span class="px-1 rounded bg-amber-200 dark:bg-amber-900/70 text-amber-900 dark:text-amber-100 text-xs font-semibold">留停中（自動改派代理）</span>' : '';
+        const statusPill = r.isActive
+          ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-200 text-xs font-semibold">啟用中</span>'
+          : '<span class="px-1.5 py-0.5 rounded bg-stone-200 dark:bg-stone-700 text-stone-700 dark:text-stone-200 text-xs font-semibold">已暫停</span>';
+        return `<div class="p-3 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50/50 dark:bg-stone-800/30 flex flex-wrap items-start justify-between gap-2">
+          <div class="min-w-0 flex-1 space-y-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              ${statusPill}
+              <span class="font-semibold text-stone-900 dark:text-stone-100">${escapeHtml(r.titleTemplate)}</span>
+            </div>
+            <div class="text-xs text-stone-600 dark:text-stone-300 flex flex-wrap gap-x-2 gap-y-0.5">
+              <span>${escapeHtml(formatShortProjectName(r.projectGroup))}｜${escapeHtml(r.specialty)}${r.subsystem ? `/${escapeHtml(r.subsystem)}` : ''}</span>
+              <span>承辦：${escapeHtml(r.assigneeName || '待指派')}${leaveHint}</span>
+              ${r.deputyName ? `<span>代理：${escapeHtml(r.deputyName)}</span>` : ''}
+            </div>
+            <div class="text-xs font-mono text-stone-600 dark:text-stone-300">
+              ${escapeHtml(dueTxt)}到期｜提前 ${r.leadDays} 天自動開單${escapeHtml(endTxt)}${r.lastGeneratedPeriod ? `｜最近已建：${escapeHtml(r.lastGeneratedPeriod)}` : ''}
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" data-rec-trigger="${r.id}" class="px-2 py-1 rounded border border-brand-300 dark:border-brand-700 text-brand-700 dark:text-brand-300 hover:bg-brand-50 dark:hover:bg-brand-900/40 text-xs font-semibold">補建本期</button>
+            <button type="button" data-rec-toggle="${r.id}" data-rec-next="${r.isActive ? '0' : '1'}" class="px-2 py-1 rounded border border-stone-300 dark:border-stone-600 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-700 text-xs font-medium">${r.isActive ? '暫停' : '啟用'}</button>
+            <button type="button" data-rec-delete="${r.id}" class="px-2 py-1 rounded border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-xs font-medium">刪除</button>
+          </div>
+        </div>`;
+      })
+      .join('');
+  };
+  const loadRecurringRules = async () => {
+    const listEl = document.getElementById('work-recurring-list');
+    if (listEl) listEl.innerHTML = '<div class="p-6 text-center text-stone-600 dark:text-stone-300">正在載入例行排程...</div>';
+    try {
+      const res = await fetch(`${PROXY_BASE_URL}/api/work/recurring`, {
+        method: 'GET',
+        headers: buildAuthHeaders({ Accept: 'application/json' })
+      });
+      const d = await res.json();
+      if (!res.ok) {
+        if (listEl) listEl.innerHTML = `<div class="p-6 text-center text-rose-600">${escapeHtml(d?.error || '載入失敗')}</div>`;
+        return;
+      }
+      cachedRecurringRules = Array.isArray(d.rules) ? d.rules : [];
+      renderRecurringRulesList();
+    } catch {
+      if (listEl) listEl.innerHTML = '<div class="p-6 text-center text-rose-600">無法載入例行排程</div>';
+    }
+  };
+  document.getElementById('btn-open-work-recurring')?.addEventListener('click', () => {
+    recModal?.classList.remove('hidden');
+    loadRecurringRules();
+  });
+  document.getElementById('btn-close-work-recurring')?.addEventListener('click', closeRecModal);
+  document.getElementById('btn-done-work-recurring')?.addEventListener('click', closeRecModal);
+  recModal?.addEventListener('click', e => {
+    if (e.target === recModal) closeRecModal();
+  });
+  document.getElementById('btn-new-recurring-from-modal')?.addEventListener('click', () => {
+    closeRecModal();
+    clearSourceBanner();
+    populateNewTaskModalSelects({ defaultRecurring: true });
+    taskModal?.classList.remove('hidden');
+  });
+  document.getElementById('work-recurring-list')?.addEventListener('click', async e => {
+    const trigBtn = e.target.closest('[data-rec-trigger]');
+    if (trigBtn) {
+      const id = trigBtn.dataset.recTrigger;
+      const res = await fetch(`${PROXY_BASE_URL}/api/work/recurring/${id}/trigger`, {
+        method: 'POST',
+        headers: buildAuthHeaders()
+      });
+      const d = await res.json();
+      if (!res.ok) {
+        showToast(d?.error || '補建失敗');
+        return;
+      }
+      showToast(`已補建本期例行工作（${d.period?.rocTag || ''}）！`);
+      await loadRecurringRules();
+      await loadWorkDashboard();
+      return;
+    }
+    const togBtn = e.target.closest('[data-rec-toggle]');
+    if (togBtn) {
+      const id = togBtn.dataset.recToggle;
+      const isActive = togBtn.dataset.recNext === '1';
+      const res = await fetch(`${PROXY_BASE_URL}/api/work/recurring/${id}`, {
+        method: 'PUT',
+        headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ isActive })
+      });
+      if (res.ok) {
+        showToast(isActive ? '已啟用例行排程' : '已暫停例行排程');
+        await loadRecurringRules();
+      }
+      return;
+    }
+    const delBtn = e.target.closest('[data-rec-delete]');
+    if (delBtn) {
+      if (!window.confirm('確定要刪除此例行排程嗎？（過去已自動產生的工作紀錄仍會保留）')) return;
+      const id = delBtn.dataset.recDelete;
+      const res = await fetch(`${PROXY_BASE_URL}/api/work/recurring/${id}`, {
+        method: 'DELETE',
+        headers: buildAuthHeaders()
+      });
+      if (res.ok) {
+        showToast('已刪除例行排程');
+        await loadRecurringRules();
+      }
+    }
   });
 
   // Supervisor / Specialty-scoped Subsystem Manager Modal
@@ -2241,7 +2531,7 @@ export function bindWorkEvents() {
     if (lastRunEl) {
       const lr = cachedWorkSettings.lastRun;
       if (lr && lr.at) {
-        const dt = new Date(lr.at).toLocaleString('zh-TW', { hour12: false });
+        const dt = formatRocDateTime(lr.at, { includeSeconds: true });
         const src = lr.source === 'cron' ? '每日 08:30 排程' : '手動推播';
         if (lr.skipped) {
           lastRunEl.textContent = `最近一次執行（${src}）：${dt}｜${lr.reason || '無須提醒，略過推播'}`;

@@ -8,6 +8,16 @@
 import { PROXY_BASE_URL } from './config.js';
 import { resolveCurrentUserIdentity } from './history.js';
 import { buildAuthHeaders } from './auth-client.js';
+import {
+  formatProjectShortName,
+  formatRocDate,
+  formatRocDateTime,
+  getRocInputIso,
+  initRocDatePicker,
+  setRocInputIso,
+  sortProjectsCanonical,
+  todayIsoTw
+} from './roc-date.js';
 import { escapeHtml, showToast } from './ui-renderer.js';
 
 let cachedUsers = [];
@@ -18,6 +28,8 @@ let cachedUnitSettings = {
   unitName: '營運管理組',
   unitHeadcountLimit: 52,
   unitMemberCount: 0,
+  onLeaveMemberCount: 0,
+  otherUnitMemberCount: 0,
   directoryLastSyncedAt: ''
 };
 let cachedAllProjectNos = ['13120', '14124', '15091', '15138', '16937', '16938'];
@@ -73,7 +85,9 @@ export async function loadPermissionsDashboard() {
 
     renderUnitSettingsBar();
     renderAssignProjectCheckboxes();
+    renderWorkProjectScopeCheckboxes();
     renderPrimaryProjectSelect('');
+    renderDefaultDeputySelect('', selectedEditEmail);
     renderPermissionsTable();
   } catch {
     if (listEl) {
@@ -87,13 +101,17 @@ function renderUnitSettingsBar() {
   const syncTimeEl = document.getElementById('directory-sync-time');
 
   if (memberBadge) {
-    const unitCnt = cachedUnitSettings.unitMemberCount || cachedUnitSettings.unitHeadcountLimit || 0;
-    const otherCount = cachedUsers.filter(u => !u.isInUnit).length;
-    memberBadge.textContent = `營運管理組總人數：${unitCnt} 人（其他組別 ${otherCount} 人）`;
+    const unitCnt = cachedUnitSettings.unitMemberCount ?? cachedUsers.filter(u => u.isInUnit && !u.isOnLeave).length;
+    const leaveCnt = cachedUnitSettings.onLeaveMemberCount ?? cachedUsers.filter(u => u.isInUnit && u.isOnLeave).length;
+    const otherCount = cachedUnitSettings.otherUnitMemberCount ?? cachedUsers.filter(u => !u.isInUnit).length;
+    const extras = [];
+    if (leaveCnt > 0) extras.push(`另留停 ${leaveCnt} 人`);
+    if (otherCount > 0) extras.push(`其他組別 ${otherCount} 人`);
+    memberBadge.textContent = `營運管理組在職人數：${unitCnt} 人${extras.length > 0 ? `（${extras.join('、')}）` : ''}`;
   }
   if (syncTimeEl) {
     syncTimeEl.textContent = cachedUnitSettings.directoryLastSyncedAt
-      ? `通訊錄最後同步：${new Date(cachedUnitSettings.directoryLastSyncedAt).toLocaleString('zh-TW', { hour12: false })}`
+      ? `通訊錄最後同步：${formatRocDateTime(cachedUnitSettings.directoryLastSyncedAt, { includeSeconds: true })}`
       : '通訊錄尚未同步';
   }
 }
@@ -116,23 +134,56 @@ function renderAssignProjectCheckboxes(selected = []) {
 }
 
 function getShortProjLabel(projNo, projName = '') {
-  if (projNo === '14124') return '14124 蘇花';
-  if (projNo === '13120') return '13120 南迴';
-  const clean = String(projName || '').replace(/^[「『]/, '').slice(0, 8);
-  return clean ? `${projNo} ${clean}` : projNo;
+  return formatProjectShortName(projNo, projName);
+}
+
+function getOrderedActiveProjects() {
+  return sortProjectsCanonical(cachedProjectList.filter(p => p.status === 'active'));
+}
+
+function renderWorkProjectScopeCheckboxes(selected = []) {
+  const box = document.getElementById('perm-work-project-scope-box');
+  if (!box) return;
+  const selSet = new Set(selected);
+  const activeProjs = getOrderedActiveProjects();
+  const scopeItems = activeProjs.length > 0
+    ? activeProjs.map(p => ({
+        val: formatProjectShortName(p.projNo, p.projName),
+        title: p.projName ? `${p.projNo} ${p.projName}` : p.projNo
+      }))
+    : [
+        { val: '14124 蘇花', title: '14124 蘇花' },
+        { val: '13120 南迴', title: '13120 南迴' }
+      ];
+  scopeItems.push({ val: '全組', title: '全組全部計畫' });
+
+  const knownVals = new Set(scopeItems.map(x => x.val));
+  for (const prev of selSet) {
+    if (prev && !knownVals.has(prev)) {
+      scopeItems.push({ val: prev, title: prev });
+    }
+  }
+
+  box.innerHTML = scopeItems
+    .map(
+      item =>
+        `<label class="inline-flex items-center gap-1 text-[0.8125rem] cursor-pointer" title="${escapeHtml(item.title)}"><input type="checkbox" name="workProjectScope" value="${escapeHtml(item.val)}" ${selSet.has(item.val) ? 'checked' : ''} class="accent-brand-600" /><span>${escapeHtml(item.val)}</span></label>`
+    )
+    .join('');
 }
 
 function renderPrimaryProjectSelect(selectedProjNo = '') {
   const sel = document.getElementById('perm-primary-project');
   if (!sel) return;
-  const activeProjs = cachedProjectList.filter(p => p.status === 'active');
-  const opts = ['<option value="">組務／跨計畫支援</option>'];
+  const activeProjs = getOrderedActiveProjects();
+  const opts = ['<option value="">組務／跨案</option>'];
   const seen = new Set(['']);
   for (const p of activeProjs) {
     if (!p.projNo || seen.has(p.projNo)) continue;
     seen.add(p.projNo);
+    const fullTitle = p.projName ? `${p.projNo} ${p.projName}` : p.projNo;
     opts.push(
-      `<option value="${escapeHtml(p.projNo)}" ${selectedProjNo === p.projNo ? 'selected' : ''}>${escapeHtml(getShortProjLabel(p.projNo, p.projName))}</option>`
+      `<option value="${escapeHtml(p.projNo)}" title="${escapeHtml(fullTitle)}" ${selectedProjNo === p.projNo ? 'selected' : ''}>${escapeHtml(getShortProjLabel(p.projNo, p.projName))}</option>`
     );
   }
   if (selectedProjNo && !seen.has(selectedProjNo)) {
@@ -140,6 +191,63 @@ function renderPrimaryProjectSelect(selectedProjNo = '') {
   }
   sel.innerHTML = opts.join('');
   sel.value = selectedProjNo || '';
+}
+
+function renderDefaultDeputySelect(selectedEmail = '', excludeEmail = '') {
+  const sel = document.getElementById('perm-default-deputy');
+  if (!sel) return;
+  const ex = String(excludeEmail || '').trim().toLowerCase();
+  const selEm = String(selectedEmail || '').trim().toLowerCase();
+  const candidates = cachedUsers.filter(
+    u => (u.isInUnit || u.canAccessWork) && !u.isOnLeave && String(u.email || '').trim().toLowerCase() !== ex
+  );
+  const opts = ['<option value="">-- 無預設代理人 --</option>'];
+  const seen = new Set(['']);
+  for (const u of candidates) {
+    const em = String(u.email || '').trim().toLowerCase();
+    if (!em || seen.has(em)) continue;
+    seen.add(em);
+    const label = `${u.displayName || em.split('@')[0]}${u.empNo ? ` (${u.empNo})` : ''}`;
+    opts.push(`<option value="${escapeHtml(em)}" ${selEm === em ? 'selected' : ''}>${escapeHtml(label)}</option>`);
+  }
+  if (selEm && !seen.has(selEm)) {
+    const matched = cachedUsers.find(u => String(u.email || '').trim().toLowerCase() === selEm);
+    const tag = matched?.isOnLeave ? '（目前留停中）' : '（非在職名單）';
+    const name = matched?.displayName || selEm.split('@')[0];
+    opts.push(`<option value="${escapeHtml(selEm)}" selected>${escapeHtml(name)}${tag}</option>`);
+  }
+  sel.innerHTML = opts.join('');
+  sel.value = selEm || '';
+}
+
+function renderLeaveHistoryPanel(user) {
+  const panel = document.getElementById('perm-leave-history-panel');
+  const listEl = document.getElementById('perm-leave-history-list');
+  if (!panel || !listEl) return;
+  if (!user || !user.email) {
+    panel.classList.add('hidden');
+    listEl.innerHTML = '';
+    return;
+  }
+  panel.classList.remove('hidden');
+  const periods = Array.isArray(user.leavePeriods) ? user.leavePeriods : [];
+  if (periods.length === 0) {
+    listEl.innerHTML = '<div class="text-stone-500 dark:text-stone-400">尚無歷史留職停薪紀錄（可點右側「補登過去區間」供年度考核核算在職月數）</div>';
+    return;
+  }
+  listEl.innerHTML = periods
+    .map(lp => {
+      const startTxt = formatRocDate(lp.startDate) || lp.startDate;
+      const endTxt = lp.endDate ? formatRocDate(lp.endDate) : '<span class="text-amber-700 dark:text-amber-300 font-semibold">留停中</span>';
+      return `<div class="flex items-center justify-between gap-2 px-2 py-1 rounded bg-white dark:bg-stone-900 border border-amber-200/80 dark:border-amber-800/60">
+        <div class="min-w-0">
+          <span class="font-mono font-medium text-stone-800 dark:text-stone-100">${escapeHtml(startTxt)} ～ ${endTxt}</span>
+          ${lp.note ? `<span class="ml-2 text-stone-600 dark:text-stone-300">${escapeHtml(lp.note)}</span>` : ''}
+        </div>
+        <button type="button" data-del-leave-period="${lp.id}" class="text-rose-600 hover:text-rose-700 text-xs font-semibold shrink-0 px-1" title="刪除此筆留停區間">刪除</button>
+      </div>`;
+    })
+    .join('');
 }
 
 function formatTokenCount(n) {
@@ -303,10 +411,11 @@ function renderPermissionsTable() {
 
   const kw = permSearchKw.trim().toLowerCase();
   const filtered = cachedUsers.filter(u => {
-    if (permFilterUnit === 'unit' && !u.isInUnit) return false;
+    if (permFilterUnit === 'unit' && (!u.isInUnit || u.isOnLeave)) return false;
+    if (permFilterUnit === 'leave' && !u.isOnLeave) return false;
     if (permFilterUnit === 'other' && u.isInUnit) return false;
     if (kw) {
-      const hay = `${u.empNo || ''} ${u.email} ${u.displayName} ${u.primaryProject || ''} ${(u.assignedProjects || []).join(' ')}`.toLowerCase();
+      const hay = `${u.empNo || ''} ${u.email} ${u.displayName} ${u.primaryProject || ''} ${u.defaultDeputyEmail || ''} ${(u.assignedProjects || []).join(' ')}`.toLowerCase();
       if (!hay.includes(kw)) return false;
     }
     return true;
@@ -331,7 +440,7 @@ function renderPermissionsTable() {
 
   const orgLevelBadge = lv => {
     const map = {
-      manager: { label: '副理／組長', cls: 'bg-brand-100 dark:bg-brand-900/60 text-brand-800 dark:text-brand-300' },
+      manager: { label: '副理', cls: 'bg-brand-100 dark:bg-brand-900/60 text-brand-800 dark:text-brand-300' },
       pm: { label: '計畫經理', cls: 'bg-indigo-100 dark:bg-indigo-900/50 text-indigo-800 dark:text-indigo-300' },
       pe: { label: '計畫工程師', cls: 'bg-sky-100 dark:bg-sky-900/50 text-sky-800 dark:text-sky-300' },
       engineer: { label: '承辦工程師', cls: 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300' }
@@ -340,11 +449,16 @@ function renderPermissionsTable() {
     return `<span class="px-1.5 py-0.5 rounded text-xs font-semibold ${m.cls}">${m.label}</span>`;
   };
 
+  const userByEmailMap = new Map(cachedUsers.map(x => [String(x.email || '').trim().toLowerCase(), x]));
+
   const rows = sorted
     .map(u => {
+      const leaveBadge = u.isOnLeave
+        ? '<span class="px-1.5 py-0.5 rounded-md bg-amber-200 dark:bg-amber-900/70 text-amber-900 dark:text-amber-100 text-xs font-bold">留職停薪</span>'
+        : '';
       const unitPill = u.isInUnit
-        ? '<span class="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 text-xs font-semibold">營運管理組</span>'
-        : `<div class="flex flex-wrap items-center gap-1"><span class="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 text-xs font-medium">其他組別（不計入人數）</span>${u.canAccessWork ? '<span class="px-1.5 py-0.5 rounded-md bg-sky-100 dark:bg-sky-900/50 text-sky-800 dark:text-sky-300 text-xs font-semibold">可用工作</span>' : ''}</div>`;
+        ? `<div class="flex flex-wrap items-center gap-1"><span class="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 text-xs font-semibold">營運管理組</span>${leaveBadge}</div>`
+        : `<div class="flex flex-wrap items-center gap-1"><span class="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 text-xs font-medium">其他組別（不計入人數）</span>${u.canAccessWork ? '<span class="px-1.5 py-0.5 rounded-md bg-sky-100 dark:bg-sky-900/50 text-sky-800 dark:text-sky-300 text-xs font-semibold">可用工作</span>' : ''}${leaveBadge}</div>`;
       const projs =
         u.role === 'admin'
           ? '<span class="text-[0.8125rem] text-brand-700 dark:text-brand-400 font-medium">全部控管計畫</span>'
@@ -360,6 +474,12 @@ function renderPermissionsTable() {
         ...(u.workProjectScope || []),
         ...(u.workSpecialty || [])
       ].join(' / ');
+
+      const depEmail = String(u.defaultDeputyEmail || '').trim().toLowerCase();
+      const depMeta = depEmail ? userByEmailMap.get(depEmail) : null;
+      const depCellHtml = depEmail
+        ? `<div class="text-xs text-stone-700 dark:text-stone-200">${escapeHtml(depMeta?.displayName || depEmail.split('@')[0])}${depMeta?.isOnLeave ? ' <span class="px-1 py-0.2 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 font-semibold">代理人留停中</span>' : ''}</div>`
+        : '<span class="text-xs text-stone-400 dark:text-stone-500">-</span>';
 
       const b = getUsageBucket(u, usagePeriod);
       const freePct = b.companyTotal > 0 ? Math.round((b.freeTotal / b.companyTotal) * 100) : 0;
@@ -382,13 +502,18 @@ function renderPermissionsTable() {
       const isSelected = selectedEditEmail === u.email;
       const rowCls = isSelected
         ? 'bg-brand-50/60 dark:bg-brand-900/25 border-l-4 border-l-brand-600 cursor-pointer transition'
-        : 'hover:bg-stone-50/90 dark:hover:bg-stone-800/50 cursor-pointer transition';
+        : u.isOnLeave
+          ? 'bg-amber-50/35 dark:bg-amber-950/15 hover:bg-amber-50/70 dark:hover:bg-amber-950/25 cursor-pointer transition'
+          : 'hover:bg-stone-50/90 dark:hover:bg-stone-800/50 cursor-pointer transition';
 
       const primaryProjMeta = u.primaryProject
         ? cachedProjectList.find(p => p.projNo === u.primaryProject)
         : null;
+      const primaryProjTitle = primaryProjMeta?.projName
+        ? `${primaryProjMeta.projNo} ${primaryProjMeta.projName}`
+        : u.primaryProject || '組務／跨案';
       const primaryProjCell = u.primaryProject
-        ? `<span class="inline-block px-1.5 py-0.5 rounded bg-brand-50 dark:bg-brand-900/40 text-brand-800 dark:text-brand-200 text-xs font-medium whitespace-nowrap">${escapeHtml(getShortProjLabel(u.primaryProject, primaryProjMeta?.projName || ''))}</span>`
+        ? `<span class="inline-block px-1.5 py-0.5 rounded bg-brand-50 dark:bg-brand-900/40 text-brand-800 dark:text-brand-200 text-xs font-medium whitespace-nowrap" title="${escapeHtml(primaryProjTitle)}">${escapeHtml(getShortProjLabel(u.primaryProject, primaryProjMeta?.projName || ''))}</span>`
         : '<span class="text-xs text-stone-500 dark:text-stone-400">組務／跨案</span>';
 
       return `
@@ -398,6 +523,7 @@ function renderPermissionsTable() {
           <td class="py-2.5 px-2.5 text-sm text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(u.displayName || '-')}</td>
           <td class="py-2.5 px-2.5 whitespace-nowrap">${unitPill}</td>
           <td class="py-2.5 px-2.5 whitespace-nowrap">${primaryProjCell}</td>
+          <td class="py-2.5 px-2.5 whitespace-nowrap">${depCellHtml}</td>
           <td class="py-2.5 px-2.5 whitespace-nowrap">${roleBadge(u.role)}</td>
           <td class="py-2.5 px-2.5 whitespace-nowrap">
             ${orgLevelBadge(u.orgLevel)}
@@ -417,7 +543,7 @@ function renderPermissionsTable() {
 
   container.innerHTML = `
     <div class="px-3 py-1.5 bg-stone-50/40 dark:bg-stone-800/20 border-b border-stone-200/70 dark:border-stone-800 text-[0.8125rem] text-stone-600 dark:text-stone-300">
-      💡 直接點擊任一人員列，即可自動帶入上方表單進行編輯（含完整 Email）或移除；點各欄位名稱可排序
+      💡 直接點擊任一人員列，即可自動帶入上方表單進行編輯（含完整 Email、預設代理人與留停區間紀錄）或移除；點各欄位名稱可排序
     </div>
     <div class="overflow-x-auto max-h-[68vh] overflow-y-auto custom-scrollbar">
       <table class="w-full text-left border-collapse">
@@ -428,6 +554,7 @@ function renderPermissionsTable() {
             <th class="py-2.5 px-2.5">${sortHeader('displayName', '姓名')}</th>
             <th class="py-2.5 px-2.5">${sortHeader('isInUnit', '所屬組別')}</th>
             <th class="py-2.5 px-2.5">${sortHeader('primaryProject', '主要歸屬計畫')}</th>
+            <th class="py-2.5 px-2.5">預設代理人</th>
             <th class="py-2.5 px-2.5">${sortHeader('role', '系統角色')}</th>
             <th class="py-2.5 px-2.5">${sortHeader('orgLevel', '組內職階／專業')}</th>
             <th class="py-2.5 px-2.5">${sortHeader('assignedProjects', '可檢視計畫')}</th>
@@ -474,7 +601,11 @@ export async function handleIncomingDirectorySyncHash(b64Payload) {
     const data = await res.json();
     if (res.ok) {
       const ztNote = data.zeroTrust?.synced ? '（已同步 Zero Trust 大門）' : '';
-      showToast(`通訊錄同步完成！營運管理組共 ${data.unitCount} 人，移出 ${data.removed} 人${ztNote}`);
+      const leaveNotes = [];
+      if (data.preservedOnLeaveCount > 0) leaveNotes.push(`保護留停 ${data.preservedOnLeaveCount} 人`);
+      if (data.autoReturnedCount > 0) leaveNotes.push(`自動復職解除留停 ${data.autoReturnedCount} 人`);
+      const extraNote = leaveNotes.length > 0 ? `、${leaveNotes.join('、')}` : '';
+      showToast(`通訊錄同步完成！營運管理組在職 ${data.unitCount} 人，移出 ${data.removed} 人${extraNote}${ztNote}`);
       return true;
     }
     showToast(`通訊錄同步失敗：${data?.error || res.status}`);
@@ -522,12 +653,88 @@ export function bindPermissionsEvents() {
     showToast('已複製通訊錄同步書籤程式碼！');
   });
 
+  initRocDatePicker(document.getElementById('perm-leave-start-date'));
+  initRocDatePicker(document.getElementById('lp-start-date'));
+  initRocDatePicker(document.getElementById('lp-end-date'));
+
+  const syncLeaveStartRow = () => {
+    const cb = document.getElementById('perm-is-on-leave');
+    const row = document.getElementById('perm-leave-start-row');
+    const startInput = document.getElementById('perm-leave-start-date');
+    if (!cb || !row) return;
+    const prevUser = selectedEditEmail ? cachedUsers.find(u => u.email === selectedEditEmail) : null;
+    const show = Boolean(cb.checked) && !prevUser?.isOnLeave;
+    row.classList.toggle('hidden', !show);
+    if (show && startInput && !startInput.value) {
+      setRocInputIso(startInput, todayIsoTw());
+    }
+  };
+  document.getElementById('perm-is-on-leave')?.addEventListener('change', syncLeaveStartRow);
+
+  document.getElementById('btn-toggle-add-leave-period')?.addEventListener('click', () => {
+    document.getElementById('perm-add-leave-period-box')?.classList.toggle('hidden');
+  });
+  document.getElementById('btn-save-leave-period')?.addEventListener('click', async () => {
+    if (!selectedEditEmail) {
+      showToast('請先點選下方清單中要補登的同仁');
+      return;
+    }
+    const startIso = getRocInputIso(document.getElementById('lp-start-date'));
+    const endIso = getRocInputIso(document.getElementById('lp-end-date'));
+    const note = String(document.getElementById('lp-note')?.value || '').trim();
+    if (!startIso) {
+      showToast('請填寫有效的留職停薪起日（例：114/02/01）');
+      return;
+    }
+    const res = await fetch(`${PROXY_BASE_URL}/api/permissions/leave-periods`, {
+      method: 'POST',
+      headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ email: selectedEditEmail, startDate: startIso, endDate: endIso, note })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data?.error || '補登留停區間失敗');
+      return;
+    }
+    setRocInputIso(document.getElementById('lp-start-date'), '');
+    setRocInputIso(document.getElementById('lp-end-date'), '');
+    const noteEl = document.getElementById('lp-note');
+    if (noteEl) noteEl.value = '';
+    document.getElementById('perm-add-leave-period-box')?.classList.add('hidden');
+    showToast('已補登留職停薪區間紀錄');
+    await loadPermissionsDashboard();
+    const updatedUser = cachedUsers.find(u => u.email === selectedEditEmail);
+    renderLeaveHistoryPanel(updatedUser);
+  });
+  document.getElementById('perm-leave-history-list')?.addEventListener('click', async e => {
+    const delBtn = e.target.closest('[data-del-leave-period]');
+    if (!delBtn) return;
+    if (!window.confirm('確定要刪除此筆留職停薪區間紀錄嗎？')) return;
+    const id = delBtn.dataset.delLeavePeriod;
+    const res = await fetch(`${PROXY_BASE_URL}/api/permissions/leave-periods/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: buildAuthHeaders()
+    });
+    if (res.ok) {
+      showToast('已刪除留停區間紀錄');
+      await loadPermissionsDashboard();
+      const updatedUser = cachedUsers.find(u => u.email === selectedEditEmail);
+      renderLeaveHistoryPanel(updatedUser);
+    }
+  });
+
   const resetPermForm = () => {
     const form = document.getElementById('form-save-permission');
     form?.reset();
     selectedEditEmail = '';
     renderAssignProjectCheckboxes([]);
+    renderWorkProjectScopeCheckboxes([]);
     renderPrimaryProjectSelect('');
+    renderDefaultDeputySelect('', '');
+    renderLeaveHistoryPanel(null);
+    setRocInputIso(document.getElementById('perm-leave-start-date'), '');
+    document.getElementById('perm-leave-start-row')?.classList.add('hidden');
+    document.getElementById('perm-add-leave-period-box')?.classList.add('hidden');
     document.getElementById('btn-delete-selected-user')?.classList.add('hidden');
     renderPermissionsTable();
   };
@@ -561,6 +768,10 @@ export function bindPermissionsEvents() {
       displayName: String(fd.get('displayName') || '').trim(),
       isInUnit: fd.get('isInUnit') === 'true',
       canAccessWork: Boolean(e.target.elements.canAccessWork?.checked),
+      isOnLeave: Boolean(e.target.elements.isOnLeave?.checked),
+      leaveStartDate: getRocInputIso(document.getElementById('perm-leave-start-date')),
+      leaveNote: String(fd.get('leaveNote') || '').trim(),
+      defaultDeputyEmail: String(fd.get('defaultDeputyEmail') || '').trim(),
       role: String(fd.get('role') || 'user'),
       primaryProject: String(fd.get('primaryProject') || '').trim(),
       assignedProjects,
@@ -671,18 +882,20 @@ export function bindPermissionsEvents() {
       form.elements.displayName.value = user.displayName || '';
       form.elements.isInUnit.value = user.isInUnit ? 'true' : 'false';
       if (form.elements.canAccessWork) form.elements.canAccessWork.checked = Boolean(user.canAccessWork);
+      if (form.elements.isOnLeave) form.elements.isOnLeave.checked = Boolean(user.isOnLeave);
+      document.getElementById('perm-leave-start-row')?.classList.add('hidden');
+      setRocInputIso(document.getElementById('perm-leave-start-date'), '');
       form.elements.role.value = user.role || 'user';
       if (form.elements.orgLevel) form.elements.orgLevel.value = user.orgLevel || 'engineer';
-      const scopeSet = new Set(user.workProjectScope || []);
-      form.querySelectorAll('input[name="workProjectScope"]').forEach(cb => {
-        cb.checked = scopeSet.has(cb.value);
-      });
+      renderWorkProjectScopeCheckboxes(user.workProjectScope || []);
       const specSet = new Set(user.workSpecialty || []);
       form.querySelectorAll('input[name="workSpecialty"]').forEach(cb => {
         cb.checked = specSet.has(cb.value);
       });
       renderAssignProjectCheckboxes(user.assignedProjects || []);
       renderPrimaryProjectSelect(user.primaryProject || '');
+      renderDefaultDeputySelect(user.defaultDeputyEmail || '', user.email);
+      renderLeaveHistoryPanel(user);
       document.getElementById('btn-delete-selected-user')?.classList.remove('hidden');
       renderPermissionsTable();
       form.scrollIntoView({ behavior: 'smooth', block: 'center' });

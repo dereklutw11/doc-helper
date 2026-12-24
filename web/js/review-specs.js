@@ -14,6 +14,7 @@ import { appState } from './state.js';
 import { resolveCurrentUserIdentity } from './history.js';
 import { buildAuthHeaders } from './auth-client.js';
 import { buildBaselineExtractionPayload, requestCloudAiProxy } from './api-client.js';
+import { formatRocDateTime } from './roc-date.js';
 import {
   OFFICE_IMAGE_OCR_EXTS,
   extractEmbeddedImagesFromOfficeFile,
@@ -63,25 +64,13 @@ function saveLastSpecProject(tag) {
 
 function formatSpecTimestamp(iso) {
   if (!iso) return '';
-  return new Date(iso).toLocaleString('zh-TW', {
-    hour12: false,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit'
-  });
+  return formatRocDateTime(iso);
 }
 
 function formatShortTimestamp(iso) {
   if (!iso) return '';
-  return new Date(iso).toLocaleString('zh-TW', {
-    hour12: false,
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit'
-  });
+  const full = formatRocDateTime(iso);
+  return full ? full.replace(/^\d{2,3}\//, '') : '';
 }
 
 function getOrderedProjectsForDropdown() {

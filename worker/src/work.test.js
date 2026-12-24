@@ -1,13 +1,16 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
+  computeRecurringScheduleForDate,
   computeTaskAlertStage,
   countBusinessDaysBetween,
   handleWorkRequest,
   isTeamsEligibleEmail,
+  materializeRecurringWorkTasks,
   resolveSupervisorsForTask,
   resolveUrgentTierRecipients,
   sendTeamsDueReminder
 } from './work.js';
+import { formatProjectShortName, formatRocDate, formatRocDateTime, formatRocPeriodTag } from './roc-date.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -492,7 +495,7 @@ describe('Work Teams 1-on-1 DM, 3-Stage Alerts & Intranet Source Tracking', () =
     expect(assigned.dueApprovalRequested).toBe(false);
     expect(assigned.task.dueDate).toBe('2026-12-30');
     expect(assigned.task.dueChangeStatus).toBe('');
-    expect(sent.some(m => m.recipientEmail === 'eng@ceci.com.tw' && m.text.includes('2026-12-30'))).toBe(true);
+    expect(sent.some(m => m.recipientEmail === 'eng@ceci.com.tw' && m.text.includes('115/12/30'))).toBe(true);
 
     // 5. Subsequent dueDate change triggers extension approval
     const rExtend = await handleWorkRequest(
@@ -1181,5 +1184,166 @@ describe('Work Teams 1-on-1 DM, 3-Stage Alerts & Intranet Source Tracking', () =
     const ceciMsg = sent.find(m => m.recipientEmail === 'dep@ceci.com.tw');
     expect(extMsg?.isExternal).toBe(true);
     expect(ceciMsg?.isExternal).toBe(false);
+  });
+});
+
+describe('ROC date helpers, canonical project abbreviations & monthly recurring work', () => {
+  it('formats ROC dates, timestamps, period tags, and canonical project short names', () => {
+    expect(formatRocDate('2026-12-24')).toBe('115/12/24');
+    expect(formatRocDateTime('2026-12-24T12:30:00.000Z')).toBe('115/12/24 20:30');
+    expect(formatRocPeriodTag(2027, 1)).toBe('[116/01]');
+    expect(formatProjectShortName('14124', '蘇花路廊')).toBe('14124 蘇花');
+    expect(formatProjectShortName('13120', '113年「台9線南迴公路」')).toBe('13120 南迴');
+    expect(formatProjectShortName('16937', 'AI智慧交控監測系統')).toBe('16937 AI智慧');
+    expect(formatProjectShortName('', '')).toBe('組務／跨案');
+  });
+
+  it('computes month-end clamping, cross-month lead days, and endDate cutoffs', () => {
+    // 2027-02 has 28 days; dueDay=31, leadDays=5 -> generates on 2027-02-23
+    const febPeriods = computeRecurringScheduleForDate(
+      { dueDay: 31, leadDays: 5, endDate: '' },
+      new Date('2027-02-23T01:00:00.000Z')
+    );
+    expect(febPeriods).toHaveLength(1);
+    expect(febPeriods[0].dueDate).toBe('2027-02-28');
+    expect(febPeriods[0].rocTag).toBe('[116/02]');
+
+    // Cross-month: dueDay=5, leadDays=7 checked on 2026-12-29 -> triggers 2027-01-05
+    const crossPeriods = computeRecurringScheduleForDate(
+      { dueDay: 5, leadDays: 7, endDate: '' },
+      new Date('2026-12-29T01:00:00.000Z')
+    );
+    expect(crossPeriods).toHaveLength(1);
+    expect(crossPeriods[0].period).toBe('2027-01');
+    expect(crossPeriods[0].dueDate).toBe('2027-01-05');
+    expect(crossPeriods[0].rocTag).toBe('[116/01]');
+
+    // Respects endDate cutoff
+    const ended = computeRecurringScheduleForDate(
+      { dueDay: 5, leadDays: 7, endDate: '2026-12-31' },
+      new Date('2026-12-29T01:00:00.000Z')
+    );
+    expect(ended).toHaveLength(0);
+  });
+
+  it('materializes recurring work idempotently and auto-reroutes on-leave assignee to deputy', async () => {
+    const tasks = [];
+    const logs = [];
+    const rules = [
+      {
+        id: 7,
+        project_group: '14124 蘇花',
+        specialty: '行政',
+        subsystem: '',
+        title_template: '月報彙整陳核',
+        assignee_email: 'eng@ceci.com.tw',
+        assignee_name: '王小明',
+        deputy_email: '',
+        deputy_name: '',
+        approval_level: 'pe',
+        progress_note: '每月固定提報',
+        due_day: 25,
+        lead_days: 7,
+        end_date: '',
+        is_active: 1,
+        last_generated_period: '',
+        created_by_email: 'admin@ceci.com.tw',
+        created_by_name: '副理'
+      }
+    ];
+    const members = [
+      {
+        email: 'eng@ceci.com.tw',
+        display_name: '王小明',
+        org_level: 'engineer',
+        is_on_leave: 1,
+        default_deputy_email: 'dep@ceci.com.tw',
+        work_project_scope: '["14124"]',
+        work_specialty: '["行政"]'
+      },
+      {
+        email: 'dep@ceci.com.tw',
+        display_name: '陳代理人',
+        org_level: 'engineer',
+        is_on_leave: 0,
+        default_deputy_email: '',
+        work_project_scope: '["14124"]',
+        work_specialty: '["行政"]'
+      }
+    ];
+
+    const db = {
+      prepare(sql) {
+        let args = [];
+        return {
+          bind(...p) {
+            args = p;
+            return this;
+          },
+          async all() {
+            if (sql.includes('FROM work_recurring_rules')) return { results: rules.filter(r => r.is_active === 1) };
+            if (sql.includes('FROM user_permissions')) return { results: members };
+            return { results: [] };
+          },
+          async first() {
+            if (sql.includes('FROM work_tasks WHERE recurring_rule_id = ? AND recurring_period = ?')) {
+              return tasks.find(t => t.recurring_rule_id === args[0] && t.recurring_period === args[1]) || null;
+            }
+            if (sql.includes('FROM work_recurring_rules WHERE id = ?')) {
+              return rules.find(r => r.id === args[0]) || null;
+            }
+            return null;
+          },
+          async run() {
+            if (sql.includes('INSERT INTO work_tasks')) {
+              const id = tasks.length + 1;
+              tasks.push({
+                id,
+                title: args[3],
+                progress_note: args[4],
+                assignee_email: args[5],
+                assignee_name: args[6],
+                due_date: args[12],
+                recurring_rule_id: args[13],
+                recurring_period: args[14]
+              });
+              return { meta: { last_row_id: id } };
+            }
+            if (sql.includes('INSERT INTO work_task_logs')) {
+              logs.push({ task_id: args[0], action: args[1], detail: args[4] });
+              return { meta: { changes: 1 } };
+            }
+            if (sql.includes('UPDATE work_recurring_rules SET last_generated_period')) {
+              const r = rules.find(x => x.id === args[2]);
+              if (r) r.last_generated_period = args[0];
+              return { meta: { changes: 1 } };
+            }
+            return { meta: { changes: 0 } };
+          }
+        };
+      }
+    };
+
+    // 1st run while eng is on leave -> routed to default deputy 陳代理人
+    const r1 = await materializeRecurringWorkTasks({ DB: db }, { nowDate: new Date('2026-12-20T01:00:00.000Z') });
+    expect(r1.createdCount).toBe(1);
+    expect(tasks[0].title).toBe('[115/12] 月報彙整陳核');
+    expect(tasks[0].assignee_email).toBe('dep@ceci.com.tw');
+    expect(tasks[0].assignee_name).toBe('陳代理人');
+    expect(tasks[0].progress_note).toContain('留職停薪');
+
+    // 2nd run same day -> idempotent skip
+    const r2 = await materializeRecurringWorkTasks({ DB: db }, { nowDate: new Date('2026-12-20T02:00:00.000Z') });
+    expect(r2.createdCount).toBe(0);
+    expect(r2.skippedCount).toBe(1);
+
+    // Return from leave in next month -> auto-restores original assignee 王小明
+    members[0].is_on_leave = 0;
+    const r3 = await materializeRecurringWorkTasks({ DB: db }, { nowDate: new Date('2027-01-20T01:00:00.000Z') });
+    expect(r3.createdCount).toBe(1);
+    expect(tasks[1].title).toBe('[116/01] 月報彙整陳核');
+    expect(tasks[1].assignee_email).toBe('eng@ceci.com.tw');
+    expect(tasks[1].assignee_name).toBe('王小明');
+    expect(logs).toHaveLength(2);
   });
 });

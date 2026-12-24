@@ -9,6 +9,7 @@ import { PROXY_BASE_URL } from './config.js';
 import { appState } from './state.js';
 import { resolveCurrentUserIdentity } from './history.js';
 import { buildAuthHeaders } from './auth-client.js';
+import { formatRocDateTime, todayIsoTw, formatRocDate } from './roc-date.js';
 import { escapeHtml, showToast } from './ui-renderer.js';
 
 let cachedProjects = [];
@@ -323,7 +324,7 @@ function renderProjectsDashboard() {
   const syncTimeEl = document.getElementById('projects-sync-time');
   if (syncTimeEl) {
     syncTimeEl.textContent = cachedSettings.projectsLastSyncedAt
-      ? `最後同步：${new Date(cachedSettings.projectsLastSyncedAt).toLocaleString('zh-TW', { hour12: false })}`
+      ? `最後同步：${formatRocDateTime(cachedSettings.projectsLastSyncedAt, { includeSeconds: true })}`
       : '尚未執行 MIS 同步';
   }
   if (headcountPill) {
@@ -557,7 +558,7 @@ function renderProjectsDashboard() {
         <tr data-open-project="${escapeHtml(proj.projNo)}" title="點擊展開明細與 What-if 試算" class="${rowCls}">
           <td class="py-2.5 px-2.5">
             <div class="font-semibold text-stone-900 dark:text-stone-100 font-mono text-sm">${escapeHtml(proj.projNo)}${archivedBadge}${simBadge}</div>
-            <div class="text-[0.8125rem] text-stone-600 dark:text-stone-300 line-clamp-1 max-w-[148px]" title="${escapeHtml(proj.projName)}">${escapeHtml(proj.projName || '待 MIS 同步')}</div>
+            <div class="text-[0.8125rem] text-stone-600 dark:text-stone-300 line-clamp-1 max-w-[152px] xl:max-w-[216px] 2xl:max-w-[272px]" title="${escapeHtml(proj.projName)}">${escapeHtml(proj.projName || '待 MIS 同步')}</div>
           </td>
           <td class="py-2.5 px-2 text-sm text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(proj.pmName || '-')}</td>
           <td class="py-2.5 px-2 text-right font-mono text-sm text-stone-700 dark:text-stone-200">${proj.headcount}</td>
@@ -707,7 +708,7 @@ function renderProjectDetailPanel(proj) {
             <span class="px-2 py-0.5 rounded-md text-xs font-semibold ${calc.bottleneck.cls}">${escapeHtml(calc.bottleneck.label)}</span>
           </div>
           <p class="text-[0.8125rem] text-stone-600 dark:text-stone-300 mt-1">
-            主辦：${escapeHtml(proj.pmName || '未設定')} ｜ 資料年月：${escapeHtml(proj.dataYm || '尚未同步')} ｜ 最後更新：${proj.updatedAt ? new Date(proj.updatedAt).toLocaleString('zh-TW', { hour12: false }) : '尚未更新'}
+            主辦：${escapeHtml(proj.pmName || '未設定')} ｜ 資料年月：${escapeHtml(proj.dataYm || '尚未同步')} ｜ 最後更新：${proj.updatedAt ? formatRocDateTime(proj.updatedAt, { includeSeconds: true }) : '尚未更新'}
           </p>
         </div>
         <div class="flex items-center gap-2">
@@ -1270,7 +1271,8 @@ function exportProjectsCsv() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `營運管理組計畫執行概況_${new Date().toISOString().slice(0, 10)}.csv`;
+  const rocToday = formatRocDate(todayIsoTw()).replaceAll('/', '-');
+  a.download = `營運管理組計畫執行概況_${rocToday}.csv`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

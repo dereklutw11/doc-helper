@@ -15,7 +15,7 @@ import { handleHistoryRequest } from './history.js';
 import { handlePermissionsRequest, handleProjectsRequest } from './projects.js';
 import { handleSpecsRequest } from './specs.js';
 import { handleUsageReportRequest } from './usage.js';
-import { handleWorkRequest, sendTeamsDueReminder } from './work.js';
+import { handleWorkRequest, materializeRecurringWorkTasks, sendTeamsDueReminder } from './work.js';
 
 export { resetKeyCooldownsForTest };
 
@@ -199,7 +199,16 @@ export default {
 
   async scheduled(_event, env, ctx) {
     if (env.DB) {
-      ctx.waitUntil(sendTeamsDueReminder(env, { isTest: false, triggerSource: 'cron' }));
+      ctx.waitUntil(
+        (async () => {
+          try {
+            await materializeRecurringWorkTasks(env);
+          } catch {
+            // 例行排程失敗不阻斷當日 Teams 預警推播
+          }
+          await sendTeamsDueReminder(env, { isTest: false, triggerSource: 'cron' });
+        })()
+      );
     }
   }
 };

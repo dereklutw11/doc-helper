@@ -6,6 +6,14 @@
  * - 內網表單來源追蹤：記錄 source_form_type / source_sheet_no / source_doc_no / source_url，防重複並支援待指派逾時升級
  */
 
+import {
+  compareProjectsCanonical,
+  formatProjectShortName,
+  formatRocDate,
+  formatRocPeriodTag,
+  getTaiwanDateParts
+} from './roc-date.js';
+
 const DEFAULT_ADMIN_EMAILS = ['derek.lu@ceci.com.tw'];
 const VALID_APPROVAL_LEVELS = ['pe', 'pm', 'manager'];
 const VALID_ORG_LEVELS = ['engineer', 'pe', 'pm', 'manager'];
@@ -208,9 +216,302 @@ function mapTaskRow(r) {
     sourceDocNo: r.source_doc_no || '',
     sourceUrl: r.source_url || '',
     unassignedEscalatedAt: r.unassigned_escalated_at || '',
+    recurringRuleId: r.recurring_rule_id || null,
+    recurringPeriod: r.recurring_period || '',
     createdAt: r.created_at || '',
     updatedAt: r.updated_at || ''
   };
+}
+
+function mapRecurringRuleRow(r) {
+  return {
+    id: r.id,
+    projectGroup: r.project_group || '',
+    specialty: r.specialty || '',
+    subsystem: r.subsystem || '',
+    titleTemplate: r.title_template || '',
+    assigneeEmail: r.assignee_email || '',
+    assigneeName: r.assignee_name || '',
+    deputyEmail: r.deputy_email || '',
+    deputyName: r.deputy_name || '',
+    approvalLevel: r.approval_level || 'pe',
+    progressNote: r.progress_note || '',
+    dueDay: Number(r.due_day || 25),
+    leadDays: Number(r.lead_days ?? 7),
+    endDate: r.end_date || '',
+    isActive: Number(r.is_active ?? 1) === 1,
+    lastGeneratedPeriod: r.last_generated_period || '',
+    createdByEmail: r.created_by_email || '',
+    createdByName: r.created_by_name || '',
+    createdAt: r.created_at || '',
+    updatedAt: r.updated_at || ''
+  };
+}
+
+function computeDueDateIsoForMonth(year, month, dueDay) {
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const clamped = dueDay >= 31 ? daysInMonth : Math.max(1, Math.min(daysInMonth, Number(dueDay) || 25));
+  return `${year}-${String(month).padStart(2, '0')}-${String(clamped).padStart(2, '0')}`;
+}
+
+function addDaysToIsoDate(isoDate, deltaDays) {
+  const [y, m, d] = String(isoDate).split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+}
+
+/**
+ * 計算每月例行工作規則在指定日期（台灣時區）應自動建立的期別清單
+ * 同時檢查「當月」與「次月」，支援如「每月 5 號到期、提前 7 天自動開單」之跨月情境
+ */
+export function computeRecurringScheduleForDate(rule, nowDate = new Date()) {
+  const tw = getTaiwanDateParts(nowDate);
+  if (!tw) return [];
+  const todayIso = tw.isoDate;
+  const dueDay = Number(rule.dueDay ?? rule.due_day ?? 25);
+  const leadDays = Math.max(0, Math.min(30, Number(rule.leadDays ?? rule.lead_days ?? 7)));
+  const endDate = String(rule.endDate ?? rule.end_date ?? '').trim();
+
+  const nextMonth = tw.month === 12 ? 1 : tw.month + 1;
+  const nextYear = tw.month === 12 ? tw.year + 1 : tw.year;
+  const candidates = [
+    { year: tw.year, month: tw.month },
+    { year: nextYear, month: nextMonth }
+  ];
+
+  const matched = [];
+  for (const c of candidates) {
+    const dueDate = computeDueDateIsoForMonth(c.year, c.month, dueDay);
+    if (endDate && dueDate > endDate) continue;
+    const generateDate = addDaysToIsoDate(dueDate, -leadDays);
+    if (todayIso >= generateDate && todayIso <= dueDate) {
+      matched.push({
+        year: c.year,
+        month: c.month,
+        period: `${c.year}-${String(c.month).padStart(2, '0')}`,
+        rocTag: formatRocPeriodTag(c.year, c.month),
+        dueDate,
+        generateDate
+      });
+    }
+  }
+  return matched;
+}
+
+export function getNextUpcomingPeriodForRule(rule, nowDate = new Date()) {
+  const tw = getTaiwanDateParts(nowDate);
+  if (!tw) return null;
+  const todayIso = tw.isoDate;
+  const dueDay = Number(rule.dueDay ?? rule.due_day ?? 25);
+  const leadDays = Math.max(0, Math.min(30, Number(rule.leadDays ?? rule.lead_days ?? 7)));
+  const endDate = String(rule.endDate ?? rule.end_date ?? '').trim();
+
+  for (let offset = 0; offset <= 1; offset++) {
+    const dt = new Date(Date.UTC(tw.year, tw.month - 1 + offset, 1));
+    const y = dt.getUTCFullYear();
+    const m = dt.getUTCMonth() + 1;
+    const dueDate = computeDueDateIsoForMonth(y, m, dueDay);
+    if (endDate && dueDate > endDate) continue;
+    if (dueDate >= todayIso) {
+      return {
+        year: y,
+        month: m,
+        period: `${y}-${String(m).padStart(2, '0')}`,
+        rocTag: formatRocPeriodTag(y, m),
+        dueDate,
+        generateDate: addDaysToIsoDate(dueDate, -leadDays)
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * 依排程規則自動建立每月例行工作（具唯一鍵防重複、支援留職停薪自動改派代理人）
+ */
+export async function materializeRecurringWorkTasks(
+  env,
+  { nowDate = new Date(), ruleId = null, forcePeriod = null, actor = null, ctx = null } = {}
+) {
+  if (!env?.DB) return { createdCount: 0, skippedCount: 0, createdTasks: [] };
+  const adminList = Array.from(getAdminSet(env));
+  const actorInfo = actor || { email: 'system@doc-checker', displayName: '系統例行排程' };
+  const nowIso = nowDate.toISOString();
+
+  let ruleRows = [];
+  if (ruleId) {
+    const r = await env.DB.prepare('SELECT * FROM work_recurring_rules WHERE id = ?').bind(Number(ruleId)).first();
+    if (r) ruleRows = [r];
+  } else {
+    const q = await env.DB.prepare('SELECT * FROM work_recurring_rules WHERE is_active = 1 ORDER BY id ASC').all();
+    ruleRows = q.results || [];
+  }
+  if (ruleRows.length === 0) return { createdCount: 0, skippedCount: 0, createdTasks: [] };
+
+  let memberRows = [];
+  try {
+    const mq = await env.DB.prepare(
+      `SELECT email, display_name, org_level, work_project_scope, work_specialty,
+              COALESCE(is_on_leave, 0) AS is_on_leave,
+              COALESCE(default_deputy_email, '') AS default_deputy_email
+       FROM user_permissions`
+    ).all();
+    memberRows = mq.results || [];
+  } catch {
+    const mq = await env.DB.prepare(
+      'SELECT email, display_name, org_level, work_project_scope, work_specialty FROM user_permissions'
+    ).all();
+    memberRows = mq.results || [];
+  }
+  const memberMap = new Map();
+  for (const m of memberRows) {
+    const em = String(m.email || '').trim().toLowerCase();
+    if (em) memberMap.set(em, m);
+  }
+
+  let createdCount = 0;
+  let skippedCount = 0;
+  const createdTasks = [];
+
+  for (const rawRule of ruleRows) {
+    const rule = mapRecurringRuleRow(rawRule);
+    const periods = forcePeriod ? [forcePeriod] : computeRecurringScheduleForDate(rule, nowDate);
+    if (periods.length === 0) continue;
+
+    for (const p of periods) {
+      // 預先檢查是否已建立（避免無謂寫入）
+      const dup = await env.DB.prepare(
+        'SELECT id FROM work_tasks WHERE recurring_rule_id = ? AND recurring_period = ? LIMIT 1'
+      )
+        .bind(rule.id, p.period)
+        .first();
+      if (dup) {
+        skippedCount += 1;
+        continue;
+      }
+
+      const rawTitle = String(rule.titleTemplate || '').trim();
+      const fullTitle = rawTitle.startsWith('[') ? rawTitle : `${p.rocTag} ${rawTitle}`;
+
+      // 留職停薪自動改派邏輯：規則代理人 → 預設代理人 → 待分派（通知計畫工程師）
+      let finalAssigneeEmail = rule.assigneeEmail.trim().toLowerCase();
+      let finalAssigneeName = rule.assigneeName || (memberMap.get(finalAssigneeEmail)?.display_name || '');
+      let finalDeputyEmail = rule.deputyEmail.trim().toLowerCase();
+      let finalDeputyName = rule.deputyName || (memberMap.get(finalDeputyEmail)?.display_name || '');
+      let leaveNote = '';
+      let unassignedDueToLeave = false;
+
+      if (finalAssigneeEmail) {
+        const assigneeMeta = memberMap.get(finalAssigneeEmail);
+        if (assigneeMeta && Number(assigneeMeta.is_on_leave || 0) === 1) {
+          const origName = finalAssigneeName || assigneeMeta.display_name || finalAssigneeEmail.split('@')[0];
+          const ruleDeputyMeta = finalDeputyEmail ? memberMap.get(finalDeputyEmail) : null;
+          const fallbackEmail = String(assigneeMeta.default_deputy_email || '').trim().toLowerCase();
+          const fallbackMeta = fallbackEmail ? memberMap.get(fallbackEmail) : null;
+
+          if (finalDeputyEmail && (!ruleDeputyMeta || Number(ruleDeputyMeta.is_on_leave || 0) === 0)) {
+            finalAssigneeEmail = finalDeputyEmail;
+            finalAssigneeName = finalDeputyName || ruleDeputyMeta?.display_name || finalDeputyEmail.split('@')[0];
+            finalDeputyEmail = '';
+            finalDeputyName = '';
+            leaveNote = `（原承辦 ${origName} 留職停薪中，本期自動改派代理人辦理）`;
+          } else if (fallbackEmail && (!fallbackMeta || Number(fallbackMeta.is_on_leave || 0) === 0)) {
+            finalAssigneeEmail = fallbackEmail;
+            finalAssigneeName = fallbackMeta?.display_name || fallbackEmail.split('@')[0];
+            finalDeputyEmail = '';
+            finalDeputyName = '';
+            leaveNote = `（原承辦 ${origName} 留職停薪中，本期自動改派預設代理人辦理）`;
+          } else {
+            finalAssigneeEmail = '';
+            finalAssigneeName = '';
+            finalDeputyEmail = '';
+            finalDeputyName = '';
+            unassignedDueToLeave = true;
+            leaveNote = `（原承辦 ${origName} 留職停薪中且無可用代理人，轉待分派）`;
+          }
+        }
+      }
+
+      if (finalDeputyEmail) {
+        const dm = memberMap.get(finalDeputyEmail);
+        if (dm && Number(dm.is_on_leave || 0) === 1) {
+          finalDeputyEmail = '';
+          finalDeputyName = '';
+        }
+      }
+
+      const finalProgressNote = [rule.progressNote, leaveNote].filter(Boolean).join('\n');
+
+      try {
+        const ins = await env.DB.prepare(
+          `INSERT INTO work_tasks (
+            project_group, specialty, subsystem, title, progress_note,
+            assignee_email, assignee_name, deputy_email, deputy_name,
+            created_by_email, created_by_name,
+            approval_level, status, due_date,
+            recurring_rule_id, recurring_period,
+            created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?, ?, ?)`
+        )
+          .bind(
+            rule.projectGroup,
+            rule.specialty,
+            rule.subsystem,
+            fullTitle.slice(0, 200),
+            finalProgressNote.slice(0, 1000),
+            finalAssigneeEmail,
+            finalAssigneeName,
+            finalDeputyEmail,
+            finalDeputyName,
+            actorInfo.email,
+            actorInfo.displayName,
+            VALID_APPROVAL_LEVELS.includes(rule.approvalLevel) ? rule.approvalLevel : 'pe',
+            p.dueDate,
+            rule.id,
+            p.period,
+            nowIso,
+            nowIso
+          )
+          .run();
+
+        const taskId = ins?.meta?.last_row_id || 0;
+        await insertLog(
+          env.DB,
+          taskId,
+          '例行工作自動建立',
+          actorInfo,
+          `期別 ${p.rocTag}，預計完成：${formatRocDate(p.dueDate)}${leaveNote ? ` ${leaveNote}` : ''}`,
+          nowIso
+        );
+        await env.DB.prepare(
+          'UPDATE work_recurring_rules SET last_generated_period = ?, updated_at = ? WHERE id = ?'
+        )
+          .bind(p.period, nowIso, rule.id)
+          .run();
+
+        createdCount += 1;
+        createdTasks.push({ id: taskId, title: fullTitle, dueDate: p.dueDate, period: p.period, assigneeEmail: finalAssigneeEmail });
+
+        if (unassignedDueToLeave) {
+          const sups = resolveSupervisorsForTask(memberRows, { projectGroup: rule.projectGroup, specialty: rule.specialty }, adminList);
+          const peEmails = sups.pes.length > 0 ? sups.pes.map(x => x.email) : sups.pms.map(x => x.email);
+          await dispatchInstantNotice(env, ctx, peEmails, `🔔【例行工作待分派】${fullTitle}`, [
+            `計畫／專業：${rule.projectGroup}｜${rule.specialty}`,
+            `預計完成日：${formatRocDate(p.dueDate)}`,
+            `說明：${leaveNote}`
+          ]);
+        }
+      } catch (err) {
+        if (String(err?.message || '').includes('UNIQUE')) {
+          skippedCount += 1;
+        } else {
+          throw err;
+        }
+      }
+    }
+  }
+
+  return { createdCount, skippedCount, createdTasks };
 }
 
 async function resolveWorkUser(env, user) {
@@ -690,7 +991,7 @@ export async function sendTeamsDueReminder(
         return `• [#${x.id}] ${x.projectGroup}｜${x.specialty}｜${x.title}（${who}，預計完成時間待分派設定）`;
       }
       const dueTxt = x.diffDays < 0 ? `逾期 ${Math.abs(x.diffDays)} 天` : x.diffDays === 0 ? '今日到期' : `剩 ${x.diffDays} 天`;
-      return `• [#${x.id}] ${x.projectGroup}｜${x.specialty}｜${x.title}（${who}，${dueTxt}，期限 ${x.dueDate}）`;
+      return `• [${x.id}] ${x.projectGroup}｜${x.specialty}｜${x.title}（${who}，${dueTxt}，期限 ${formatRocDate(x.dueDate)}）`;
     };
 
     for (const [email, b] of buckets.entries()) {
@@ -771,14 +1072,14 @@ export async function sendTeamsDueReminder(
     lines.push('\n🔴 **已逾期工作**：');
     overdue.slice(0, 15).forEach(t => {
       const people = t.deputyName ? `${t.assigneeName || '未指派'}／代理：${t.deputyName}` : t.assigneeName || '未指派';
-      lines.push(`- [#${t.id}] ${t.projectGroup}｜${t.specialty}｜${t.title}（承辦：${people}，逾期 ${Math.abs(t.diffDays)} 天，期限 ${t.dueDate}）`);
+      lines.push(`- [${t.id}] ${t.projectGroup}｜${t.specialty}｜${t.title}（承辦：${people}，逾期 ${Math.abs(t.diffDays)} 天，期限 ${formatRocDate(t.dueDate)}）`);
     });
   }
   if (dueSoon.length > 0) {
     lines.push(`\n🟠 **即將逾期（${settings.stage2Days} 天內）**：`);
     dueSoon.slice(0, 15).forEach(t => {
       const people = t.deputyName ? `${t.assigneeName || '未指派'}／代理：${t.deputyName}` : t.assigneeName || '未指派';
-      lines.push(`- [#${t.id}] ${t.projectGroup}｜${t.specialty}｜${t.title}（承辦：${people}，${t.diffDays === 0 ? '今日到期' : `剩 ${t.diffDays} 天`}，期限 ${t.dueDate}）`);
+      lines.push(`- [${t.id}] ${t.projectGroup}｜${t.specialty}｜${t.title}（承辦：${people}，${t.diffDays === 0 ? '今日到期' : `剩 ${t.diffDays} 天`}，期限 ${formatRocDate(t.dueDate)}）`);
     });
   }
   if (isTest && overdue.length === 0 && dueSoon.length === 0) {
@@ -851,7 +1152,11 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
       'SELECT * FROM work_tasks ORDER BY id DESC LIMIT 1000'
     ).all();
     const { results: memberRows } = await env.DB.prepare(
-      'SELECT emp_no, display_name, email, org_level, primary_project, work_project_scope, work_specialty FROM user_permissions WHERE is_in_unit = 1 OR can_access_work = 1 ORDER BY is_in_unit DESC, emp_no ASC, display_name ASC'
+      `SELECT emp_no, display_name, email, org_level, primary_project, work_project_scope, work_specialty,
+              COALESCE(is_on_leave, 0) AS is_on_leave, COALESCE(default_deputy_email, '') AS default_deputy_email
+       FROM user_permissions
+       WHERE is_in_unit = 1 OR can_access_work = 1
+       ORDER BY is_in_unit DESC, is_on_leave ASC, emp_no ASC, display_name ASC`
     ).all();
     const { results: projRows } = await env.DB.prepare(
       "SELECT proj_no, proj_name FROM managed_projects WHERE status = 'active' ORDER BY proj_no ASC"
@@ -860,22 +1165,17 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
       'SELECT id, specialty, name FROM work_subsystems ORDER BY specialty ASC, id ASC'
     ).all();
 
-    // 組合計畫編號選項（優先呈現 14124 蘇花、13120 南迴，並動態帶入其餘進行中控管計畫）
-    const projectOptions = [];
+    // 組合計畫編號選項（全站統一縮寫與排序：14124 蘇花、13120 南迴優先，其餘依編號排序）
     const projectFullNames = {};
+    const sortedProjs = [...(projRows || [])].sort((a, b) => compareProjectsCanonical(a.proj_no, b.proj_no));
+    const projectOptions = [];
     const seenProj = new Set();
-    const shortLabel = (no, name) => {
-      if (no === '14124') return '14124 蘇花';
-      if (no === '13120') return '13120 南迴';
-      const cleanName = String(name || '').replace(/^[「『]/, '').slice(0, 8);
-      return cleanName ? `${no} ${cleanName}` : no;
-    };
-    for (const p of projRows || []) {
+    for (const p of sortedProjs) {
       const cleanFullName = String(p.proj_name || '').trim();
       if (p.proj_no) {
         projectFullNames[p.proj_no] = cleanFullName ? `${p.proj_no} ${cleanFullName}` : p.proj_no;
       }
-      const lbl = shortLabel(p.proj_no, p.proj_name);
+      const lbl = formatProjectShortName(p.proj_no, p.proj_name);
       if (!seenProj.has(lbl)) {
         seenProj.add(lbl);
         projectOptions.push(lbl);
@@ -883,7 +1183,7 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
     }
     if (!seenProj.has('14124 蘇花')) projectOptions.unshift('14124 蘇花');
     if (!seenProj.has('13120 南迴')) projectOptions.splice(1, 0, '13120 南迴');
-    projectOptions.push('組務／其他');
+    projectOptions.push('組務／跨案');
 
     return jsonResponse(
       {
@@ -896,6 +1196,8 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
           email: m.email || '',
           orgLevel: m.org_level || 'engineer',
           primaryProject: m.primary_project || '',
+          isOnLeave: Boolean(m.is_on_leave),
+          defaultDeputyEmail: String(m.default_deputy_email || '').trim().toLowerCase(),
           workProjectScope: parseJsonArr(m.work_project_scope),
           workSpecialty: parseJsonArr(m.work_specialty)
         })),
@@ -906,6 +1208,227 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
       200,
       corsHeaders
     );
+  }
+
+  // GET /api/work/recurring — 取得每月例行性重複工作規則清單
+  if (request.method === 'GET' && path === '/api/work/recurring') {
+    const { results } = await env.DB.prepare(
+      'SELECT * FROM work_recurring_rules ORDER BY is_active DESC, id DESC'
+    ).all();
+    const rules = (results || [])
+      .map(mapRecurringRuleRow)
+      .filter(r => {
+        if (workUser.isAdmin || workUser.orgLevel === 'manager') return true;
+        if (r.assigneeEmail && r.assigneeEmail.toLowerCase() === workUser.email) return true;
+        if (r.createdByEmail && r.createdByEmail.toLowerCase() === workUser.email) return true;
+        return isSupervisorInTaskScope(workUser, r);
+      });
+    return jsonResponse({ rules }, 200, corsHeaders);
+  }
+
+  // POST /api/work/recurring — 新增每月例行性重複工作規則
+  if (request.method === 'POST' && path === '/api/work/recurring') {
+    const body = await request.json();
+    const projectGroup = String(body.projectGroup || '').trim().slice(0, 60);
+    const specialty = String(body.specialty || '').trim().slice(0, 30);
+    const subsystem = String(body.subsystem || '').trim().slice(0, 60);
+    const titleTemplate = String(body.titleTemplate || body.title || '').trim().slice(0, 180);
+    const progressNote = String(body.progressNote || '').trim().slice(0, 1000);
+    const approvalLevel = VALID_APPROVAL_LEVELS.includes(body.approvalLevel) ? body.approvalLevel : 'pe';
+    const rawDueDay = Number(body.dueDay ?? 25);
+    const dueDay = rawDueDay >= 31 ? 31 : Math.max(1, Math.min(28, Math.round(rawDueDay) || 25));
+    const leadDays = Math.max(0, Math.min(30, Math.round(Number(body.leadDays ?? 7) || 0)));
+    const endDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.endDate || '').trim())
+      ? String(body.endDate).trim()
+      : '';
+    if (!projectGroup || !specialty || !titleTemplate) {
+      return jsonResponse({ error: '請完整填寫計畫、專業與例行工作名稱' }, 400, corsHeaders);
+    }
+
+    const canAssignOthers = workUser.isAdmin || workUser.orgLevel !== 'engineer';
+    let assigneeEmail = '';
+    let assigneeName = '';
+    if (canAssignOthers && body.assigneeEmail) {
+      assigneeEmail = String(body.assigneeEmail).trim().toLowerCase().slice(0, 100);
+      assigneeName = String(body.assigneeName || '').trim().slice(0, 50);
+    } else if (!canAssignOthers) {
+      assigneeEmail = workUser.email;
+      assigneeName = workUser.displayName;
+    }
+    const deputyEmail = String(body.deputyEmail || '').trim().toLowerCase().slice(0, 100);
+    const deputyName = String(body.deputyName || '').trim().slice(0, 50);
+    const now = new Date().toISOString();
+
+    const ins = await env.DB.prepare(
+      `INSERT INTO work_recurring_rules (
+        project_group, specialty, subsystem, title_template,
+        assignee_email, assignee_name, deputy_email, deputy_name,
+        approval_level, progress_note, due_day, lead_days, end_date,
+        is_active, created_by_email, created_by_name, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`
+    )
+      .bind(
+        projectGroup,
+        specialty,
+        subsystem,
+        titleTemplate,
+        assigneeEmail,
+        assigneeName,
+        deputyEmail,
+        deputyName,
+        approvalLevel,
+        progressNote,
+        dueDay,
+        leadDays,
+        endDate,
+        workUser.email,
+        workUser.displayName,
+        now,
+        now
+      )
+      .run();
+
+    const ruleId = ins?.meta?.last_row_id || 0;
+    const savedRow = await env.DB.prepare('SELECT * FROM work_recurring_rules WHERE id = ?').bind(ruleId).first();
+    const rule = mapRecurringRuleRow(savedRow);
+
+    let generated = { createdCount: 0, createdTasks: [] };
+    if (body.createCurrentNow) {
+      const nextPeriod = getNextUpcomingPeriodForRule(rule);
+      if (nextPeriod) {
+        generated = await materializeRecurringWorkTasks(env, {
+          ruleId,
+          forcePeriod: nextPeriod,
+          actor: workUser,
+          ctx
+        });
+      }
+    }
+
+    return jsonResponse({ rule, generated }, 201, corsHeaders);
+  }
+
+  // POST /api/work/recurring/:id/trigger — 手動立即補建本期例行工作（防重複）
+  const recTriggerMatch = path.match(/^\/api\/work\/recurring\/(\d+)\/trigger$/);
+  if (request.method === 'POST' && recTriggerMatch) {
+    const ruleId = Number(recTriggerMatch[1]);
+    const existing = await env.DB.prepare('SELECT * FROM work_recurring_rules WHERE id = ?').bind(ruleId).first();
+    if (!existing) {
+      return jsonResponse({ error: '找不到指定的例行排程規則' }, 404, corsHeaders);
+    }
+    const rule = mapRecurringRuleRow(existing);
+    const canManage =
+      workUser.isAdmin ||
+      workUser.orgLevel === 'manager' ||
+      rule.assigneeEmail.toLowerCase() === workUser.email ||
+      rule.createdByEmail.toLowerCase() === workUser.email ||
+      isSupervisorInTaskScope(workUser, rule);
+    if (!canManage) {
+      return jsonResponse({ error: 'Forbidden: 您無權手動觸發此例行排程' }, 403, corsHeaders);
+    }
+    const period = getNextUpcomingPeriodForRule(rule);
+    if (!period) {
+      return jsonResponse({ error: '此排程已超過自動終止日，無可用期別' }, 400, corsHeaders);
+    }
+    const result = await materializeRecurringWorkTasks(env, {
+      ruleId,
+      forcePeriod: period,
+      actor: workUser,
+      ctx
+    });
+    if (result.createdCount === 0) {
+      return jsonResponse({ error: `期別 ${period.rocTag} 已建立過工作事項，無須重複建立` }, 409, corsHeaders);
+    }
+    return jsonResponse({ ok: true, period, ...result }, 201, corsHeaders);
+  }
+
+  // PUT / DELETE /api/work/recurring/:id
+  const recIdMatch = path.match(/^\/api\/work\/recurring\/(\d+)$/);
+  if ((request.method === 'PUT' || request.method === 'DELETE') && recIdMatch) {
+    const ruleId = Number(recIdMatch[1]);
+    const existing = await env.DB.prepare('SELECT * FROM work_recurring_rules WHERE id = ?').bind(ruleId).first();
+    if (!existing) {
+      return jsonResponse({ error: '找不到指定的例行排程規則' }, 404, corsHeaders);
+    }
+    const rule = mapRecurringRuleRow(existing);
+    const canManage =
+      workUser.isAdmin ||
+      workUser.orgLevel === 'manager' ||
+      rule.assigneeEmail.toLowerCase() === workUser.email ||
+      rule.createdByEmail.toLowerCase() === workUser.email ||
+      isSupervisorInTaskScope(workUser, rule);
+    if (!canManage) {
+      return jsonResponse({ error: 'Forbidden: 您無權修改或刪除此例行排程' }, 403, corsHeaders);
+    }
+
+    if (request.method === 'DELETE') {
+      await env.DB.prepare('DELETE FROM work_recurring_rules WHERE id = ?').bind(ruleId).run();
+      return jsonResponse({ deleted: true, id: ruleId }, 200, corsHeaders);
+    }
+
+    const body = await request.json();
+    const canAssignOthers = workUser.isAdmin || workUser.orgLevel !== 'engineer';
+    const nextProject = body.projectGroup !== undefined ? String(body.projectGroup).trim().slice(0, 60) : existing.project_group;
+    const nextSpecialty = body.specialty !== undefined ? String(body.specialty).trim().slice(0, 30) : existing.specialty;
+    const nextSubsystem = body.subsystem !== undefined ? String(body.subsystem).trim().slice(0, 60) : existing.subsystem;
+    const nextTitle = body.titleTemplate !== undefined ? String(body.titleTemplate).trim().slice(0, 180) : existing.title_template;
+    const nextProgress = body.progressNote !== undefined ? String(body.progressNote).trim().slice(0, 1000) : existing.progress_note;
+    const nextAssigneeEmail = canAssignOthers && body.assigneeEmail !== undefined
+      ? String(body.assigneeEmail).trim().toLowerCase().slice(0, 100)
+      : existing.assignee_email;
+    const nextAssigneeName = canAssignOthers && body.assigneeName !== undefined
+      ? String(body.assigneeName).trim().slice(0, 50)
+      : existing.assignee_name;
+    const nextDeputyEmail = body.deputyEmail !== undefined
+      ? String(body.deputyEmail).trim().toLowerCase().slice(0, 100)
+      : existing.deputy_email;
+    const nextDeputyName = body.deputyName !== undefined
+      ? String(body.deputyName).trim().slice(0, 50)
+      : existing.deputy_name;
+    const nextApprovalLevel = canAssignOthers && body.approvalLevel && VALID_APPROVAL_LEVELS.includes(body.approvalLevel)
+      ? body.approvalLevel
+      : existing.approval_level;
+    const rawDueDay = body.dueDay !== undefined ? Number(body.dueDay) : Number(existing.due_day);
+    const nextDueDay = rawDueDay >= 31 ? 31 : Math.max(1, Math.min(28, Math.round(rawDueDay) || 25));
+    const nextLeadDays = body.leadDays !== undefined
+      ? Math.max(0, Math.min(30, Math.round(Number(body.leadDays) || 0)))
+      : Number(existing.lead_days);
+    const nextEndDate = body.endDate !== undefined
+      ? (/^\d{4}-\d{2}-\d{2}$/.test(String(body.endDate || '').trim()) ? String(body.endDate).trim() : '')
+      : existing.end_date;
+    const nextActive = body.isActive !== undefined ? (body.isActive ? 1 : 0) : Number(existing.is_active);
+    const now = new Date().toISOString();
+
+    await env.DB.prepare(
+      `UPDATE work_recurring_rules SET
+         project_group = ?, specialty = ?, subsystem = ?, title_template = ?,
+         assignee_email = ?, assignee_name = ?, deputy_email = ?, deputy_name = ?,
+         approval_level = ?, progress_note = ?, due_day = ?, lead_days = ?, end_date = ?,
+         is_active = ?, updated_at = ?
+       WHERE id = ?`
+    )
+      .bind(
+        nextProject,
+        nextSpecialty,
+        nextSubsystem,
+        nextTitle,
+        nextAssigneeEmail,
+        nextAssigneeName,
+        nextDeputyEmail,
+        nextDeputyName,
+        nextApprovalLevel,
+        nextProgress,
+        nextDueDay,
+        nextLeadDays,
+        nextEndDate,
+        nextActive,
+        now,
+        ruleId
+      )
+      .run();
+
+    const updated = await env.DB.prepare('SELECT * FROM work_recurring_rules WHERE id = ?').bind(ruleId).first();
+    return jsonResponse({ rule: mapRecurringRuleRow(updated) }, 200, corsHeaders);
   }
 
   // POST /api/work/subsystems — 主管或獲指派負責專業之同仁可新增該專業子系統
@@ -1142,7 +1665,7 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
       taskId,
       logAction,
       workUser,
-      `${isUnassigned ? '尚未指派承辦人，已通知計畫工程師分派' : `承辦：${assigneeName}${deputyName ? `（代理：${deputyName}）` : ''}`}，預計完成：${dueDate || '待分派設定'}，結案層級：${approvalLevel}${srcNote}`,
+      `${isUnassigned ? '尚未指派承辦人，已通知計畫工程師分派' : `承辦：${assigneeName}${deputyName ? `（代理：${deputyName}）` : ''}`}，預計完成：${dueDate ? formatRocDate(dueDate) : '待分派設定'}，結案層級：${approvalLevel}${srcNote}`,
       now
     );
 
@@ -1158,7 +1681,7 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
         `來源：${sourceFormType || '系統登錄'}${sourceSheetNo ? `（單號：${sourceSheetNo}）` : ''}`,
         `專業／子系統：${specialty}${subsystem ? ` / ${subsystem}` : ''}`,
         `工作事項：${title}`,
-        `預計完成日：${dueDate || '尚未設定（請於分派承辦人時一併填寫）'}`,
+        `預計完成日：${dueDate ? formatRocDate(dueDate) : '尚未設定（請於分派承辦人時一併填寫）'}`,
         `建立人：${workUser.displayName}（請進系統指派承辦人並設定預計完成時間，逾 ${settings.unassignedEscalateDays} 個工作天將自動通知上一層主管）`
       ]);
     } else {
@@ -1181,7 +1704,7 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
           `工作事項：${title}`,
           `專業／子系統：${specialty}${subsystem ? ` / ${subsystem}` : ''}`,
           `承辦人：${assigneeName}${deputyName ? `（代理：${deputyName}）` : ''}`,
-          `預計完成日：${dueDate}（${dueTxt}，已達階段 ${urgent.stage} 預警門檻）`,
+          `預計完成日：${formatRocDate(dueDate)}（${dueTxt}，已達階段 ${urgent.stage} 預警門檻）`,
           `建立／指派人：${workUser.displayName}`
         ]);
       } else if (assigneeEmail !== workUser.email) {
@@ -1190,7 +1713,7 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
           `工作事項：${title}`,
           `專業／子系統：${specialty}${subsystem ? ` / ${subsystem}` : ''}`,
           `承辦人：${assigneeName}${deputyName ? `（代理：${deputyName}）` : ''}`,
-          `預計完成日：${dueDate}`,
+          `預計完成日：${formatRocDate(dueDate)}`,
           `指派人：${workUser.displayName}`
         ]);
       }
@@ -1361,12 +1884,12 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
         taskId,
         '核准展延',
         workUser,
-        `核准預計完成日由 ${existing.due_date} 展延至 ${existing.pending_due_date}（累計第 ${nextExtCount} 次）`,
+        `核准預計完成日由 ${formatRocDate(existing.due_date)} 展延至 ${formatRocDate(existing.pending_due_date)}（累計第 ${nextExtCount} 次）`,
         now
       );
       await dispatchInstantNotice(env, ctx, ownerTargets, `✅【展延申請已核准】#${taskId} ${existing.project_group}`, [
         `工作事項：${existing.title}`,
-        `新預計完成日：${existing.pending_due_date}（原 ${existing.due_date}）`,
+        `新預計完成日：${formatRocDate(existing.pending_due_date)}（原 ${formatRocDate(existing.due_date)}）`,
         `核准主管：${workUser.displayName}`
       ]);
     } else if (action === 'reject_due') {
@@ -1387,7 +1910,7 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
       await insertLog(env.DB, taskId, '退回展延', workUser, note || '維持原期限', now);
       await dispatchInstantNotice(env, ctx, ownerTargets, `↩️【展延申請未核准】#${taskId} ${existing.project_group}`, [
         `工作事項：${existing.title}`,
-        `維持原期限：${existing.due_date}`,
+        `維持原期限：${formatRocDate(existing.due_date)}`,
         `審核主管：${workUser.displayName}`,
         note ? `意見：${note}` : ''
       ].filter(Boolean));
@@ -1536,7 +2059,7 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
       changes.push(`結案層級：${lvName[existing.approval_level] || existing.approval_level} → ${lvName[nextApprovalLevel] || nextApprovalLevel}`);
     }
     if (nextDueDate !== existing.due_date) {
-      changes.push(existing.due_date ? `預計完成時間：${existing.due_date} → ${nextDueDate}` : `設定預計完成時間：${nextDueDate}`);
+      changes.push(existing.due_date ? `預計完成時間：${formatRocDate(existing.due_date)} → ${formatRocDate(nextDueDate)}` : `設定預計完成時間：${formatRocDate(nextDueDate)}`);
     }
 
     if (dueApprovalRequested) {
@@ -1546,7 +2069,7 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
         taskId,
         '申請展延期限',
         workUser,
-        `申請將預計完成日由 ${existing.due_date} 改為 ${requestedDue}（原因：${nextDueReason}）${extra}`,
+        `申請將預計完成日由 ${formatRocDate(existing.due_date)} 改為 ${formatRocDate(requestedDue)}（原因：${nextDueReason}）${extra}`,
         now
       );
     } else {
@@ -1588,14 +2111,14 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
         await dispatchInstantNotice(env, ctx, urgent.recipients, subject, [
           `工作事項：${nextTitle}`,
           `承辦人：${nextAssigneeName}${nextDeputyName ? `（代理：${nextDeputyName}）` : ''}`,
-          `預計完成日：${nextDueDate}（${dueTxt}，已達階段 ${urgent.stage} 預警門檻）`,
+          `預計完成日：${formatRocDate(nextDueDate)}（${dueTxt}，已達階段 ${urgent.stage} 預警門檻）`,
           `指派／設定人：${workUser.displayName}`
         ]);
       } else if (assigneeChanged) {
         await dispatchInstantNotice(env, ctx, [nextAssigneeEmail, nextDeputyEmail].filter(Boolean), `📌【工作指派通知】${taskId} ${nextProject}`, [
           `工作事項：${nextTitle}`,
           `承辦人：${nextAssigneeName}${nextDeputyName ? `（代理：${nextDeputyName}）` : ''}`,
-          `預計完成日：${nextDueDate}`,
+          `預計完成日：${formatRocDate(nextDueDate)}`,
           `指派主管：${workUser.displayName}`
         ]);
       }
@@ -1609,7 +2132,7 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
       if (dueTargets.length === 0) dueTargets = adminList;
       await dispatchInstantNotice(env, ctx, dueTargets, `⏱【待核准展延申請】#${taskId} ${nextProject}`, [
         `工作事項：${nextTitle}`,
-        `原期限：${existing.due_date} → 申請改為：${requestedDue}`,
+        `原期限：${formatRocDate(existing.due_date)} → 申請改為：${formatRocDate(requestedDue)}`,
         `原因：${nextDueReason}`,
         `申請人：${workUser.displayName}`
       ]);

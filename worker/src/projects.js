@@ -7,6 +7,7 @@
  */
 
 import { handleProjectChatRequest } from './projects-chat.js';
+import { todayIsoTw } from './roc-date.js';
 import { createEmptyUserUsage, loadTokenUsageSummaries } from './usage.js';
 
 const DEFAULT_ADMIN_EMAILS = ['derek.lu@ceci.com.tw'];
@@ -58,15 +59,35 @@ async function getUnitSettingsMap(db) {
   for (const row of results || []) {
     map[row.key] = row.value;
   }
-  const unitCountRow = await db
-    .prepare('SELECT COUNT(*) AS cnt FROM user_permissions WHERE is_in_unit = 1')
-    .first();
-  const unitMemberCount = Number(unitCountRow?.cnt || 0);
+  let unitMemberCount = 0;
+  let onLeaveMemberCount = 0;
+  let otherUnitMemberCount = 0;
+  try {
+    const countsRow = await db
+      .prepare(
+        `SELECT
+           SUM(CASE WHEN is_in_unit = 1 AND COALESCE(is_on_leave, 0) = 0 THEN 1 ELSE 0 END) AS active_unit,
+           SUM(CASE WHEN is_in_unit = 1 AND COALESCE(is_on_leave, 0) = 1 THEN 1 ELSE 0 END) AS leave_unit,
+           SUM(CASE WHEN is_in_unit = 0 THEN 1 ELSE 0 END) AS other_unit
+         FROM user_permissions`
+      )
+      .first();
+    unitMemberCount = Number(countsRow?.active_unit || 0);
+    onLeaveMemberCount = Number(countsRow?.leave_unit || 0);
+    otherUnitMemberCount = Number(countsRow?.other_unit || 0);
+  } catch {
+    const unitCountRow = await db
+      .prepare('SELECT COUNT(*) AS cnt FROM user_permissions WHERE is_in_unit = 1')
+      .first();
+    unitMemberCount = Number(unitCountRow?.cnt || 0);
+  }
 
   return {
     unitName: map.unit_name,
     unitHeadcountLimit: Math.max(1, toNum(map.unit_headcount_limit, 52)),
     unitMemberCount,
+    onLeaveMemberCount,
+    otherUnitMemberCount,
     br208ProfitCapRate: 0.35,
     br208BaseProfitRate: 0.2,
     annualProfitTarget: Math.max(0, toNum(map.annual_profit_target, 0)),
@@ -80,7 +101,7 @@ async function getRosterHeadcountsByProject(db) {
   try {
     const { results } = await db
       .prepare(
-        "SELECT primary_project, COUNT(*) AS cnt FROM user_permissions WHERE is_in_unit = 1 AND primary_project != '' GROUP BY primary_project"
+        "SELECT primary_project, COUNT(*) AS cnt FROM user_permissions WHERE is_in_unit = 1 AND COALESCE(is_on_leave, 0) = 0 AND primary_project != '' GROUP BY primary_project"
       )
       .all();
     for (const r of results || []) {
@@ -88,7 +109,7 @@ async function getRosterHeadcountsByProject(db) {
       if (no) counts[no] = Number(r.cnt || 0);
     }
   } catch {
-    // 忽略尚未執行 migration 0018 之情況
+    // 忽略尚未執行 migration 0018/0019 之情況
   }
   return counts;
 }
@@ -115,9 +136,16 @@ async function syncCloudflareAccessAllowlist(env, db) {
   }
 
   try {
-    const { results } = await db.prepare('SELECT email FROM user_permissions').all();
+    let results = [];
+    try {
+      const q = await db.prepare('SELECT email FROM user_permissions WHERE COALESCE(is_on_leave, 0) = 0').all();
+      results = q.results || [];
+    } catch {
+      const q = await db.prepare('SELECT email FROM user_permissions').all();
+      results = q.results || [];
+    }
     const emailSet = new Set(getConfiguredAdmins(env));
-    for (const r of results || []) {
+    for (const r of results) {
       const em = String(r.email || '').trim().toLowerCase();
       if (em) emailSet.add(em);
     }
@@ -519,7 +547,7 @@ export async function handleProjectsRequest(request, env, corsHeaders, user, ctx
     }));
 
     const unitMembersRes = await env.DB.prepare(
-      'SELECT emp_no, display_name, email FROM user_permissions WHERE is_in_unit = 1 ORDER BY emp_no ASC, display_name ASC'
+      'SELECT emp_no, display_name, email FROM user_permissions WHERE is_in_unit = 1 AND COALESCE(is_on_leave, 0) = 0 ORDER BY emp_no ASC, display_name ASC'
     ).all();
     const unitMembers = (unitMembersRes.results || []).map(m => ({
       empNo: m.emp_no || '',
@@ -1097,15 +1125,43 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '');
 
-  // GET /api/permissions — 取得所有人員權限清單、組別人數、設定與 AI Token 用量彙整
+  // GET /api/permissions — 取得所有人員權限清單、組別人數、留停區間歷史、設定與 AI Token 用量彙整
   if (request.method === 'GET' && path === '/api/permissions') {
     const [{ results }, settings, usageSummary] = await Promise.all([
       env.DB.prepare(
-        'SELECT email, emp_no, display_name, is_in_unit, can_access_work, role, assigned_projects, primary_project, org_level, work_project_scope, work_specialty, updated_at FROM user_permissions ORDER BY is_in_unit DESC, emp_no ASC, email ASC'
+        `SELECT email, emp_no, display_name, is_in_unit, can_access_work, role, assigned_projects,
+                primary_project, org_level, work_project_scope, work_specialty,
+                COALESCE(is_on_leave, 0) AS is_on_leave, COALESCE(default_deputy_email, '') AS default_deputy_email,
+                updated_at
+         FROM user_permissions
+         ORDER BY is_in_unit DESC, is_on_leave ASC, emp_no ASC, email ASC`
       ).all(),
       getUnitSettingsMap(env.DB),
       loadTokenUsageSummaries(env.DB)
     ]);
+    const leavePeriodsByEmail = new Map();
+    try {
+      const lpRes = await env.DB.prepare(
+        'SELECT id, email, start_date, end_date, note, created_at, updated_at FROM user_leave_periods ORDER BY start_date DESC, id DESC'
+      ).all();
+      for (const lp of lpRes.results || []) {
+        const em = String(lp.email || '').trim().toLowerCase();
+        if (!em) continue;
+        if (!leavePeriodsByEmail.has(em)) leavePeriodsByEmail.set(em, []);
+        leavePeriodsByEmail.get(em).push({
+          id: lp.id,
+          email: em,
+          startDate: lp.start_date || '',
+          endDate: lp.end_date || '',
+          note: lp.note || '',
+          createdAt: lp.created_at || '',
+          updatedAt: lp.updated_at || ''
+        });
+      }
+    } catch {
+      // 相容尚未建立 user_leave_periods 表之情況
+    }
+
     const users = (results || []).map(r => {
       const normalizedEmail = String(r.email || '').trim().toLowerCase();
       return {
@@ -1114,6 +1170,9 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
         displayName: r.display_name,
         isInUnit: Boolean(r.is_in_unit),
         canAccessWork: Boolean(r.can_access_work),
+        isOnLeave: Boolean(r.is_on_leave),
+        defaultDeputyEmail: String(r.default_deputy_email || '').trim().toLowerCase(),
+        leavePeriods: leavePeriodsByEmail.get(normalizedEmail) || [],
         role: r.role,
         assignedProjects: parseJsonSafe(r.assigned_projects, []),
         primaryProject: r.primary_project || '',
@@ -1140,7 +1199,73 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
     );
   }
 
-  // POST /api/permissions/sync-directory — Chrome 書籤一鍵同步公司通訊錄（營運管理組全員）
+  // POST /api/permissions/leave-periods — 新增／補登留職停薪起迄區間紀錄
+  if (request.method === 'POST' && path === '/api/permissions/leave-periods') {
+    const body = await request.json();
+    const email = String(body.email || '').trim().toLowerCase();
+    const startDate = String(body.startDate || '').trim().slice(0, 10);
+    const endDate = String(body.endDate || '').trim().slice(0, 10);
+    const note = String(body.note || '').trim().slice(0, 120);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return jsonResponse({ error: '請提供有效的同仁 Email' }, 400, corsHeaders);
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+      return jsonResponse({ error: '請填寫正確的留職停薪起日' }, 400, corsHeaders);
+    }
+    if (endDate && (!/^\d{4}-\d{2}-\d{2}$/.test(endDate) || endDate < startDate)) {
+      return jsonResponse({ error: '復職日格式不正確或早於留停起日' }, 400, corsHeaders);
+    }
+    const now = new Date().toISOString();
+    const res = await env.DB.prepare(
+      'INSERT INTO user_leave_periods (email, start_date, end_date, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+    )
+      .bind(email, startDate, endDate, note || '留職停薪', now, now)
+      .run();
+    const id = res?.meta?.last_row_id || 0;
+    return jsonResponse(
+      { leavePeriod: { id, email, startDate, endDate, note: note || '留職停薪', createdAt: now, updatedAt: now } },
+      201,
+      corsHeaders
+    );
+  }
+
+  // PUT /api/permissions/leave-periods/:id — 編輯留職停薪區間紀錄
+  const lpMatch = path.match(/^\/api\/permissions\/leave-periods\/(\d+)$/);
+  if (request.method === 'PUT' && lpMatch) {
+    const id = Number(lpMatch[1]);
+    const existing = await env.DB.prepare('SELECT * FROM user_leave_periods WHERE id = ?').bind(id).first();
+    if (!existing) {
+      return jsonResponse({ error: '找不到指定的留停區間紀錄' }, 404, corsHeaders);
+    }
+    const body = await request.json();
+    const startDate = body.startDate !== undefined ? String(body.startDate || '').trim().slice(0, 10) : existing.start_date;
+    const endDate = body.endDate !== undefined ? String(body.endDate || '').trim().slice(0, 10) : existing.end_date;
+    const note = body.note !== undefined ? String(body.note || '').trim().slice(0, 120) : existing.note;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+      return jsonResponse({ error: '請填寫正確的留職停薪起日' }, 400, corsHeaders);
+    }
+    if (endDate && (!/^\d{4}-\d{2}-\d{2}$/.test(endDate) || endDate < startDate)) {
+      return jsonResponse({ error: '復職日格式不正確或早於留停起日' }, 400, corsHeaders);
+    }
+    const now = new Date().toISOString();
+    await env.DB.prepare('UPDATE user_leave_periods SET start_date = ?, end_date = ?, note = ?, updated_at = ? WHERE id = ?')
+      .bind(startDate, endDate, note, now, id)
+      .run();
+    return jsonResponse(
+      { leavePeriod: { id, email: existing.email, startDate, endDate, note, updatedAt: now } },
+      200,
+      corsHeaders
+    );
+  }
+
+  // DELETE /api/permissions/leave-periods/:id — 刪除留職停薪區間紀錄
+  if (request.method === 'DELETE' && lpMatch) {
+    const id = Number(lpMatch[1]);
+    await env.DB.prepare('DELETE FROM user_leave_periods WHERE id = ?').bind(id).run();
+    return jsonResponse({ deleted: true, id }, 200, corsHeaders);
+  }
+
+  // POST /api/permissions/sync-directory — Chrome 書籤一鍵同步公司通訊錄（營運管理組全員，保護並自動解除復職留停）
   if (request.method === 'POST' && path === '/api/permissions/sync-directory') {
     const body = await request.json();
     const members = Array.isArray(body.members) ? body.members : [];
@@ -1149,9 +1274,21 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
     }
 
     const now = new Date().toISOString();
+    const todayIso = todayIsoTw(new Date(now));
     const envAdmins = getConfiguredAdmins(env);
     const incomingEmails = new Set();
+
+    // 先讀取既有本組同仁狀態，辨識「已留停但本次復職重現」者
+    const existingUnitRows = await env.DB.prepare(
+      'SELECT email, COALESCE(is_on_leave, 0) AS is_on_leave FROM user_permissions WHERE is_in_unit = 1'
+    ).all();
+    const existingLeaveMap = new Map();
+    for (const row of existingUnitRows.results || []) {
+      existingLeaveMap.set(String(row.email || '').trim().toLowerCase(), Boolean(row.is_on_leave));
+    }
+
     let upserted = 0;
+    let autoReturnedCount = 0;
 
     for (const m of members) {
       const email = String(m.email || '').trim().toLowerCase();
@@ -1160,37 +1297,59 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
       const empNo = String(m.empNo || '').trim().slice(0, 20);
       const displayName = String(m.displayName || '').trim().slice(0, 60);
       const defaultRole = envAdmins.has(email) ? 'admin' : 'user';
+      const wasOnLeave = existingLeaveMap.get(email) === true;
 
       await env.DB.prepare(
-        `INSERT INTO user_permissions (email, emp_no, display_name, is_in_unit, role, assigned_projects, updated_at)
-         VALUES (?, ?, ?, 1, ?, '[]', ?)
+        `INSERT INTO user_permissions (email, emp_no, display_name, is_in_unit, is_on_leave, role, assigned_projects, updated_at)
+         VALUES (?, ?, ?, 1, 0, ?, '[]', ?)
          ON CONFLICT(email) DO UPDATE SET
            emp_no = CASE WHEN excluded.emp_no != '' THEN excluded.emp_no ELSE user_permissions.emp_no END,
            display_name = CASE WHEN excluded.display_name != '' THEN excluded.display_name ELSE user_permissions.display_name END,
            is_in_unit = 1,
+           is_on_leave = 0,
            updated_at = excluded.updated_at`
       )
         .bind(email, empNo, displayName, defaultRole, now)
         .run();
+
+      if (wasOnLeave) {
+        autoReturnedCount += 1;
+        try {
+          await env.DB.prepare(
+            `UPDATE user_leave_periods
+             SET end_date = ?, updated_at = ?
+             WHERE id = (
+               SELECT id FROM user_leave_periods
+               WHERE email = ? AND end_date = ''
+               ORDER BY start_date DESC, id DESC LIMIT 1
+             )`
+          )
+            .bind(todayIso, now, email)
+            .run();
+        } catch {
+          // 忽略舊庫無留停紀錄表
+        }
+      }
       upserted += 1;
     }
 
-    // 自動移出不在最新通訊錄中的原營運管理組同仁（保留管理員與其他組別 is_in_unit = 0 同仁）
-    const existingUnitRows = await env.DB.prepare(
-      'SELECT email FROM user_permissions WHERE is_in_unit = 1'
-    ).all();
+    // 自動移出不在最新通訊錄中的原營運管理組同仁（保留管理員、其他組別及「留職停薪」保護對象）
     let removed = 0;
+    let preservedOnLeaveCount = 0;
     for (const row of existingUnitRows.results || []) {
       const em = String(row.email || '').trim().toLowerCase();
-      if (!incomingEmails.has(em) && !envAdmins.has(em)) {
-        await env.DB.prepare('DELETE FROM user_permissions WHERE email = ?').bind(em).run();
-        removed += 1;
+      if (incomingEmails.has(em) || envAdmins.has(em)) continue;
+      if (row.is_on_leave) {
+        preservedOnLeaveCount += 1;
+        continue;
       }
+      await env.DB.prepare('DELETE FROM user_permissions WHERE email = ?').bind(em).run();
+      removed += 1;
     }
 
-    // 自動更新營運管理組人數上限與通訊錄最後同步時間
+    // 自動更新營運管理組「在職」人數上限與通訊錄最後同步時間
     const unitCountRow = await env.DB.prepare(
-      'SELECT COUNT(*) AS cnt FROM user_permissions WHERE is_in_unit = 1'
+      'SELECT COUNT(*) AS cnt FROM user_permissions WHERE is_in_unit = 1 AND COALESCE(is_on_leave, 0) = 0'
     ).first();
     const newUnitCount = Math.max(1, Number(unitCountRow?.cnt || upserted));
     await upsertUnitSetting(env.DB, 'unit_headcount_limit', newUnitCount, now);
@@ -1199,23 +1358,48 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
     const zeroTrust = await syncCloudflareAccessAllowlist(env, env.DB);
     const settings = await getUnitSettingsMap(env.DB);
     return jsonResponse(
-      { upserted, removed, unitCount: newUnitCount, updatedAt: now, zeroTrust, settings },
+      {
+        upserted,
+        removed,
+        autoReturnedCount,
+        preservedOnLeaveCount,
+        unitCount: newUnitCount,
+        updatedAt: now,
+        zeroTrust,
+        settings
+      },
       200,
       corsHeaders
     );
   }
 
-  // POST /api/permissions — 新增或更新單一人員權限與組別（含員工編號）
+  // POST /api/permissions — 新增或更新單一人員權限、組別、留職停薪與預設代理人
   if (request.method === 'POST' && path === '/api/permissions') {
     const body = await request.json();
     const email = String(body.email || '').trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return jsonResponse({ error: '請輸入有效的 Email 地址' }, 400, corsHeaders);
     }
+    const envAdmins = getConfiguredAdmins(env);
+    const existingRow = await env.DB.prepare(
+      'SELECT COALESCE(is_on_leave, 0) AS is_on_leave FROM user_permissions WHERE email = ?'
+    )
+      .bind(email)
+      .first();
+    const prevOnLeave = Boolean(existingRow?.is_on_leave);
     const empNo = String(body.empNo || '').trim().slice(0, 20);
     const role = ['admin', 'pm', 'user'].includes(body.role) ? body.role : 'user';
     const isInUnit = body.isInUnit === false ? 0 : 1;
     const canAccessWork = body.canAccessWork === true ? 1 : 0;
+    const isOnLeave = body.isOnLeave === true && !envAdmins.has(email) ? 1 : 0;
+    if (body.isOnLeave === true && envAdmins.has(email)) {
+      return jsonResponse({ error: '系統管理員帳號無法設為留職停薪' }, 400, corsHeaders);
+    }
+    const rawDefaultDeputy = String(body.defaultDeputyEmail || '').trim().toLowerCase().slice(0, 100);
+    const defaultDeputyEmail =
+      rawDefaultDeputy && rawDefaultDeputy !== email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawDefaultDeputy)
+        ? rawDefaultDeputy
+        : '';
     const displayName = String(body.displayName || '').trim().slice(0, 60);
     const assignedProjects = Array.isArray(body.assignedProjects)
       ? body.assignedProjects.map(p => String(p).trim().toUpperCase()).filter(Boolean)
@@ -1229,15 +1413,20 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
       ? body.workSpecialty.map(s => String(s).trim()).filter(Boolean)
       : [];
     const now = new Date().toISOString();
+    const todayIso = todayIsoTw(new Date(now));
 
     await env.DB.prepare(
-      `INSERT INTO user_permissions (email, emp_no, display_name, is_in_unit, can_access_work, role, assigned_projects, primary_project, org_level, work_project_scope, work_specialty, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO user_permissions (
+         email, emp_no, display_name, is_in_unit, can_access_work, is_on_leave, default_deputy_email,
+         role, assigned_projects, primary_project, org_level, work_project_scope, work_specialty, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(email) DO UPDATE SET
          emp_no = excluded.emp_no,
          display_name = excluded.display_name,
          is_in_unit = excluded.is_in_unit,
          can_access_work = excluded.can_access_work,
+         is_on_leave = excluded.is_on_leave,
+         default_deputy_email = excluded.default_deputy_email,
          role = excluded.role,
          assigned_projects = excluded.assigned_projects,
          primary_project = excluded.primary_project,
@@ -1252,6 +1441,8 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
         displayName,
         isInUnit,
         canAccessWork,
+        isOnLeave,
+        defaultDeputyEmail,
         role,
         JSON.stringify(assignedProjects),
         primaryProject,
@@ -1261,6 +1452,46 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
         now
       )
       .run();
+
+    // 自動維護留職停薪起迄歷史區間
+    try {
+      if (!prevOnLeave && isOnLeave === 1) {
+        const leaveStart = /^\d{4}-\d{2}-\d{2}$/.test(String(body.leaveStartDate || '').trim())
+          ? String(body.leaveStartDate).trim()
+          : todayIso;
+        const leaveNote = String(body.leaveNote || '').trim().slice(0, 120) || '留職停薪';
+        await env.DB.prepare(
+          'INSERT INTO user_leave_periods (email, start_date, end_date, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+        )
+          .bind(email, leaveStart, '', leaveNote, now, now)
+          .run();
+      } else if (prevOnLeave && isOnLeave === 0) {
+        await env.DB.prepare(
+          `UPDATE user_leave_periods
+           SET end_date = ?, updated_at = ?
+           WHERE id = (
+             SELECT id FROM user_leave_periods
+             WHERE email = ? AND end_date = ''
+             ORDER BY start_date DESC, id DESC LIMIT 1
+           )`
+        )
+          .bind(todayIso, now, email)
+          .run();
+      }
+    } catch {
+      // 忽略舊庫無留停紀錄表
+    }
+
+    // 留停狀態改變時自動同步在職人數上限
+    if (prevOnLeave !== Boolean(isOnLeave)) {
+      const cntRow = await env.DB.prepare(
+        'SELECT COUNT(*) AS cnt FROM user_permissions WHERE is_in_unit = 1 AND COALESCE(is_on_leave, 0) = 0'
+      ).first();
+      const activeCnt = Number(cntRow?.cnt || 0);
+      if (activeCnt > 0) {
+        await upsertUnitSetting(env.DB, 'unit_headcount_limit', activeCnt, now);
+      }
+    }
 
     const zeroTrust = await syncCloudflareAccessAllowlist(env, env.DB);
     const settings = await getUnitSettingsMap(env.DB);
@@ -1272,6 +1503,8 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
           displayName,
           isInUnit: Boolean(isInUnit),
           canAccessWork: Boolean(canAccessWork),
+          isOnLeave: Boolean(isOnLeave),
+          defaultDeputyEmail,
           role,
           assignedProjects,
           primaryProject,

@@ -6,8 +6,27 @@ html[data-font-size="large"] {
   font-size: 18px;
 }
 
+@media (min-width: 1920px) {
+  html {
+    font-size: 17px;
+  }
+  html[data-font-size="large"] {
+    font-size: 19px;
+  }
+}
+
+@media (min-width: 2560px) {
+  html {
+    font-size: 18px;
+  }
+  html[data-font-size="large"] {
+    font-size: 20px;
+  }
+}
+
 :root {
   color-scheme: light;
+  --app-max-w: 1800px;
   --surface-bg: #f7f6f2;
   --surface-card: #ffffff;
   --surface-subtle: #f2f0ea;
@@ -138,4 +157,32 @@ html.dark .custom-scrollbar::-webkit-scrollbar-thumb:hover {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* 方案 B：大螢幕下將 AI 問計畫浮動鈕與對話抽屜貼齊主內容區右緣，避免飄離至超寬視窗最邊角 */
+.fab-project-chat-docked {
+  right: max(1rem, calc((100vw - var(--app-max-w)) / 2 + 1.5rem));
+}
+
+@media (min-width: 640px) {
+  .drawer-project-chat-docked {
+    left: auto;
+    right: max(1.25rem, calc((100vw - var(--app-max-w)) / 2 + 1.5rem));
+  }
+}
+
+/* 共用自訂民國月曆挑選器 Popover */
+.roc-datepicker-popover {
+  position: fixed;
+  z-index: 80;
+  width: 280px;
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 12px 32px rgba(28, 27, 24, 0.18);
+}
+
+html.dark .roc-datepicker-popover {
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
 }

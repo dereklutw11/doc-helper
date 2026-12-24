@@ -5,6 +5,7 @@
 
 import { MODE_SPECS } from './modes.js';
 import { appState } from './state.js';
+import { formatRocDateTime } from './roc-date.js';
 import { renderReviewSheetEditor } from './review-specs.js';
 
 let toastTimer = null;
@@ -1093,7 +1094,7 @@ export function renderHistoryDrawer(items, storage) {
     .map(item => {
       const modeTitle = MODE_SPECS[item.mode]?.title || item.mode;
       const formattedTime = item.createdAt
-        ? new Date(item.createdAt).toLocaleString('zh-TW', { hour12: false })
+        ? formatRocDateTime(item.createdAt)
         : '';
       const categoryPills = (item.categories || [])
         .map(

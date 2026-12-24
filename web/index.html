@@ -76,7 +76,7 @@
 
   <!-- Minimalist Top Navigation Bar -->
   <header class="app-header sticky top-0 z-30 w-full">
-    <div class="w-full max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 h-14 flex items-center justify-between gap-2 sm:gap-3">
+    <div class="w-full max-w-[1800px] mx-auto px-3 sm:px-4 lg:px-6 h-14 flex items-center justify-between gap-2 sm:gap-3">
       <!-- Brand (CECI logo wrapped with crisp light pill in dark mode to preserve corporate colors) -->
       <div class="flex items-center gap-2 min-w-0">
         <div class="flex items-center shrink-0 dark:bg-white/95 dark:px-1.5 dark:py-0.5 dark:rounded-md transition">
@@ -142,7 +142,7 @@
   </header>
 
   <!-- Main Workspace: Split Left Input / Right Tabbed Results -->
-  <main id="doc-checker-workspace" class="flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 py-4 sm:py-5 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
+  <main id="doc-checker-workspace" class="flex-1 w-full max-w-[1800px] mx-auto px-3 sm:px-4 lg:px-6 py-4 sm:py-5 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
 
     <!-- LEFT COLUMN: Clean Input Workbench (5 cols) -->
     <section class="min-w-0 w-full lg:col-span-5 flex flex-col gap-3 lg:sticky lg:top-20">
@@ -691,7 +691,7 @@
   </main>
 
   <!-- PHASE 3: Standalone Full-Width "工作" (Team Task Control, Multi-Level Approval & Supervisor Analytics) -->
-  <section id="work-workspace" class="hidden flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 py-5 flex flex-col gap-4">
+  <section id="work-workspace" class="hidden flex-1 w-full max-w-[1800px] mx-auto px-3 sm:px-4 lg:px-6 py-5 flex flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 class="text-lg font-bold text-stone-900 dark:text-stone-100 flex items-center flex-wrap gap-2">
@@ -711,6 +711,10 @@
         <button type="button" id="btn-open-work-subsystems" class="hidden px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-brand-600 text-stone-700 dark:text-stone-200 text-sm font-medium flex items-center gap-1 transition">
           <i class="ph ph-tree-structure"></i>
           <span>子系統管理</span>
+        </button>
+        <button type="button" id="btn-open-work-recurring" class="px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-brand-600 text-stone-700 dark:text-stone-200 text-sm font-medium flex items-center gap-1 transition">
+          <i class="ph ph-repeat"></i>
+          <span>例行排程</span>
         </button>
         <button type="button" id="btn-open-work-settings" class="hidden px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-brand-600 text-stone-700 dark:text-stone-200 text-sm font-medium flex items-center gap-1 transition">
           <i class="ph ph-gear-six"></i>
@@ -792,7 +796,7 @@
   </section>
 
   <!-- PHASE 2: Standalone Full-Width "計畫" (Projects Cost & Profit Dashboard) -->
-  <section id="projects-workspace" class="hidden flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 py-5 flex flex-col gap-4">
+  <section id="projects-workspace" class="hidden flex-1 w-full max-w-[1800px] mx-auto px-3 sm:px-4 lg:px-6 py-5 flex flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 class="text-lg font-bold text-stone-900 dark:text-stone-100 flex items-center flex-wrap gap-2">
@@ -808,8 +812,8 @@
       </div>
 
       <div class="flex items-center flex-wrap gap-2">
-        <button type="button" id="btn-open-project-chat" class="px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-700/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 text-sm font-semibold flex items-center gap-1.5 transition">
-          <i class="ph-fill ph-chat-teardrop-text"></i>
+        <button type="button" id="btn-open-project-chat" class="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-brand-600 to-teal-600 hover:from-brand-700 hover:to-teal-700 text-white shadow-sm ring-1 ring-emerald-400/40 text-sm font-semibold flex items-center gap-1.5 transition">
+          <i class="ph-fill ph-sparkle text-base"></i>
           <span>AI 問計畫</span>
         </button>
         <button type="button" id="btn-open-mis-sync" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold flex items-center gap-1.5 transition">
@@ -855,14 +859,14 @@
     <!-- Expandable Project Detail + BR208 + What-if Simulator -->
     <div id="project-detail-panel" class="hidden scroll-mt-20"></div>
 
-    <!-- Floating Project AI Chat Toggle Button -->
-    <button type="button" id="fab-project-chat" aria-label="開啟 AI 問計畫對話視窗" class="fixed right-4 bottom-4 sm:right-6 sm:bottom-6 z-30 px-4 py-2.5 rounded-full bg-brand-600 hover:bg-brand-700 text-white shadow-lg flex items-center gap-2 text-sm font-semibold transition">
-      <i class="ph-fill ph-chat-teardrop-text text-lg"></i>
+    <!-- Floating Project AI Chat Toggle Button (docked to content right edge on wide screens) -->
+    <button type="button" id="fab-project-chat" aria-label="開啟 AI 問計畫對話視窗" class="fixed bottom-5 fab-project-chat-docked z-30 px-4 py-2.5 rounded-full bg-gradient-to-r from-brand-600 to-teal-600 hover:from-brand-700 hover:to-teal-700 text-white shadow-xl ring-2 ring-emerald-400/35 flex items-center gap-2 text-sm font-semibold transition">
+      <i class="ph-fill ph-sparkle text-lg"></i>
       <span>AI 問計畫</span>
     </button>
 
     <!-- RBAC-Isolated Project AI Chat Drawer -->
-    <aside id="project-chat-drawer" aria-label="計畫執行 AI 問答助手" class="hidden fixed inset-x-2 bottom-2 sm:inset-x-auto sm:right-5 sm:bottom-5 z-40 sm:w-[440px] max-w-[calc(100vw-1rem)] h-[78vh] sm:h-[600px] max-h-[82vh] surface-card shadow-2xl border border-stone-200 dark:border-stone-700 flex flex-col overflow-hidden">
+    <aside id="project-chat-drawer" aria-label="計畫執行 AI 問答助手" class="hidden fixed inset-x-2 bottom-2 sm:inset-x-auto sm:bottom-5 drawer-project-chat-docked z-40 sm:w-[460px] 2xl:w-[540px] max-w-[calc(100vw-1rem)] h-[78vh] sm:h-[640px] max-h-[82vh] surface-card shadow-2xl border border-stone-200 dark:border-stone-700 flex flex-col overflow-hidden">
       <div class="px-3.5 py-2.5 border-b border-stone-200 dark:border-stone-700 bg-emerald-50/70 dark:bg-emerald-950/30 flex items-center justify-between gap-2">
         <div class="min-w-0 font-semibold text-sm text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
           <i class="ph-fill ph-chat-teardrop-text text-brand-600 dark:text-brand-400"></i>
@@ -889,7 +893,7 @@
   </section>
 
   <!-- PHASE 2: Standalone Full-Width "權限" (Permissions & Unit Membership Management - Admin Only) -->
-  <section id="permissions-workspace" class="hidden flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 py-5 flex flex-col gap-4">
+  <section id="permissions-workspace" class="hidden flex-1 w-full max-w-[1800px] mx-auto px-3 sm:px-4 lg:px-6 py-5 flex flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 class="text-lg font-bold text-stone-900 dark:text-stone-100 flex items-center flex-wrap gap-2">
@@ -951,12 +955,51 @@
               <option value="admin">總控管理員（檢視全部計畫＋權限管理）</option>
             </select>
           </label>
-          <label class="flex flex-col gap-1 sm:col-span-3 min-w-0">
-            <span class="text-stone-600 dark:text-stone-300">主要歸屬計畫（單選，供工作統計分析顯示 0 件同仁與計畫人數一鍵帶入）</span>
+          <label class="flex flex-col gap-1 sm:col-span-2 min-w-0">
+            <span class="text-stone-600 dark:text-stone-300">主要歸屬計畫（單選，供工作分析與計畫人數帶入）</span>
             <select id="perm-primary-project" name="primaryProject" class="w-full min-w-0 px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">
-              <option value="">組務／跨計畫支援</option>
+              <option value="">組務／跨案</option>
             </select>
           </label>
+          <label class="flex flex-col gap-1 min-w-0">
+            <span class="text-stone-600 dark:text-stone-300">預設代理人（工作／考評自動帶入）</span>
+            <select id="perm-default-deputy" name="defaultDeputyEmail" class="w-full min-w-0 px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">
+              <option value="">-- 無預設代理人 --</option>
+            </select>
+          </label>
+        </div>
+        <div class="p-2.5 rounded-lg bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-800/60 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label class="inline-flex items-center gap-1.5 text-[0.8125rem] font-semibold text-amber-900 dark:text-amber-200 cursor-pointer">
+              <input type="checkbox" id="perm-is-on-leave" name="isOnLeave" class="accent-amber-600" />
+              <span>標記為「留職停薪」（停用登入、排除人數與派工，通訊錄同步自動保護）</span>
+            </label>
+          </div>
+          <div id="perm-leave-start-row" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <label class="flex flex-col gap-0.5">
+              <span class="text-xs text-stone-600 dark:text-stone-300">本次留停起日（民國，例 115/02/01）</span>
+              <input type="text" id="perm-leave-start-date" name="leaveStartDate" data-roc-date="true" placeholder="例：115/02/01" class="px-2.5 py-1 rounded-md border border-amber-300 dark:border-amber-700 bg-white dark:bg-stone-950 font-mono text-sm" />
+            </label>
+            <label class="flex flex-col gap-0.5">
+              <span class="text-xs text-stone-600 dark:text-stone-300">備註（選填，例：育嬰留停）</span>
+              <input type="text" name="leaveNote" placeholder="例：育嬰留停" class="px-2.5 py-1 rounded-md border border-amber-300 dark:border-amber-700 bg-white dark:bg-stone-950 text-sm" />
+            </label>
+          </div>
+          <div id="perm-leave-history-panel" class="hidden pt-1.5 border-t border-amber-200/70 dark:border-amber-800/50 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-semibold text-stone-700 dark:text-stone-200">歷次留職停薪區間紀錄（供年度考核核算在職月數）</span>
+              <button type="button" id="btn-toggle-add-leave-period" class="text-xs font-semibold text-amber-800 dark:text-amber-300 hover:underline">＋ 補登過去區間</button>
+            </div>
+            <div id="perm-leave-history-list" class="space-y-1 text-xs"></div>
+            <div id="perm-add-leave-period-box" class="hidden p-2 rounded-md bg-white dark:bg-stone-900 border border-amber-200 dark:border-amber-800 grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+              <input type="text" id="lp-start-date" data-roc-date="true" placeholder="起日 114/02/01" class="px-2 py-1 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono text-xs" />
+              <input type="text" id="lp-end-date" data-roc-date="true" placeholder="迄日 114/07/31（留空=進行中）" class="px-2 py-1 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono text-xs" />
+              <div class="flex items-center gap-1">
+                <input type="text" id="lp-note" placeholder="事由" class="flex-1 min-w-0 px-2 py-1 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 text-xs" />
+                <button type="button" id="btn-save-leave-period" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shrink-0">新增</button>
+              </div>
+            </div>
+          </div>
         </div>
         <div class="space-y-1.5">
           <span class="text-stone-600 dark:text-stone-300 block">指派可檢視的控管計畫（角色為「計畫主辦」時勾選）</span>
@@ -977,12 +1020,12 @@
                 <option value="engineer">承辦工程師</option>
                 <option value="pe">計畫工程師（專業主管）</option>
                 <option value="pm">計畫經理（計畫主管）</option>
-                <option value="manager">副理／組長（全組核定）</option>
+                <option value="manager">副理（全組核定）</option>
               </select>
             </label>
             <div class="flex flex-col gap-1">
               <span class="text-stone-600 dark:text-stone-300">負責計畫範圍（可複選）</span>
-              <div class="flex flex-wrap gap-1.5 pt-1">
+              <div id="perm-work-project-scope-box" class="flex flex-wrap gap-1.5 pt-1">
                 <label class="inline-flex items-center gap-1 text-[0.8125rem] cursor-pointer"><input type="checkbox" name="workProjectScope" value="14124 蘇花" class="accent-brand-600" /><span>14124 蘇花</span></label>
                 <label class="inline-flex items-center gap-1 text-[0.8125rem] cursor-pointer"><input type="checkbox" name="workProjectScope" value="13120 南迴" class="accent-brand-600" /><span>13120 南迴</span></label>
                 <label class="inline-flex items-center gap-1 text-[0.8125rem] cursor-pointer"><input type="checkbox" name="workProjectScope" value="全組" class="accent-brand-600" /><span>全組</span></label>
@@ -1026,7 +1069,8 @@
           <input type="text" id="perm-search-input" placeholder="搜尋信箱、姓名或計畫編號..." class="w-full sm:w-60 px-3 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950" />
           <select id="perm-filter-unit" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">
             <option value="all">全部組別</option>
-            <option value="unit">僅顯示：營運管理組</option>
+            <option value="unit">僅顯示：營運管理組（在職）</option>
+            <option value="leave">僅顯示：留職停薪</option>
             <option value="other">僅顯示：其他組別</option>
           </select>
           <button type="button" id="btn-toggle-perm-email" aria-pressed="false" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-200 font-medium text-xs transition inline-flex items-center gap-1 whitespace-nowrap">
@@ -1383,8 +1427,8 @@
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <label class="flex flex-col gap-1">
-            <span id="new-task-due-label" class="text-[0.8125rem] font-medium text-stone-600 dark:text-stone-300">預計完成時間 *</span>
-            <input type="date" id="new-task-due-date" name="dueDate" required class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+            <span id="new-task-due-label" class="text-[0.8125rem] font-medium text-stone-600 dark:text-stone-300">預計完成時間（民國） *</span>
+            <input type="text" id="new-task-due-date" name="dueDate" data-roc-date="true" placeholder="例：115/12/31" required class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
           </label>
           <label class="flex flex-col gap-1">
             <span class="text-[0.8125rem] font-medium text-stone-600 dark:text-stone-300">結案審核層級 *</span>
@@ -1399,9 +1443,46 @@
           <span class="text-[0.8125rem] font-medium text-stone-600 dark:text-stone-300">辦理情形（選填）</span>
           <textarea name="progressNote" rows="2" placeholder="填寫目前進度或交辦重點..." class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 resize-y"></textarea>
         </label>
+        <div id="new-task-recurring-wrap" class="p-2.5 rounded-lg bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-800/60 space-y-2">
+          <label class="inline-flex items-center gap-2 text-[0.8125rem] font-semibold text-emerald-900 dark:text-emerald-200 cursor-pointer">
+            <input type="checkbox" id="new-task-is-recurring" name="isRecurring" class="accent-brand-600 rounded" />
+            <span>設為「每月例行性重複工作」（標題自動加註民國月份，如 [115/01]）</span>
+          </label>
+          <div id="new-task-recurring-fields" class="hidden space-y-2 pt-1 border-t border-emerald-200/60 dark:border-emerald-800/50">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <label class="flex flex-col gap-0.5">
+                <span class="text-xs text-stone-600 dark:text-stone-300">每月到期日</span>
+                <select id="new-task-rec-due-day" name="recurringDueDay" class="px-2 py-1 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 text-xs font-mono">
+                  <option value="5">每月 5 號</option>
+                  <option value="10">每月 10 號</option>
+                  <option value="15">每月 15 號</option>
+                  <option value="20">每月 20 號</option>
+                  <option value="25" selected>每月 25 號</option>
+                  <option value="28">每月 28 號</option>
+                  <option value="31">月底最後一天</option>
+                </select>
+              </label>
+              <label class="flex flex-col gap-0.5">
+                <span class="text-xs text-stone-600 dark:text-stone-300">提前幾天自動開單</span>
+                <input type="number" id="new-task-rec-lead-days" name="recurringLeadDays" min="0" max="30" value="7" class="px-2 py-1 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 text-xs font-mono" />
+              </label>
+              <label class="flex flex-col gap-0.5">
+                <span class="text-xs text-stone-600 dark:text-stone-300">自動終止日（選填，民國）</span>
+                <input type="text" id="new-task-rec-end-date" name="recurringEndDate" data-roc-date="true" placeholder="留空長期執行" class="px-2 py-1 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 text-xs font-mono" />
+              </label>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <label class="inline-flex items-center gap-1.5 text-stone-700 dark:text-stone-200 cursor-pointer">
+                <input type="checkbox" name="createCurrentNow" checked class="accent-brand-600 rounded" />
+                <span>同步立即建立本期工作</span>
+              </label>
+              <span id="new-task-rec-preview" class="text-brand-700 dark:text-brand-300 font-mono"></span>
+            </div>
+          </div>
+        </div>
         <div class="flex items-center justify-end gap-2 pt-2">
           <button type="button" id="btn-cancel-new-task" class="px-3.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300">取消</button>
-          <button type="submit" class="px-4 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold">建立工作</button>
+          <button type="submit" id="btn-submit-new-task" class="px-4 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold">建立工作</button>
         </div>
       </form>
     </div>
@@ -1586,6 +1667,27 @@
       </div>
       <div class="flex justify-end pt-1">
         <button type="button" id="btn-close-doc-sync-footer" class="px-3.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 text-sm text-stone-600 dark:text-stone-300">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Recurring Monthly Work Schedule Manager Modal -->
+  <div id="modal-work-recurring" class="hidden fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-stone-900 rounded-xl shadow-2xl w-full max-w-3xl border border-stone-200 dark:border-stone-800 p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-stone-200 dark:border-stone-800 pb-3">
+        <div>
+          <h3 class="text-base font-bold text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
+            <i class="ph ph-repeat text-brand-600 dark:text-brand-400"></i>
+            <span>每月例行性重複工作排程</span>
+          </h3>
+          <p class="text-xs text-stone-600 dark:text-stone-300 mt-0.5">每日台灣時間 08:30 自動檢查並依「到期日提前 N 天」建立工作（標題自動加註民國月份）；若承辦人留職停薪，當期將自動改派代理人辦理。</p>
+        </div>
+        <button type="button" id="btn-close-work-recurring" aria-label="關閉視窗" class="px-2 py-1 rounded-md text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 text-sm">✕</button>
+      </div>
+      <div id="work-recurring-list" class="max-h-[55vh] overflow-y-auto custom-scrollbar space-y-2 text-sm"></div>
+      <div class="flex items-center justify-between gap-2 pt-2 border-t border-stone-200/70 dark:border-stone-800">
+        <button type="button" id="btn-new-recurring-from-modal" class="px-3.5 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold">＋ 新增例行工作</button>
+        <button type="button" id="btn-done-work-recurring" class="px-3.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 text-sm text-stone-600 dark:text-stone-300">完成關閉</button>
       </div>
     </div>
   </div>

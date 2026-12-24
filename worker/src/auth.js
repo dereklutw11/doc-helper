@@ -13,8 +13,36 @@
  */
 
 const DEFAULT_CF_ACCESS_TEAM_DOMAIN = 'ceci-doc.cloudflareaccess.com';
+const DEFAULT_ADMIN_EMAILS = ['derek.lu@ceci.com.tw'];
 const JWKS_CACHE_TTL_MS = 10 * 60 * 1000;
 const jwksCache = new Map();
+
+function isConfiguredAdminEmail(email, env) {
+  const normalized = String(email || '').trim().toLowerCase();
+  if (!normalized) return false;
+  const raw = String(env?.ADMIN_EMAILS || '').trim();
+  const list = raw
+    ? raw
+        .split(',')
+        .map(s => s.trim().toLowerCase())
+        .filter(Boolean)
+    : DEFAULT_ADMIN_EMAILS;
+  return list.includes(normalized);
+}
+
+async function checkUserOnLeave(env, email) {
+  if (!env?.DB || !email || email === 'anonymous') return false;
+  if (isConfiguredAdminEmail(email, env)) return false;
+  try {
+    const row = await env.DB.prepare('SELECT is_on_leave FROM user_permissions WHERE email = ?')
+      .bind(String(email).trim().toLowerCase())
+      .first();
+    return Number(row?.is_on_leave || 0) === 1;
+  } catch {
+    // 相容舊版資料庫或測試 mock DB（尚未執行 migration 0019）
+    return false;
+  }
+}
 
 export function resetJwksCacheForTest() {
   jwksCache.clear();
@@ -193,6 +221,13 @@ export async function authenticateRequest(request, env) {
         error: 'Forbidden: 您的帳號尚未列入允許存取名單，請聯繫系統管理員開通權限。'
       };
     }
+    if (await checkUserOnLeave(env, verified.email)) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Forbidden: 此帳號目前為留職停薪狀態，系統存取權限已暫時停用；復職後將自動恢復。'
+      };
+    }
     return { ok: true, user: verified };
   }
 
@@ -211,6 +246,13 @@ export async function authenticateRequest(request, env) {
             ok: false,
             status: 403,
             error: 'Forbidden: 您的 Google 帳號尚未列入允許存取名單，請聯繫系統管理員開通權限。'
+          };
+        }
+        if (await checkUserOnLeave(env, verified.email)) {
+          return {
+            ok: false,
+            status: 403,
+            error: 'Forbidden: 此帳號目前為留職停薪狀態，系統存取權限已暫時停用；復職後將自動恢復。'
           };
         }
         return { ok: true, user: verified };
@@ -239,9 +281,17 @@ export async function authenticateRequest(request, env) {
         error: 'Forbidden: 您的 Google 帳號尚未列入允許存取名單，請聯繫系統管理員開通權限。'
       };
     }
+    const normalizedCfEmail = cfAccessEmail.trim().toLowerCase();
+    if (await checkUserOnLeave(env, normalizedCfEmail)) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Forbidden: 此帳號目前為留職停薪狀態，系統存取權限已暫時停用；復職後將自動恢復。'
+      };
+    }
     return {
       ok: true,
-      user: { email: cfAccessEmail.trim().toLowerCase(), provider: 'cloudflare-access' }
+      user: { email: normalizedCfEmail, provider: 'cloudflare-access' }
     };
   }
 
@@ -255,6 +305,13 @@ export async function authenticateRequest(request, env) {
 
   const hintedEmail = (request.headers.get('X-User-Email') || '').trim().toLowerCase();
   if (hintedEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(hintedEmail)) {
+    if (await checkUserOnLeave(env, hintedEmail)) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Forbidden: 此帳號目前為留職停薪狀態，系統存取權限已暫時停用；復職後將自動恢復。'
+      };
+    }
     return {
       ok: true,
       user: { email: hintedEmail, provider: 'access-identity' }

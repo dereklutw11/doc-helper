@@ -9,6 +9,7 @@
 import { MODE_SPECS } from './modes.js';
 import { appState } from './state.js';
 import { composeTextFromCompanyForm, escapeHtml, formatImprovedText, showToast } from './ui-renderer.js';
+import { formatRocDate, todayIsoTw } from './roc-date.js';
 import { buildTranscriptPlainText } from './audio-transcriber.js';
 
 function isViewingTranscriptTab() {
@@ -21,7 +22,7 @@ function isViewingTranscriptTab() {
 }
 
 function buildTranscriptExportHtml({ forWord = false } = {}) {
-  const today = new Date().toLocaleDateString('zh-TW');
+  const today = formatRocDate(todayIsoTw());
   const fileLabel = appState.audioFile?.name || '會議錄音逐字稿';
   const rowsHtml = appState.transcriptSegments
     .map(seg => {

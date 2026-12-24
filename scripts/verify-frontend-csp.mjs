@@ -1036,9 +1036,29 @@ async function main() {
     await page.waitForTimeout(150);
     const projOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert(projOverflow <= 0, `Expected 0px mobile overflow on Projects tab, got +${projOverflow}px`);
+
+    // Wide-screen (1920px & 2560px) adaptive root font-size + docked FAB check
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.waitForTimeout(150);
+    const fs1920 = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+    assert(fs1920 >= 17, `Expected >=17px root font-size at 1920px, got ${fs1920}px`);
+    await page.setViewportSize({ width: 2560, height: 1440 });
+    await page.waitForTimeout(150);
+    const wideCheck = await page.evaluate(() => {
+      const rootFs = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const containerRect = document.getElementById('projects-workspace')?.getBoundingClientRect();
+      const fabRect = document.getElementById('fab-project-chat')?.getBoundingClientRect();
+      const overflow = document.documentElement.scrollWidth - window.innerWidth;
+      const distFromContainerRight = containerRect && fabRect ? Math.abs(containerRect.right - fabRect.right) : 999;
+      return { rootFs, overflow, distFromContainerRight };
+    });
+    assert(wideCheck.rootFs >= 18, `Expected >=18px root font-size at 2560px, got ${wideCheck.rootFs}px`);
+    assert(wideCheck.overflow <= 0, `Expected 0px overflow at 2560px, got +${wideCheck.overflow}px`);
+    assert(wideCheck.distFromContainerRight < 80, `Expected #fab-project-chat docked near main container right edge at 2560px, got ${wideCheck.distFromContainerRight}px`);
+
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForTimeout(150);
-    console.log('PASS [6/7]: Projects tab 前月達成差 tooltip, minimal AI Chat drawer, IME guard & mobile zero-overflow');
+    console.log('PASS [6/7]: Projects tab 前月達成差 tooltip, minimal AI Chat drawer, IME guard, wide-screen scaling & mobile zero-overflow');
 
     // ─── Scenario 7: Clean CSP, runtime errors & assets ───
     const domViolations = await page.evaluate(() => window.__cspViolations || []);

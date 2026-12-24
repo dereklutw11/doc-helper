@@ -88,6 +88,8 @@ import {
   openNewWorkTaskModalWithPrefill
 } from './work.js';
 
+import { formatRocDateTime } from './roc-date.js';
+
 let audioTranscribeAbortController = null;
 const MAX_UPLOADED_FILES = 10;
 let uploadItemSeq = 0;
@@ -802,7 +804,7 @@ async function restoreHistoryById(id) {
   }
 
   const timeStr = detail.createdAt
-    ? new Date(detail.createdAt).toLocaleString('zh-TW', { hour12: false })
+    ? formatRocDateTime(detail.createdAt, { includeSeconds: true })
     : '';
   renderAuditDashboard(detail.result, timeStr);
   toggleHistoryDrawer(false);
@@ -1769,6 +1771,7 @@ function bindEvents() {
       document.getElementById('modal-work-task')?.classList.add('hidden');
       document.getElementById('modal-work-settings')?.classList.add('hidden');
       document.getElementById('modal-work-subsystems')?.classList.add('hidden');
+      document.getElementById('modal-work-recurring')?.classList.add('hidden');
     }
   });
 

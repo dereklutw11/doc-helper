@@ -168,4 +168,62 @@ describe('Cloudflare Access RS256 JWT Verification', () => {
     expect(res.user.email).toBe('bob@ceci.com.tw');
     expect(fetchCount).toBe(2);
   });
+
+  it('blocks users marked is_on_leave = 1 with 403 while allowing active users and configured admins', async () => {
+    const key1 = await generateRsaPair('kid-leave');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ keys: [key1.pubJwk] }), { status: 200 }))
+    );
+
+    const mockUsers = new Map([
+      ['leave@ceci.com.tw', { is_on_leave: 1 }],
+      ['active@ceci.com.tw', { is_on_leave: 0 }],
+      ['derek.lu@ceci.com.tw', { is_on_leave: 1 }]
+    ]);
+    const envWithDb = {
+      ...baseEnv,
+      ADMIN_EMAILS: 'derek.lu@ceci.com.tw',
+      DB: {
+        prepare() {
+          let emailArg = '';
+          return {
+            bind(arg) {
+              emailArg = arg;
+              return this;
+            },
+            async first() {
+              return mockUsers.get(emailArg) || null;
+            }
+          };
+        }
+      }
+    };
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const makeReq = async email =>
+      authenticateRequest(
+        new Request('https://api.example/api/work', {
+          headers: {
+            'Cf-Access-Jwt-Assertion': await signJwt(key1.privateKey, 'kid-leave', {
+              email,
+              iss: issuer,
+              exp: nowSec + 3600
+            })
+          }
+        }),
+        envWithDb
+      );
+
+    const leaveRes = await makeReq('leave@ceci.com.tw');
+    expect(leaveRes.ok).toBe(false);
+    expect(leaveRes.status).toBe(403);
+    expect(leaveRes.error).toContain('留職停薪');
+
+    const activeRes = await makeReq('active@ceci.com.tw');
+    expect(activeRes.ok).toBe(true);
+
+    const adminRes = await makeReq('derek.lu@ceci.com.tw');
+    expect(adminRes.ok).toBe(true);
+  });
 });
