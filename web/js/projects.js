@@ -9,12 +9,13 @@ import { PROXY_BASE_URL } from './config.js';
 import { appState } from './state.js';
 import { resolveCurrentUserIdentity } from './history.js';
 import { buildAuthHeaders } from './auth-client.js';
-import { formatRocDateTime, todayIsoTw, formatRocDate } from './roc-date.js';
+import { formatRocDateTime, todayIsoTw, formatRocDate, formatProjectShortName } from './roc-date.js';
 import { escapeHtml, showToast } from './ui-renderer.js';
 
 let cachedProjects = [];
 let cachedUnitMembers = [];
 let cachedRosterHeadcounts = {};
+let cachedRosterEmploymentBreakdown = null;
 let cachedSettings = {
   unitName: '營運管理組',
   unitHeadcountLimit: 52,
@@ -213,6 +214,7 @@ export async function loadProjectsDashboard() {
     cachedProjects = Array.isArray(data.projects) ? data.projects : [];
     cachedUnitMembers = Array.isArray(data.unitMembers) ? data.unitMembers : [];
     cachedRosterHeadcounts = data.rosterHeadcounts && typeof data.rosterHeadcounts === 'object' ? data.rosterHeadcounts : {};
+    cachedRosterEmploymentBreakdown = data.rosterEmploymentBreakdown && typeof data.rosterEmploymentBreakdown === 'object' ? data.rosterEmploymentBreakdown : null;
     if (data.settings) cachedSettings = data.settings;
     cachedUsedHeadcount = Number(data.usedHeadcount || 0);
     renderProjectsDashboard();
@@ -332,8 +334,50 @@ function renderProjectsDashboard() {
     const over = cachedUsedHeadcount > limit;
     headcountPill.textContent = `${cachedSettings.unitName || '營運管理組'} 已填報人數：${cachedUsedHeadcount} / ${limit} 人`;
     headcountPill.className = over
-      ? 'px-2.5 py-1 rounded-md text-[0.8125rem] font-semibold bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300 font-mono'
-      : 'px-2.5 py-1 rounded-md text-[0.8125rem] font-semibold bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 font-mono';
+      ? 'px-2.5 py-1 rounded-md text-[0.8125rem] font-semibold bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300 font-mono cursor-help'
+      : 'px-2.5 py-1 rounded-md text-[0.8125rem] font-semibold bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 font-mono cursor-help';
+
+    const tooltipEl = document.getElementById('projects-headcount-tooltip');
+    const bd = cachedRosterEmploymentBreakdown;
+    if (bd && bd.byProject && bd.total) {
+      const fmtBucket = b => {
+        const parts = [`正職 ${Number(b?.fullTime || 0)} 人`, `臨時 ${Number(b?.temp || 0)} 人`];
+        if (Number(b?.other || 0) > 0) parts.push(`未分類 ${Number(b.other)} 人`);
+        return parts.join('、');
+      };
+      const priorityNos = ['14124', '13120'];
+      const otherNos = Object.keys(bd.byProject)
+        .filter(no => !priorityNos.includes(no) && Number(bd.byProject[no]?.total || 0) > 0)
+        .sort();
+      const lines = [];
+      for (const no of [...priorityNos, ...otherNos]) {
+        const bucket = bd.byProject[no];
+        if (!bucket && !priorityNos.includes(no)) continue;
+        const label = formatProjectShortName(no, cachedProjects.find(p => p.projNo === no)?.projName || '');
+        lines.push({ label, detail: fmtBucket(bucket || { fullTime: 0, temp: 0, other: 0 }) });
+      }
+      if (Number(bd.unassigned?.total || 0) > 0) {
+        lines.push({ label: '組務／跨案', detail: fmtBucket(bd.unassigned) });
+      }
+      const totalLine = `在職合計：${fmtBucket(bd.total)}（共 ${Number(bd.total.total || 0)} 人）`;
+      headcountPill.title = `${lines.map(l => `${l.label}：${l.detail}`).join('\n')}\n${totalLine}`;
+      if (tooltipEl) {
+        tooltipEl.classList.remove('hidden');
+        tooltipEl.innerHTML = `
+          <div class="font-semibold text-emerald-300 mb-1">營運管理組在職人力分布</div>
+          <div class="space-y-0.5 font-mono">
+            ${lines.map(l => `<div class="flex items-center justify-between gap-4"><span class="text-stone-300">${escapeHtml(l.label)}</span><span class="text-white">${escapeHtml(l.detail)}</span></div>`).join('')}
+          </div>
+          <div class="mt-1.5 pt-1.5 border-t border-stone-700 font-mono text-emerald-200">${escapeHtml(totalLine)}</div>
+        `;
+      }
+    } else {
+      headcountPill.removeAttribute('title');
+      if (tooltipEl) {
+        tooltipEl.classList.add('hidden');
+        tooltipEl.innerHTML = '';
+      }
+    }
   }
 
   // What-if 整組暫時套用橫幅（僅檢視確認，不寫入資料庫）

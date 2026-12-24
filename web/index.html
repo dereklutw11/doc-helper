@@ -804,7 +804,10 @@
         <h2 class="text-lg font-bold text-stone-900 dark:text-stone-100 flex items-center flex-wrap gap-2">
           <i class="ph-fill ph-chart-line-up text-brand-600 dark:text-brand-400"></i>
           <span>計畫履約成本與利潤儀表板</span>
-          <span id="projects-headcount-pill" class="px-2.5 py-1 rounded-md text-[0.8125rem] font-semibold bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 font-mono">營運管理組 人數檢核中...</span>
+          <span class="relative inline-flex items-center group">
+            <span id="projects-headcount-pill" tabindex="0" aria-describedby="projects-headcount-tooltip" class="px-2.5 py-1 rounded-md text-[0.8125rem] font-semibold bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 font-mono cursor-help">營運管理組 人數檢核中...</span>
+            <div id="projects-headcount-tooltip" role="tooltip" class="hidden pointer-events-none opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-opacity duration-150 absolute left-0 top-full mt-2 z-50 w-max max-w-[calc(100vw-2rem)] sm:max-w-[340px] px-3 py-2.5 rounded-lg bg-stone-900 dark:bg-stone-950 text-stone-100 border border-stone-700 shadow-xl text-xs font-normal leading-relaxed whitespace-normal"></div>
+          </span>
         </h2>
         <p class="text-sm text-stone-600 dark:text-stone-300 mt-0.5 flex flex-wrap items-center gap-2">
           <span>依據 BR208 準則與備忘錄 B300010813 自動試算認列上限、達成值與人均獲利</span>
@@ -861,14 +864,14 @@
     <!-- Expandable Project Detail + BR208 + What-if Simulator -->
     <div id="project-detail-panel" class="hidden scroll-mt-20"></div>
 
-    <!-- Floating Project AI Chat Toggle Button (docked to content right edge on wide screens) -->
-    <button type="button" id="fab-project-chat" aria-label="開啟 AI 問計畫對話視窗" class="fixed bottom-5 fab-project-chat-docked z-30 px-4 py-2.5 rounded-full bg-gradient-to-r from-brand-600 to-teal-600 hover:from-brand-700 hover:to-teal-700 text-white shadow-xl ring-2 ring-emerald-400/35 flex items-center gap-2 text-sm font-semibold transition">
+    <!-- Floating Project AI Chat Toggle Button (aligned to content container right edge) -->
+    <button type="button" id="fab-project-chat" aria-label="開啟 AI 問計畫對話視窗" class="fixed bottom-5 fab-content-right z-30 px-4 py-2.5 rounded-full bg-gradient-to-r from-brand-600 to-teal-600 hover:from-brand-700 hover:to-teal-700 text-white shadow-xl ring-2 ring-emerald-400/35 flex items-center gap-2 text-sm font-semibold transition">
       <i class="ph-fill ph-sparkle text-lg"></i>
       <span>AI 問計畫</span>
     </button>
 
-    <!-- RBAC-Isolated Project AI Chat Drawer -->
-    <aside id="project-chat-drawer" aria-label="計畫執行 AI 問答助手" class="hidden fixed inset-x-2 bottom-2 sm:inset-x-auto sm:bottom-5 drawer-project-chat-docked z-40 sm:w-[460px] 2xl:w-[540px] max-w-[calc(100vw-1rem)] h-[78vh] sm:h-[640px] max-h-[82vh] surface-card shadow-2xl border border-stone-200 dark:border-stone-700 flex flex-col overflow-hidden">
+    <!-- RBAC-Isolated Project AI Chat Drawer (aligned to content container right edge) -->
+    <aside id="project-chat-drawer" aria-label="計畫執行 AI 問答助手" class="hidden fixed bottom-2 sm:bottom-5 drawer-content-right z-40 sm:w-[460px] 2xl:w-[540px] max-w-[calc(100vw-1rem)] h-[78vh] sm:h-[640px] max-h-[82vh] surface-card shadow-2xl border border-stone-200 dark:border-stone-700 flex flex-col overflow-hidden">
       <div class="px-3.5 py-2.5 border-b border-stone-200 dark:border-stone-700 bg-emerald-50/70 dark:bg-emerald-950/30 flex items-center justify-between gap-2">
         <div class="min-w-0 font-semibold text-sm text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
           <i class="ph-fill ph-chat-teardrop-text text-brand-600 dark:text-brand-400"></i>
@@ -939,14 +942,14 @@
     <!-- Panel 4: Parameters & Deputies (Admin Only) -->
     <div id="appraisal-panel-settings" class="hidden space-y-4"></div>
 
-    <!-- Floating Appraisal AI Helper Button (Right Edge) -->
-    <button type="button" id="fab-appraisal-chat" aria-label="開啟 AI 考核小幫手對話視窗" class="fixed bottom-5 fab-right-edge z-30 px-4 py-2.5 rounded-full bg-gradient-to-r from-brand-600 to-teal-600 hover:from-brand-700 hover:to-teal-700 text-white shadow-xl ring-2 ring-emerald-400/35 flex items-center gap-2 text-sm font-semibold transition">
+    <!-- Floating Appraisal AI Helper Button (aligned to content container right edge) -->
+    <button type="button" id="fab-appraisal-chat" aria-label="開啟 AI 考核小幫手對話視窗" class="fixed bottom-5 fab-content-right z-30 px-4 py-2.5 rounded-full bg-gradient-to-r from-brand-600 to-teal-600 hover:from-brand-700 hover:to-teal-700 text-white shadow-xl ring-2 ring-emerald-400/35 flex items-center gap-2 text-sm font-semibold transition">
       <i class="ph-fill ph-sparkle text-lg"></i>
       <span>AI 考核小幫手</span>
     </button>
 
-    <!-- RBAC-Isolated Appraisal AI Helper Drawer (Right Edge) -->
-    <aside id="appraisal-chat-drawer" aria-label="AI 考核小幫手" class="hidden fixed inset-x-2 bottom-2 sm:inset-x-auto sm:bottom-5 drawer-right-edge z-40 sm:w-[460px] 2xl:w-[540px] max-w-[calc(100vw-1rem)] h-[78vh] sm:h-[640px] max-h-[82vh] surface-card shadow-2xl border border-stone-200 dark:border-stone-700 flex flex-col overflow-hidden">
+    <!-- RBAC-Isolated Appraisal AI Helper Drawer (aligned to content container right edge) -->
+    <aside id="appraisal-chat-drawer" aria-label="AI 考核小幫手" class="hidden fixed bottom-2 sm:bottom-5 drawer-content-right z-40 sm:w-[460px] 2xl:w-[540px] max-w-[calc(100vw-1rem)] h-[78vh] sm:h-[640px] max-h-[82vh] surface-card shadow-2xl border border-stone-200 dark:border-stone-700 flex flex-col overflow-hidden">
       <div class="px-3.5 py-2.5 border-b border-stone-200 dark:border-stone-700 bg-emerald-50/70 dark:bg-emerald-950/30 flex items-center justify-between gap-2">
         <div class="min-w-0 font-semibold text-sm text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
           <i class="ph-fill ph-sparkle text-brand-600 dark:text-brand-400"></i>

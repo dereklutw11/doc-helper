@@ -174,21 +174,31 @@ html.dark .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   margin-inline: auto;
 }
 
-/* AI 問計畫／AI 考核小幫手浮動鈕與對話抽屜：保留固定於視窗右側 */
-.fab-project-chat-docked,
-.fab-right-edge {
+/* AI 問計畫／AI 考核小幫手浮動鈕與對話抽屜：靠齊頁面內容容器右側（手機端滿寬留邊） */
+.fab-content-right {
+  left: auto;
   right: 1rem;
 }
 
+.drawer-content-right {
+  left: 0.5rem;
+  right: 0.5rem;
+  width: auto;
+}
+
 @media (min-width: 640px) {
-  .fab-project-chat-docked,
-  .fab-right-edge {
-    right: 1.5rem;
-  }
-  .drawer-project-chat-docked,
-  .drawer-right-edge {
+  .fab-content-right,
+  .drawer-content-right {
     left: auto;
-    right: 1.5rem;
+    right: max(1rem, calc((100vw - min(94vw, 2600px)) / 2 + 1rem));
+  }
+}
+
+@media (min-width: 1024px) {
+  .fab-content-right,
+  .drawer-content-right {
+    left: auto;
+    right: max(1.5rem, calc((100vw - min(94vw, 2600px)) / 2 + 1.5rem));
   }
 }
 

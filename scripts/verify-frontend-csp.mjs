@@ -260,15 +260,22 @@ async function main() {
           contentType: 'application/json',
           body: JSON.stringify({
             access: { canViewAppraisal: true, role: 'admin', isAdmin: true, scopedProjects: ['14124', '13120'], canManageSettings: true },
+            startYear: 2026,
+            startQuarter: 4,
+            startYm: '2026-10',
             defaultYear: 2026,
-            defaultQuarter: 1,
+            defaultQuarter: 4,
             projects: [
-              { projNo: '14124', shortName: '14124 蘇花', fullName: '蘇花路廊', window: { openDate: '2026-04-06', closeDate: '2026-04-13' }, editState: { state: 'closed_locked', label: '已逾截止日鎖定（115/04/13 截止，僅供檢視）', canPmEdit: false } },
-              { projNo: '13120', shortName: '13120 南迴', fullName: '南迴公路', window: { openDate: '2026-04-06', closeDate: '2026-04-13' }, editState: { state: 'closed_locked', label: '已逾截止日鎖定（115/04/13 截止，僅供檢視）', canPmEdit: false } }
+              { projNo: '14124', shortName: '14124 蘇花', fullName: '蘇花路廊', window: { openDate: '2027-01-04', closeDate: '2027-01-11' }, editState: { state: 'before_open', label: '尚未開放（116/01/04 開放）', canPmEdit: false } },
+              { projNo: '13120', shortName: '13120 南迴', fullName: '南迴公路', window: { openDate: '2027-01-04', closeDate: '2027-01-11' }, editState: { state: 'before_open', label: '尚未開放（116/01/04 開放）', canPmEdit: false } }
             ],
             settings: { targetProjects: ['14124', '13120'], remindDaysBefore: 3, pmDeputies: {}, aiModel: 'gemini-helium', scoringRubric: '基準線測試', calibrationWeights: { '14124': { complexity: 4, hardship: 0 }, '13120': { complexity: 0, hardship: 1 }, awardCap: 12 } },
             allEvaluators: { '14124': { inheritedDeputyEmail: 'dep@ceci.com.tw', explicitDeputyEmail: '' }, '13120': { inheritedDeputyEmail: '', explicitDeputyEmail: '' } },
-            unitMembers: [{ email: 'alice@ceci.com.tw', empNo: '60001', displayName: '王小明', primaryProject: '14124', orgLevel: 'engineer', isOnLeave: false }]
+            unitMembers: [
+              { email: 'alice@ceci.com.tw', empNo: '60001', displayName: '王小明', primaryProject: '14124', orgLevel: 'engineer', isOnLeave: false },
+              { email: 'bob@ceci.com.tw', empNo: '60002', displayName: '陳大華', primaryProject: '14124', orgLevel: 'engineer', isOnLeave: false },
+              { email: 'lin@ceci.com.tw', empNo: 'TM001', displayName: '林測試', primaryProject: '14124', orgLevel: 'engineer', isOnLeave: false }
+            ]
           })
         });
       }
@@ -278,15 +285,17 @@ async function main() {
           contentType: 'application/json',
           body: JSON.stringify({
             year: 2026,
-            quarter: 1,
+            quarter: 4,
             projectNo: '14124',
             projectShortName: '14124 蘇花',
-            window: { openDate: '2026-04-06', closeDate: '2026-04-13' },
-            editState: { state: 'closed_locked', label: '已逾截止日鎖定（115/04/13 截止，僅供檢視）', canPmEdit: false },
+            window: { openDate: '2027-01-04', closeDate: '2027-01-11' },
+            editState: { state: 'closed_locked', label: '已逾截止日鎖定（116/01/11 截止，僅供檢視）', canPmEdit: false },
             canEdit: true,
             cycle: { status: 'draft', manualOpenOverride: false },
             entries: [
-              { employeeEmail: 'alice@ceci.com.tw', employeeName: '王小明', empNo: '60001', orgLevel: 'engineer', activeMonths: 3, fullQuarterLeave: false, isExempt: false, rankOrder: 1, topPct: 100, aiWorkDescription: '隧道照明與配電系統維護', aiWorkExecution: '例行業務穩定達成，無逾期或異常紀錄', aiWorkMetrics: { total: 4, closed: 4, overdue: 0, extensions: 0 } }
+              { employeeEmail: 'alice@ceci.com.tw', employeeName: '王小明', empNo: '60001', orgLevel: 'engineer', activeMonths: 3, fullQuarterLeave: false, isExempt: false, rankOrder: 1, topPct: 34, aiWorkDescription: '隧道照明與配電系統維護', aiWorkExecution: '例行業務穩定達成，無逾期或異常紀錄', aiWorkMetrics: { total: 4, closed: 4, overdue: 0, extensions: 0 } },
+              { employeeEmail: 'bob@ceci.com.tw', employeeName: '陳大華', empNo: '60002', orgLevel: 'engineer', activeMonths: 3, fullQuarterLeave: false, isExempt: false, rankOrder: 2, topPct: 67, aiWorkDescription: '交控設備巡檢與紀錄彙整', aiWorkExecution: '例行業務穩定達成', aiWorkMetrics: { total: 3, closed: 3, overdue: 0, extensions: 0 } },
+              { employeeEmail: 'lin@ceci.com.tw', employeeName: '林測試', empNo: 'TM001', orgLevel: 'engineer', activeMonths: 3, fullQuarterLeave: false, isExempt: false, rankOrder: 3, topPct: 100, aiWorkDescription: '現場施工查核協辦', aiWorkExecution: '有一筆展延追蹤中', aiWorkMetrics: { total: 2, closed: 1, overdue: 0, extensions: 1 } }
             ],
             exemptEntries: []
           })
@@ -296,7 +305,20 @@ async function main() {
         return route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ year: 2026, months: ['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12'], matrix: [{ employeeEmail: 'alice@ceci.com.tw', employeeName: '王小明', empNo: '60001', primaryProject: '14124', months: Array(12).fill('missing') }], records: [] })
+          body: JSON.stringify({
+            year: 2026,
+            months: ['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12'],
+            matrix: [
+              {
+                employeeEmail: 'alice@ceci.com.tw',
+                employeeName: '王小明',
+                empNo: '60001',
+                primaryProject: '14124',
+                months: ['not_started', 'not_started', 'not_started', 'not_started', 'not_started', 'not_started', 'not_started', 'not_started', 'not_started', 'missing', 'missing', 'missing']
+              }
+            ],
+            records: []
+          })
         });
       }
       if (reqUrl.includes('/api/appraisal/awards')) {
@@ -485,6 +507,14 @@ async function main() {
           body: JSON.stringify({
             role: 'admin',
             usedHeadcount: 52,
+            rosterEmploymentBreakdown: {
+              byProject: {
+                '14124': { fullTime: 25, temp: 10, other: 0, total: 35 },
+                '13120': { fullTime: 12, temp: 5, other: 0, total: 17 }
+              },
+              unassigned: { fullTime: 1, temp: 0, other: 0, total: 1 },
+              total: { fullTime: 38, temp: 15, other: 0, total: 53 }
+            },
             settings: {
               unitName: '營運管理組',
               unitHeadcountLimit: 52,
@@ -1041,9 +1071,47 @@ async function main() {
     await page.waitForTimeout(150);
     console.log('PASS [5/6]: Permissions tab token usage (月/季/年), hidden Email toggle, sort & mobile zero-overflow');
 
-    // ─── Scenario 6: Projects tab — 「前月達成差」column, sort, AI Chat drawer & 390px mobile zero-overflow ───
+    // ─── Scenario 6: Projects tab — headcount tooltip, 「前月達成差」, AI Chat right-edge alignment & 3440px screenshot ───
+    const screenshotDir = process.env.CAPTURE_SCREENSHOT_DIR || '';
+    if (screenshotDir) {
+      fs.mkdirSync(screenshotDir, { recursive: true });
+    }
+    const assertRightAlignedToContent = async (selector, workspaceId, label) => {
+      const check = await page.evaluate(({ sel, wsId }) => {
+        const el = document.querySelector(sel);
+        const ws = document.getElementById(wsId);
+        if (!el || !ws) return { ok: false, reason: 'missing element' };
+        const er = el.getBoundingClientRect();
+        const wr = ws.getBoundingClientRect();
+        const cs = getComputedStyle(ws);
+        const contentRight = wr.right - parseFloat(cs.paddingRight || '0');
+        const diff = Math.abs(contentRight - er.right);
+        return {
+          ok: diff <= 28 && er.left > window.innerWidth * 0.4,
+          diff: Math.round(diff),
+          elLeft: Math.round(er.left),
+          elRight: Math.round(er.right),
+          contentRight: Math.round(contentRight),
+          vw: window.innerWidth
+        };
+      }, { sel: selector, wsId: workspaceId });
+      assert(check.ok, `Expected ${label} (${selector}) aligned to ${workspaceId} right edge at ${check.vw}px: ${JSON.stringify(check)}`);
+    };
+
     await page.click('#mode-btn-projects');
     await page.waitForSelector('#projects-dashboard-body table tbody tr[data-open-project]', { timeout: 10000 });
+
+    // Hover headcount pill and verify instant breakdown tooltip
+    await page.hover('#projects-headcount-pill');
+    await page.waitForTimeout(250);
+    const hcTipText = await page.textContent('#projects-headcount-tooltip');
+    assert(
+      hcTipText.includes('14124 蘇花') && hcTipText.includes('正職 25 人、臨時 10 人') && hcTipText.includes('13120 南迴') && hcTipText.includes('正職 12 人、臨時 5 人'),
+      `Expected employment breakdown tooltip content, got '${hcTipText}'`
+    );
+    if (screenshotDir) {
+      await page.screenshot({ path: path.join(screenshotDir, 'verify_projects_tooltip_1440.png'), fullPage: false });
+    }
 
     const projTableText = await page.textContent('#projects-dashboard-body');
     assert(projTableText.includes('前月達成差'), 'Expected 前月達成差 column header in Projects table');
@@ -1061,9 +1129,11 @@ async function main() {
     const momTooltip = await page.locator('#projects-dashboard-body td[title^="前月達成值"]').first().getAttribute('title');
     assert(momTooltip && momTooltip.includes('前月達成值') && momTooltip.includes('→ 本月'), `Expected concise MoM tooltip, got '${momTooltip}'`);
 
-    // Open AI Chat drawer & verify minimal layout (no scope badge, no quick chips, 計畫： / 全部計畫（2 案）)
+    // Open AI Chat drawer & verify minimal layout + right alignment at 1440px
     await page.click('#btn-open-project-chat');
     await page.waitForSelector('#project-chat-drawer:not(.hidden)', { timeout: 5000 });
+    await assertRightAlignedToContent('#fab-project-chat', 'projects-workspace', 'Project AI FAB');
+    await assertRightAlignedToContent('#project-chat-drawer', 'projects-workspace', 'Project AI Drawer');
     assert((await page.locator('#project-chat-scope-badge').count()) === 0, 'Expected #project-chat-scope-badge removed');
     assert((await page.locator('#project-chat-quick-chips').count()) === 0, 'Expected #project-chat-quick-chips removed');
     assert((await page.textContent('#project-chat-focus-bar')).includes('計畫：'), 'Expected label 計畫：');
@@ -1087,6 +1157,34 @@ async function main() {
     await page.waitForTimeout(300);
     assert((await page.textContent('#project-chat-messages')).includes('300.0 萬元'), 'Expected AI chat reply rendered after IME-safe Enter');
 
+    // Wide-screen (1920px, 2560px, 3440px) adaptive root font-size + content-right-aligned FAB & OPENED drawer
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.waitForTimeout(150);
+    const fs1920 = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+    assert(fs1920 >= 17.5, `Expected >=17.5px root font-size at 1920px, got ${fs1920}px`);
+    await page.setViewportSize({ width: 2560, height: 1440 });
+    await page.waitForTimeout(150);
+    const wideCheck = await page.evaluate(() => {
+      const rootFs = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const containerRect = document.getElementById('projects-workspace')?.getBoundingClientRect();
+      const overflow = document.documentElement.scrollWidth - window.innerWidth;
+      return { rootFs, overflow, containerWidth: containerRect ? containerRect.width : 0 };
+    });
+    assert(wideCheck.rootFs >= 19, `Expected >=19px root font-size at 2560px, got ${wideCheck.rootFs}px`);
+    assert(wideCheck.overflow <= 0, `Expected 0px overflow at 2560px, got +${wideCheck.overflow}px`);
+    assert(wideCheck.containerWidth >= 2300, `Expected fluid wide container >=2300px at 2560px, got ${wideCheck.containerWidth}px`);
+    await assertRightAlignedToContent('#project-chat-drawer', 'projects-workspace', 'Project AI Drawer');
+
+    await page.setViewportSize({ width: 3440, height: 1440 });
+    await page.waitForTimeout(250);
+    await assertRightAlignedToContent('#fab-project-chat', 'projects-workspace', 'Project AI FAB');
+    await assertRightAlignedToContent('#project-chat-drawer', 'projects-workspace', 'Project AI Drawer');
+    if (screenshotDir) {
+      await page.mouse.move(10, 10);
+      await page.waitForTimeout(100);
+      await page.screenshot({ path: path.join(screenshotDir, 'verify_projects_drawer_3440.png'), fullPage: false });
+    }
+
     // Mobile 390px overflow check with drawer open and closed
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(150);
@@ -1097,27 +1195,8 @@ async function main() {
     const projOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert(projOverflow <= 0, `Expected 0px mobile overflow on Projects tab, got +${projOverflow}px`);
 
-    // Wide-screen (1920px & 2560px) adaptive root font-size + right-edge FAB check
-    await page.setViewportSize({ width: 1920, height: 1080 });
-    await page.waitForTimeout(150);
-    const fs1920 = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
-    assert(fs1920 >= 17.5, `Expected >=17.5px root font-size at 1920px, got ${fs1920}px`);
-    await page.setViewportSize({ width: 2560, height: 1440 });
-    await page.waitForTimeout(150);
-    const wideCheck = await page.evaluate(() => {
-      const rootFs = parseFloat(getComputedStyle(document.documentElement).fontSize);
-      const containerRect = document.getElementById('projects-workspace')?.getBoundingClientRect();
-      const fabRect = document.getElementById('fab-project-chat')?.getBoundingClientRect();
-      const overflow = document.documentElement.scrollWidth - window.innerWidth;
-      const distFromViewportRight = fabRect ? Math.abs(window.innerWidth - fabRect.right) : 999;
-      return { rootFs, overflow, distFromViewportRight, containerWidth: containerRect ? containerRect.width : 0 };
-    });
-    assert(wideCheck.rootFs >= 19, `Expected >=19px root font-size at 2560px, got ${wideCheck.rootFs}px`);
-    assert(wideCheck.overflow <= 0, `Expected 0px overflow at 2560px, got +${wideCheck.overflow}px`);
-    assert(wideCheck.containerWidth >= 2300, `Expected fluid wide container >=2300px at 2560px, got ${wideCheck.containerWidth}px`);
-    assert(wideCheck.distFromViewportRight <= 48, `Expected #fab-project-chat anchored at right edge, got ${wideCheck.distFromViewportRight}px`);
-
     // Verify exact desktop nav tab order: 工作、公文、紀錄、審查、計畫、考核、權限
+    await page.setViewportSize({ width: 1440, height: 900 });
     const navOrder = await page.evaluate(() =>
       Array.from(document.querySelectorAll('nav[aria-label="審核模式"] button')).map(b => b.textContent.trim())
     );
@@ -1126,25 +1205,82 @@ async function main() {
       `Expected nav order [工作,公文,紀錄,審查,計畫,考核,權限], got ${JSON.stringify(navOrder)}`
     );
 
-    // Scenario 6b: Appraisal tab (quarterly ranking, lock banner, sub-tabs & mobile 390px zero-overflow)
-    await page.setViewportSize({ width: 1440, height: 900 });
+    // Scenario 6b: Appraisal tab (115 Q4 baseline, 1st/last required comments, ROC selects, right-edge drawer)
     await page.click('#mode-btn-appraisal');
     await page.waitForSelector('#q-ranking-tbody tr', { timeout: 10000 });
+    const qYearVal = await page.inputValue('#q-sel-year');
+    const qQuarterOpts = await page.evaluate(() => Array.from(document.querySelectorAll('#q-sel-quarter option')).map(o => o.value));
+    assert(qYearVal === '2026', `Expected default appraisal year 2026 (民國 115 年), got '${qYearVal}'`);
+    assert(JSON.stringify(qQuarterOpts) === JSON.stringify(['4']), `Expected only Q4 offered for 115 年, got ${JSON.stringify(qQuarterOpts)}`);
+
     const qText = await page.textContent('#appraisal-panel-quarterly');
-    assert(qText.includes('已逾截止日鎖定') && qText.includes('手動重新開放') && qText.includes('王小明'), 'Expected locked banner, reopen btn & member row in Appraisal tab');
+    assert(
+      qText.includes('已逾截止日鎖定') && qText.includes('手動重新開放') && qText.includes('第 1 名・必填') && qText.includes('最後一名・必填'),
+      'Expected locked banner, reopen btn & 1st/last required badges in Appraisal tab'
+    );
+    // Verify submit blocks when 1st/last required comments are blank
+    await page.click('#btn-q-submit');
+    await page.waitForTimeout(200);
+    const reqToast = await page.textContent('#toast-msg');
+    assert(reqToast.includes('必填'), `Expected required comment toast on submit, got '${reqToast}'`);
+    if (screenshotDir) {
+      await page.screenshot({ path: path.join(screenshotDir, 'verify_appraisal_quarterly_1440.png'), fullPage: false });
+    }
+
+    // Verify dynamic reorder moves required badges properly
+    await page.click('[data-q-down="0"]');
+    await page.waitForTimeout(150);
+    const row0TextAfter = await page.locator('#q-ranking-tbody tr').nth(0).textContent();
+    assert(row0TextAfter.includes('陳大華') && row0TextAfter.includes('第 1 名・必填'), 'Expected 陳大華 promoted to rank 1 with required badge');
+    const row1TextAfter = await page.locator('#q-ranking-tbody tr').nth(1).textContent();
+    assert(row1TextAfter.includes('王小明') && !row1TextAfter.includes('必填'), 'Expected middle row 王小明 to have NO required badge');
+
+    // Open Appraisal AI Helper drawer at 3440px and assert right alignment
+    await page.click('#btn-open-appraisal-chat');
+    await page.waitForSelector('#appraisal-chat-drawer:not(.hidden)', { timeout: 5000 });
+    await page.setViewportSize({ width: 3440, height: 1440 });
+    await page.waitForTimeout(250);
+    await assertRightAlignedToContent('#fab-appraisal-chat', 'appraisal-workspace', 'Appraisal AI FAB');
+    await assertRightAlignedToContent('#appraisal-chat-drawer', 'appraisal-workspace', 'Appraisal AI Drawer');
+    if (screenshotDir) {
+      await page.screenshot({ path: path.join(screenshotDir, 'verify_appraisal_drawer_3440.png'), fullPage: false });
+    }
+    await page.click('#btn-close-appraisal-chat');
+
+    // Evidence sub-tab: verify ROC Year+Month selects, ZERO native date/month inputs, and 115/1-9 show —
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.click('#appraisal-subtab-evidence');
-    await page.waitForSelector('#ev-pdf-ym', { timeout: 5000 });
+    await page.waitForSelector('#ev-pdf-year', { timeout: 5000 });
+    const nativeCount = await page.locator('input[type="date"], input[type="month"]').count();
+    assert(nativeCount === 0, `Expected 0 native <input type="date|month">, got ${nativeCount}`);
+    const evText = await page.textContent('#appraisal-panel-evidence');
+    assert(evText.includes('尚未開評') && evText.includes('民國 115 年'), 'Expected ROC year & 尚未開評 legend in Evidence tab');
+    if (screenshotDir) {
+      await page.screenshot({ path: path.join(screenshotDir, 'verify_appraisal_evidence_1440.png'), fullPage: false });
+    }
+
     await page.click('#appraisal-subtab-awards');
     await page.waitForSelector('#form-add-award', { timeout: 5000 });
     await page.click('#appraisal-subtab-settings');
     await page.waitForSelector('#form-appraisal-settings', { timeout: 5000 });
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.waitForTimeout(150);
+    await page.waitForTimeout(200);
     const appraisalOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert(appraisalOverflow <= 0, `Expected 0px mobile overflow on Appraisal tab, got +${appraisalOverflow}px`);
+    if (screenshotDir) {
+      await page.click('#appraisal-subtab-quarterly');
+      await page.waitForTimeout(200);
+      await page.evaluate(() => {
+        document.getElementById('toast-container')?.classList.add('hidden');
+      });
+      await page.screenshot({ path: path.join(screenshotDir, 'verify_mobile_390.png'), fullPage: false });
+      await page.evaluate(() => {
+        document.getElementById('toast-container')?.classList.remove('hidden');
+      });
+    }
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForTimeout(150);
-    console.log('PASS [6/7]: Projects ultrawide layout, right-edge FAB, exact nav order & Appraisal Phase 1 sub-tabs');
+    console.log('PASS [6/7]: Headcount tooltip, content-right-aligned FAB/drawers (1440/3440px), 115 Q4 baseline, 1st/last required comments & ROC selects');
 
     // ─── Scenario 7: Clean CSP, runtime errors & assets ───
     const domViolations = await page.evaluate(() => window.__cspViolations || []);

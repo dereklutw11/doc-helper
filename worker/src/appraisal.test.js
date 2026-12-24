@@ -1,14 +1,19 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
+  APPRAISAL_START_QUARTER,
+  APPRAISAL_START_YEAR,
   computeMidpointPercentile,
   computeQuarterActiveMonths,
   computeQuarterlyWindow,
   evaluateCycleEditState,
+  getMostRecentCompletedQuarter,
   handleAppraisalRequest,
+  isBeforeAppraisalStart,
   isFullMonthOnLeave,
   resolveAppraisalAccess,
   runAppraisalDailyCron
 } from './appraisal.js';
+import { classifyEmpEmploymentType } from './projects.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -261,7 +266,7 @@ describe('Appraisal RBAC Isolation, Inherited Deputy & Cron Notifications', () =
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('sends open notice on week 2 Monday and deadline reminder within N days via Cron', async () => {
+  it('sends open notice on week 2 Monday and deadline reminder within N days via Cron (starting 115 Q4)', async () => {
     const sent = [];
     vi.stubGlobal(
       'fetch',
@@ -273,18 +278,116 @@ describe('Appraisal RBAC Isolation, Inherited Deputy & Cron Notifications', () =
     const db = createMockAppraisalDB({ members: sampleMembers });
     const env = { DB: db, ADMIN_EMAILS: 'admin@ceci.com.tw' };
 
-    // 2026-04-06 (Q1 week 2 Monday) -> sends open notice to PM + Deputy
-    const openRun = await runAppraisalDailyCron(env, new Date('2026-04-06T00:30:00.000Z'));
+    // 2026-04-06 (115 Q1) is BEFORE start baseline (115 Q4) -> MUST be skipped
+    const preStartRun = await runAppraisalDailyCron(env, new Date('2026-04-06T00:30:00.000Z'));
+    expect(preStartRun.skipped).toBe(true);
+    expect(preStartRun.openedSent).toBe(0);
+    expect(sent.length).toBe(0);
+
+    // 2027-01-04 (115 Q4 week 2 Monday) -> sends open notice to PM + Deputy
+    const openRun = await runAppraisalDailyCron(env, new Date('2027-01-04T00:30:00.000Z'));
+    expect(openRun.year).toBe(2026);
+    expect(openRun.quarter).toBe(4);
     expect(openRun.openedSent).toBe(2);
     expect(sent.every(m => m.subject.includes('季度考核已開放'))).toBe(true);
 
     // Same day re-run -> idempotent (0 sent)
-    const openDup = await runAppraisalDailyCron(env, new Date('2026-04-06T02:00:00.000Z'));
+    const openDup = await runAppraisalDailyCron(env, new Date('2027-01-04T02:00:00.000Z'));
     expect(openDup.openedSent).toBe(0);
 
-    // 2026-04-10 (3 days before 4/13 close) -> sends deadline reminder
-    const remRun = await runAppraisalDailyCron(env, new Date('2026-04-10T00:30:00.000Z'));
+    // 2027-01-08 (3 days before 1/11 close) -> sends deadline reminder
+    const remRun = await runAppraisalDailyCron(env, new Date('2027-01-08T00:30:00.000Z'));
     expect(remRun.remindedSent).toBe(2);
     expect(sent.some(m => m.subject.includes('截止提醒'))).toBe(true);
+  });
+
+  it('clamps appraisal start baseline to 115 Q4 and marks pre-2026-10 evidence months as not_started', async () => {
+    expect(APPRAISAL_START_YEAR).toBe(2026);
+    expect(APPRAISAL_START_QUARTER).toBe(4);
+    expect(isBeforeAppraisalStart(2026, 3)).toBe(true);
+    expect(isBeforeAppraisalStart(2026, 4)).toBe(false);
+    expect(isBeforeAppraisalStart(2027, 1)).toBe(false);
+    expect(getMostRecentCompletedQuarter(new Date('2026-12-24T04:00:00.000Z'))).toEqual({ year: 2026, quarter: 4 });
+    expect(getMostRecentCompletedQuarter(new Date('2027-04-10T04:00:00.000Z'))).toEqual({ year: 2027, quarter: 1 });
+
+    const db = createMockAppraisalDB({ members: sampleMembers });
+    const env = { DB: db, ADMIN_EMAILS: 'admin@ceci.com.tw' };
+    const evRes = await handleAppraisalRequest(
+      new Request('https://api.example/api/appraisal/evidence?year=2026'),
+      env,
+      {},
+      { email: 'admin@ceci.com.tw' }
+    );
+    const evBody = await evRes.json();
+    expect(evBody.matrix.length).toBeGreaterThan(0);
+    const row = evBody.matrix[0];
+    expect(row.months.slice(0, 9).every(s => s === 'not_started')).toBe(true);
+    expect(row.months.slice(9).every(s => s === 'missing')).toBe(true);
+  });
+
+  it('requires performance and improvement comments on rank 1 and last rank upon submit while keeping draft save permissive', async () => {
+    const db = createMockAppraisalDB({ members: sampleMembers });
+    const env = { DB: db, ADMIN_EMAILS: 'admin@ceci.com.tw' };
+    const incompleteEntries = [
+      { employeeEmail: 'a@ceci.com.tw', employeeName: '甲', rankOrder: 1, isExempt: false, commentPerformance: '佳', commentImprovement: '' },
+      { employeeEmail: 'b@ceci.com.tw', employeeName: '乙', rankOrder: 2, isExempt: false, commentPerformance: '', commentImprovement: '' },
+      { employeeEmail: 'c@ceci.com.tw', employeeName: '丙', rankOrder: 3, isExempt: false, commentPerformance: '', commentImprovement: '加強追蹤' }
+    ];
+
+    // Draft save stays permissive
+    const draftRes = await handleAppraisalRequest(
+      new Request('https://api.example/api/appraisal/quarterly/save', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ year: 2026, quarter: 4, projectNo: '14124', entries: incompleteEntries })
+      }),
+      env,
+      {},
+      { email: 'admin@ceci.com.tw' }
+    );
+    expect(draftRes.status).toBe(200);
+
+    // Submit rejects missing comments on 1st and last rank
+    const badSubmitRes = await handleAppraisalRequest(
+      new Request('https://api.example/api/appraisal/quarterly/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ year: 2026, quarter: 4, projectNo: '14124', entries: incompleteEntries })
+      }),
+      env,
+      {},
+      { email: 'admin@ceci.com.tw' }
+    );
+    expect(badSubmitRes.status).toBe(400);
+    const badBody = await badSubmitRes.json();
+    expect(badBody.error).toContain('第 1 名');
+    expect(badBody.error).toContain('最後一名');
+
+    // Submit succeeds when 1st and last are filled (middle stays optional)
+    const validEntries = [
+      { employeeEmail: 'a@ceci.com.tw', employeeName: '甲', rankOrder: 1, isExempt: false, commentPerformance: '準時交付', commentImprovement: '可加強文件摘要' },
+      { employeeEmail: 'b@ceci.com.tw', employeeName: '乙', rankOrder: 2, isExempt: false, commentPerformance: '', commentImprovement: '' },
+      { employeeEmail: 'c@ceci.com.tw', employeeName: '丙', rankOrder: 3, isExempt: false, commentPerformance: '例行完成', commentImprovement: '須強化逾期預警' }
+    ];
+    const okSubmitRes = await handleAppraisalRequest(
+      new Request('https://api.example/api/appraisal/quarterly/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ year: 2026, quarter: 4, projectNo: '14124', entries: validEntries })
+      }),
+      env,
+      {},
+      { email: 'admin@ceci.com.tw' }
+    );
+    expect(okSubmitRes.status).toBe(200);
+  });
+
+  it('classifies employee number into fullTime, temp, or other accurately', () => {
+    expect(classifyEmpEmploymentType('60001')).toBe('fullTime');
+    expect(classifyEmpEmploymentType('012345')).toBe('fullTime');
+    expect(classifyEmpEmploymentType('TM001')).toBe('temp');
+    expect(classifyEmpEmploymentType('ab123')).toBe('temp');
+    expect(classifyEmpEmploymentType('A1')).toBe('other');
+    expect(classifyEmpEmploymentType('')).toBe('other');
   });
 });

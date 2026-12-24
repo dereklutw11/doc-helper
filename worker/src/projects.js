@@ -97,6 +97,45 @@ async function getUnitSettingsMap(db) {
   };
 }
 
+export function classifyEmpEmploymentType(empNo) {
+  const s = String(empNo || '').trim();
+  if (/^\d+$/.test(s)) return 'fullTime';
+  if (/^[A-Za-z]{2}/.test(s)) return 'temp';
+  return 'other';
+}
+
+async function getRosterEmploymentBreakdown(db) {
+  const byProject = {};
+  const total = { fullTime: 0, temp: 0, other: 0, total: 0 };
+  const unassigned = { fullTime: 0, temp: 0, other: 0, total: 0 };
+  try {
+    const { results } = await db
+      .prepare(
+        'SELECT emp_no, primary_project FROM user_permissions WHERE is_in_unit = 1 AND COALESCE(is_on_leave, 0) = 0'
+      )
+      .all();
+    for (const r of results || []) {
+      const type = classifyEmpEmploymentType(r.emp_no);
+      const projNo = String(r.primary_project || '').trim().toUpperCase();
+      total[type] += 1;
+      total.total += 1;
+      if (!projNo) {
+        unassigned[type] += 1;
+        unassigned.total += 1;
+      } else {
+        if (!byProject[projNo]) {
+          byProject[projNo] = { fullTime: 0, temp: 0, other: 0, total: 0 };
+        }
+        byProject[projNo][type] += 1;
+        byProject[projNo].total += 1;
+      }
+    }
+  } catch {
+    // 忽略尚未執行 migration 0018/0019 之情況
+  }
+  return { byProject, unassigned, total };
+}
+
 async function getRosterHeadcountsByProject(db) {
   const counts = {};
   try {
@@ -562,6 +601,7 @@ export async function handleProjectsRequest(request, env, corsHeaders, user, ctx
       email: m.email || ''
     }));
     const rosterHeadcounts = await getRosterHeadcountsByProject(env.DB);
+    const rosterEmploymentBreakdown = await getRosterEmploymentBreakdown(env.DB);
 
     return jsonResponse(
       {
@@ -570,7 +610,8 @@ export async function handleProjectsRequest(request, env, corsHeaders, user, ctx
         settings,
         usedHeadcount: Math.round(usedHeadcount * 100) / 100,
         unitMembers,
-        rosterHeadcounts
+        rosterHeadcounts,
+        rosterEmploymentBreakdown
       },
       200,
       corsHeaders

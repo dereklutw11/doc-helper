@@ -22,10 +22,14 @@ import {
 } from './roc-date.js';
 import { escapeHtml, showToast } from './ui-renderer.js';
 
+const APPRAISAL_START_YEAR_DEFAULT = 2026;
+const APPRAISAL_START_QUARTER_DEFAULT = 4;
+
 let activeSubTab = 'quarterly';
 let bootstrapData = null;
-let selectedYear = new Date().getFullYear();
-let selectedQuarter = 1;
+let hasInitializedPeriod = false;
+let selectedYear = APPRAISAL_START_YEAR_DEFAULT;
+let selectedQuarter = APPRAISAL_START_QUARTER_DEFAULT;
 let selectedProjectNo = '14124';
 let quarterlyData = null;
 let draftEntries = [];
@@ -37,6 +41,44 @@ let appraisalChatMessages = [];
 let isAppraisalChatSending = false;
 let isAppraisalImeComposing = false;
 let lastAppraisalImeEndAt = 0;
+
+function getStartYear() {
+  return Number(bootstrapData?.startYear || APPRAISAL_START_YEAR_DEFAULT);
+}
+
+function getStartQuarter() {
+  return Number(bootstrapData?.startQuarter || APPRAISAL_START_QUARTER_DEFAULT);
+}
+
+function clampToStartPeriod(year, quarter) {
+  const sy = getStartYear();
+  const sq = getStartQuarter();
+  const y = Math.max(sy, Number(year) || sy);
+  const q = y === sy ? Math.max(sq, Math.min(4, Number(quarter) || sq)) : Math.max(1, Math.min(4, Number(quarter) || 1));
+  return { year: y, quarter: q };
+}
+
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+function buildRocYmSelectOptions(isoYm) {
+  const sy = getStartYear();
+  const maxY = Math.max(Number(bootstrapData?.defaultYear || sy), new Date().getFullYear(), sy) + 1;
+  const match = String(isoYm || '').match(/^(\d{4})-(\d{2})$/);
+  const targetY = match ? Number(match[1]) : Math.max(sy, new Date().getFullYear());
+  const targetM = match ? Number(match[2]) : Number(todayIsoTw().slice(5, 7));
+  const minY = Math.min(sy, targetY);
+  const yearOpts = [];
+  for (let y = minY; y <= Math.max(maxY, targetY); y++) {
+    yearOpts.push(`<option value="${y}" ${y === targetY ? 'selected' : ''}>${formatRocYearLabel(y)}</option>`);
+  }
+  const monthOpts = [];
+  for (let m = 1; m <= 12; m++) {
+    monthOpts.push(`<option value="${pad2(m)}" ${m === targetM ? 'selected' : ''}>${m} 月</option>`);
+  }
+  return { yearOpts: yearOpts.join(''), monthOpts: monthOpts.join('') };
+}
 
 function formatRocYearLabel(y) {
   return `民國 ${Number(y) - 1911} 年`;
@@ -96,11 +138,15 @@ export async function loadAppraisalDashboard() {
       return;
     }
     bootstrapData = data;
-    if (!selectedYear || selectedYear === new Date().getFullYear()) {
-      selectedYear = data.defaultYear || selectedYear;
-    }
-    if (data.defaultQuarter && !quarterlyData) {
-      selectedQuarter = data.defaultQuarter;
+    if (!hasInitializedPeriod) {
+      const clamped = clampToStartPeriod(data.defaultYear, data.defaultQuarter);
+      selectedYear = clamped.year;
+      selectedQuarter = clamped.quarter;
+      hasInitializedPeriod = true;
+    } else {
+      const clamped = clampToStartPeriod(selectedYear, selectedQuarter);
+      selectedYear = clamped.year;
+      selectedQuarter = clamped.quarter;
     }
     if (Array.isArray(data.projects) && data.projects.length > 0) {
       if (!data.projects.some(p => p.projNo === selectedProjectNo)) {
@@ -188,10 +234,18 @@ function renderQuarterlyPanel() {
   const win = quarterlyData.window || {};
   const projList = bootstrapData?.projects || [];
 
+  const startY = getStartYear();
+  const startQ = getStartQuarter();
+  const maxY = Math.max(Number(bootstrapData?.defaultYear || startY), new Date().getFullYear(), startY) + 1;
   const yearOpts = [];
-  const baseY = bootstrapData?.defaultYear || new Date().getFullYear();
-  for (let y = baseY - 2; y <= baseY + 1; y++) {
+  for (let y = startY; y <= maxY; y++) {
     yearOpts.push(`<option value="${y}" ${y === selectedYear ? 'selected' : ''}>${formatRocYearLabel(y)}</option>`);
+  }
+  const quarterOpts = [];
+  const qStart = selectedYear === startY ? startQ : 1;
+  for (let q = qStart; q <= 4; q++) {
+    const label = selectedYear === startY && q === startQ ? `第 ${q} 季（Q${q}｜116 年 1 月起評）` : `第 ${q} 季（Q${q}）`;
+    quarterOpts.push(`<option value="${q}" ${q === selectedQuarter ? 'selected' : ''}>${label}</option>`);
   }
 
   const statusTone =
@@ -210,6 +264,17 @@ function renderQuarterlyPanel() {
       ? '<tr><td colspan="6" class="py-8 text-center text-stone-600 dark:text-stone-300">此計畫目前無須納入排序之在職同仁（請確認「權限」頁主要歸屬計畫設定）</td></tr>'
       : draftEntries
           .map((e, idx) => {
+            const isFirst = idx === 0;
+            const isLast = draftEntries.length > 1 && idx === draftEntries.length - 1;
+            const isRequiredRank = isFirst || isLast;
+            const reqBadge = isFirst
+              ? '<div class="mb-1"><span class="inline-flex items-center px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-200 text-[0.7rem] font-semibold">第 1 名・必填</span></div>'
+              : isLast
+                ? '<div class="mb-1"><span class="inline-flex items-center px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-200 text-[0.7rem] font-semibold">最後一名・必填</span></div>'
+                : '';
+            const reqBorder = isRequiredRank
+              ? 'border-rose-300 dark:border-rose-700 focus:border-rose-500'
+              : 'border-stone-200 dark:border-stone-700';
             const m = e.aiWorkMetrics || { total: 0, closed: 0, overdue: 0, extensions: 0 };
             const partialLeaveTag =
               e.activeMonths < 3
@@ -250,10 +315,12 @@ function renderQuarterlyPanel() {
                   ${metricLine}
                 </td>
                 <td class="py-2.5 px-2.5 min-w-[180px]">
-                  <textarea data-q-perf="${idx}" rows="2" ${canEdit ? '' : 'disabled'} placeholder="選填：客觀工作表現" class="w-full px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-xs resize-y disabled:opacity-60">${escapeHtml(e.commentPerformance || '')}</textarea>
+                  ${reqBadge}
+                  <textarea data-q-perf="${idx}" rows="2" ${canEdit ? '' : 'disabled'} ${isRequiredRank ? 'required aria-required="true"' : ''} placeholder="${isRequiredRank ? '必填：客觀工作表現' : '選填：客觀工作表現'}" class="w-full px-2 py-1 rounded border ${reqBorder} bg-white dark:bg-stone-950 text-xs resize-y disabled:opacity-60">${escapeHtml(e.commentPerformance || '')}</textarea>
                 </td>
                 <td class="py-2.5 px-2.5 min-w-[180px]">
-                  <textarea data-q-imp="${idx}" rows="2" ${canEdit ? '' : 'disabled'} placeholder="選填：待改善事項" class="w-full px-2 py-1 rounded border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-xs resize-y disabled:opacity-60">${escapeHtml(e.commentImprovement || '')}</textarea>
+                  ${reqBadge}
+                  <textarea data-q-imp="${idx}" rows="2" ${canEdit ? '' : 'disabled'} ${isRequiredRank ? 'required aria-required="true"' : ''} placeholder="${isRequiredRank ? '必填：待改善事項' : '選填：待改善事項'}" class="w-full px-2 py-1 rounded border ${reqBorder} bg-white dark:bg-stone-950 text-xs resize-y disabled:opacity-60">${escapeHtml(e.commentImprovement || '')}</textarea>
                 </td>
               </tr>`;
           })
@@ -283,7 +350,7 @@ function renderQuarterlyPanel() {
       <div class="flex flex-wrap items-center gap-2">
         <select id="q-sel-year" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono">${yearOpts.join('')}</select>
         <select id="q-sel-quarter" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">
-          ${[1, 2, 3, 4].map(q => `<option value="${q}" ${q === selectedQuarter ? 'selected' : ''}>第 ${q} 季（Q${q}）</option>`).join('')}
+          ${quarterOpts.join('')}
         </select>
         <select id="q-sel-project" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">
           ${projList.map(p => `<option value="${escapeHtml(p.projNo)}" ${p.projNo === selectedProjectNo ? 'selected' : ''}>${escapeHtml(p.shortName)}</option>`).join('')}
@@ -303,7 +370,7 @@ function renderQuarterlyPanel() {
     <div class="p-3 rounded-lg border ${statusTone} flex flex-wrap items-center justify-between gap-2 text-sm">
       <div>
         <strong>${escapeHtml(es.label || '')}</strong>
-        <span class="ml-2 text-xs font-mono">開放日：${escapeHtml(formatRocDate(win.openDate))} ｜ 截止日：${escapeHtml(formatRocDate(win.closeDate))}${evalTag}</span>
+        <span class="block sm:inline sm:ml-2 mt-0.5 sm:mt-0 text-xs font-mono whitespace-nowrap">開放日：${escapeHtml(formatRocDate(win.openDate))} ｜ 截止日：${escapeHtml(formatRocDate(win.closeDate))}${evalTag}</span>
       </div>
       ${
         isAdmin
@@ -331,8 +398,8 @@ function renderQuarterlyPanel() {
               <th class="py-2.5 px-2.5 whitespace-nowrap">同仁</th>
               <th class="py-2.5 px-2.5">工作內容描述（AI 彙整）</th>
               <th class="py-2.5 px-2.5">工作執行說明（AI 彙整＋工單指標）</th>
-              <th class="py-2.5 px-2.5">工作表現（選填）</th>
-              <th class="py-2.5 px-2.5">改善事項（選填）</th>
+              <th class="py-2.5 px-2.5">工作表現（首末名必填）</th>
+              <th class="py-2.5 px-2.5">改善事項（首末名必填）</th>
             </tr>
           </thead>
           <tbody id="q-ranking-tbody">${rowsHtml}</tbody>
@@ -343,11 +410,15 @@ function renderQuarterlyPanel() {
   `;
 
   document.getElementById('q-sel-year')?.addEventListener('change', e => {
-    selectedYear = Number(e.target.value);
+    const clamped = clampToStartPeriod(Number(e.target.value), selectedQuarter);
+    selectedYear = clamped.year;
+    selectedQuarter = clamped.quarter;
     loadQuarterlyPanel();
   });
   document.getElementById('q-sel-quarter')?.addEventListener('change', e => {
-    selectedQuarter = Number(e.target.value);
+    const clamped = clampToStartPeriod(selectedYear, Number(e.target.value));
+    selectedYear = clamped.year;
+    selectedQuarter = clamped.quarter;
     loadQuarterlyPanel();
   });
   document.getElementById('q-sel-project')?.addEventListener('change', e => {
@@ -453,8 +524,38 @@ function renderQuarterlyPanel() {
 
   // Save draft / Submit
   const persistQuarterly = async isSubmit => {
-    if (isSubmit && !window.confirm(`確定正式送出 ${formatRocYearLabel(selectedYear)} Q${selectedQuarter}「${quarterlyData.projectShortName}」排序考評嗎？送出後將通知副理並鎖定為唯讀。`)) {
-      return;
+    if (isSubmit) {
+      const requiredIdxs = draftEntries.length === 1 ? [0] : draftEntries.length > 1 ? [0, draftEntries.length - 1] : [];
+      const missingDetails = [];
+      let firstMissingSelector = null;
+      for (const idx of requiredIdxs) {
+        const entry = draftEntries[idx];
+        const missingFields = [];
+        if (!String(entry.commentPerformance || '').trim()) {
+          missingFields.push('工作表現');
+          if (!firstMissingSelector) firstMissingSelector = `[data-q-perf="${idx}"]`;
+        }
+        if (!String(entry.commentImprovement || '').trim()) {
+          missingFields.push('改善事項');
+          if (!firstMissingSelector) firstMissingSelector = `[data-q-imp="${idx}"]`;
+        }
+        if (missingFields.length > 0) {
+          const rankLabel = idx === 0 ? '第 1 名' : `最後一名（第 ${idx + 1} 名）`;
+          missingDetails.push(`${rankLabel} ${entry.employeeName}（缺：${missingFields.join('、')}）`);
+        }
+      }
+      if (missingDetails.length > 0) {
+        showToast(`送出前請補齊第 1 名與最後一名必填評語：${missingDetails.join('；')}`);
+        const targetEl = firstMissingSelector ? container.querySelector(firstMissingSelector) : null;
+        if (targetEl) {
+          targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          targetEl.focus();
+        }
+        return;
+      }
+      if (!window.confirm(`確定正式送出 ${formatRocYearLabel(selectedYear)} Q${selectedQuarter}「${quarterlyData.projectShortName}」排序考評嗎？送出後將通知副理並鎖定為唯讀。`)) {
+        return;
+      }
     }
     const endpoint = isSubmit ? '/api/appraisal/quarterly/submit' : '/api/appraisal/quarterly/save';
     const allPayloadEntries = [
@@ -561,6 +662,8 @@ function renderEvidencePanel() {
   if (!container || !evidenceData) return;
   const members = bootstrapData?.unitMembers || [];
   const defaultYm = todayIsoTw().slice(0, 7);
+  const pdfYmOpts = buildRocYmSelectOptions(defaultYm);
+  const noteYmOpts = buildRocYmSelectOptions(defaultYm);
 
   const matrixHtml = (evidenceData.matrix || [])
     .map(
@@ -573,6 +676,7 @@ function renderEvidencePanel() {
             const ym = evidenceData.months[idx];
             if (st === 'done') return '<td class="py-1.5 px-1 text-center text-emerald-700 dark:text-emerald-300 font-bold" title="已登錄">✓</td>';
             if (st === 'on_leave') return '<td class="py-1.5 px-1 text-center text-amber-600 dark:text-amber-400" title="全月留職停薪免記">⏸</td>';
+            if (st === 'not_started') return '<td class="py-1.5 px-1 text-center text-stone-400 dark:text-stone-600" title="尚未開評（115 年 Q4 / 10 月起納入）">—</td>';
             return `<td class="py-1.5 px-1 text-center"><button type="button" data-ev-quick-fill="${escapeHtml(row.employeeEmail)}|${ym}" class="text-rose-500 hover:text-rose-700 font-bold" title="缺漏！點擊補登">⚠</button></td>`;
           })
           .join('')}
@@ -655,7 +759,11 @@ function renderEvidencePanel() {
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h3 class="font-bold text-sm text-stone-900 dark:text-stone-100">上傳每月組務會議 PDF（AI 自動拆解固定四欄並點名缺漏）</h3>
         <div class="flex flex-wrap items-center gap-2 text-xs">
-          <label class="inline-flex items-center gap-1">年月：<input type="month" id="ev-pdf-ym" value="${escapeHtml(defaultYm)}" class="px-2 py-1 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" /></label>
+          <div class="inline-flex items-center gap-1" id="ev-pdf-ym-group">
+            <span>年月：</span>
+            <select id="ev-pdf-year" aria-label="組務會議年份（民國）" class="px-2 py-1 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono">${pdfYmOpts.yearOpts}</select>
+            <select id="ev-pdf-month" aria-label="組務會議月份" class="px-2 py-1 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono">${pdfYmOpts.monthOpts}</select>
+          </div>
           <label class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold cursor-pointer">
             <span>上傳 PDF 拆解</span>
             <input type="file" id="ev-pdf-input" accept=".pdf,.docx,.txt" class="hidden" />
@@ -665,7 +773,10 @@ function renderEvidencePanel() {
       <details class="text-xs text-stone-600 dark:text-stone-300">
         <summary class="cursor-pointer font-semibold text-brand-700 dark:text-brand-400">＋ 副理／計畫經理 10 秒客觀事實隨手記（或未來系統介接 JSON 匯入）</summary>
         <form id="form-ev-quick-note" class="mt-2 p-3 rounded-lg bg-stone-50 dark:bg-stone-800/40 border border-stone-200 dark:border-stone-700 grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <input type="month" name="yearMonth" value="${escapeHtml(defaultYm)}" required class="px-2 py-1 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono" />
+          <div class="flex items-center gap-1" id="ev-note-ym-group">
+            <select id="ev-note-year" name="noteYear" aria-label="隨手記年份（民國）" class="flex-1 px-2 py-1 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono">${noteYmOpts.yearOpts}</select>
+            <select id="ev-note-month" name="noteMonth" aria-label="隨手記月份" class="w-20 px-2 py-1 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono">${noteYmOpts.monthOpts}</select>
+          </div>
           <select name="employeeEmail" required class="px-2 py-1 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950">
             <option value="">選擇同仁...</option>
             ${members.map(m => `<option value="${escapeHtml(m.email)}">${escapeHtml(m.displayName)}</option>`).join('')}
@@ -682,7 +793,7 @@ function renderEvidencePanel() {
     <div class="surface-card p-4 space-y-2">
       <div class="flex items-center justify-between gap-2">
         <h3 class="font-bold text-sm text-stone-900 dark:text-stone-100">${formatRocYearLabel(selectedYear)} 12 個月組務會議涵蓋度檢核矩陣</h3>
-        <span class="text-xs text-stone-500">✓ 已登錄 ｜ ⏸ 全月留停免記 ｜ ⚠ 缺漏（可點補登）</span>
+        <span class="text-xs text-stone-500">✓ 已登錄 ｜ ⏸ 全月留停免記 ｜ — 尚未開評（115/10 起） ｜ ⚠ 缺漏（可點補登）</span>
       </div>
       <div class="overflow-x-auto max-h-64 overflow-y-auto custom-scrollbar">
         <table class="w-full text-left border-collapse">
@@ -722,7 +833,9 @@ function renderEvidencePanel() {
   document.getElementById('ev-pdf-input')?.addEventListener('change', async e => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const ym = document.getElementById('ev-pdf-ym')?.value || defaultYm;
+    const yVal = document.getElementById('ev-pdf-year')?.value;
+    const mVal = document.getElementById('ev-pdf-month')?.value;
+    const ym = yVal && mVal ? `${yVal}-${pad2(mVal)}` : defaultYm;
     showToast(`正在解析 ${file.name} 並由 AI 拆解四欄結構...`);
     try {
       const parsed = await extractTextFromFileObj(file);
@@ -811,6 +924,9 @@ function renderEvidencePanel() {
   document.getElementById('form-ev-quick-note')?.addEventListener('submit', async e => {
     e.preventDefault();
     const fd = new FormData(e.target);
+    const noteYear = String(fd.get('noteYear') || '').trim();
+    const noteMonth = String(fd.get('noteMonth') || '').trim();
+    const noteYm = noteYear && noteMonth ? `${noteYear}-${pad2(noteMonth)}` : defaultYm;
     const res = await fetch(`${PROXY_BASE_URL}/api/appraisal/evidence/import`, {
       method: 'POST',
       headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
@@ -818,7 +934,7 @@ function renderEvidencePanel() {
         sourceType: 'manual_supervisor',
         items: [
           {
-            yearMonth: String(fd.get('yearMonth') || defaultYm),
+            yearMonth: noteYm,
             employeeEmail: String(fd.get('employeeEmail') || ''),
             highlights: String(fd.get('highlights') || ''),
             issuesToImprove: String(fd.get('issuesToImprove') || ''),

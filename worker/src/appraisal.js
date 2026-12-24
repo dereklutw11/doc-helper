@@ -20,6 +20,15 @@ import { getWorkSettings, isTeamsEligibleEmail, sendTeamsDirectMessage } from '.
 
 const DEFAULT_ADMIN_EMAILS = ['derek.lu@ceci.com.tw'];
 const DEFAULT_TARGET_PROJECTS = ['14124', '13120'];
+export const APPRAISAL_START_YEAR = 2026;
+export const APPRAISAL_START_QUARTER = 4;
+export const APPRAISAL_START_YM = '2026-10';
+
+export function isBeforeAppraisalStart(year, quarter) {
+  const y = Number(year);
+  const q = Number(quarter);
+  return y < APPRAISAL_START_YEAR || (y === APPRAISAL_START_YEAR && q < APPRAISAL_START_QUARTER);
+}
 const DEFAULT_RUBRIC =
   '做到該職級本分為基準（中段）；須有具體流程優化、關鍵介面整合、重大危機處理或跨組支援成果方可列為前段；嚴禁僅因字數多或形容詞修飾給予加分。';
 const DEFAULT_CALIBRATION_WEIGHTS = {
@@ -283,13 +292,21 @@ function getQuarterDateRange(year, quarter) {
   };
 }
 
-function getMostRecentCompletedQuarter(nowDate = new Date()) {
+function getRawMostRecentCompletedQuarter(nowDate = new Date()) {
   const tw = getTaiwanDateParts(nowDate);
   const m = tw.month;
   if (m >= 1 && m <= 3) return { year: tw.year - 1, quarter: 4 };
   if (m >= 4 && m <= 6) return { year: tw.year, quarter: 1 };
   if (m >= 7 && m <= 9) return { year: tw.year, quarter: 2 };
   return { year: tw.year, quarter: 3 };
+}
+
+export function getMostRecentCompletedQuarter(nowDate = new Date()) {
+  const raw = getRawMostRecentCompletedQuarter(nowDate);
+  if (isBeforeAppraisalStart(raw.year, raw.quarter)) {
+    return { year: APPRAISAL_START_YEAR, quarter: APPRAISAL_START_QUARTER };
+  }
+  return raw;
 }
 
 async function getAppraisalSettings(db) {
@@ -548,7 +565,19 @@ async function sendAppraisalNotice(env, recipientEmails, subject, lines) {
 export async function runAppraisalDailyCron(env, nowDate = new Date()) {
   if (!env?.DB) return { ok: false, reason: 'D1 not configured' };
   const todayIso = todayIsoTw(nowDate);
-  const { year, quarter } = getMostRecentCompletedQuarter(nowDate);
+  const rawCompleted = getRawMostRecentCompletedQuarter(nowDate);
+  if (isBeforeAppraisalStart(rawCompleted.year, rawCompleted.quarter)) {
+    return {
+      ok: true,
+      skipped: true,
+      reason: 'before_appraisal_start',
+      year: rawCompleted.year,
+      quarter: rawCompleted.quarter,
+      openedSent: 0,
+      remindedSent: 0
+    };
+  }
+  const { year, quarter } = rawCompleted;
   const settings = await getAppraisalSettings(env.DB);
   const members = await loadAllMembersWithLeave(env.DB);
   const pairs = resolveProjectEvaluatorPairs(members, settings);
@@ -692,6 +721,9 @@ export async function handleAppraisalRequest(request, env, corsHeaders, user) {
     return jsonResponse(
       {
         access,
+        startYear: APPRAISAL_START_YEAR,
+        startQuarter: APPRAISAL_START_QUARTER,
+        startYm: APPRAISAL_START_YM,
         defaultYear: recentQ.year,
         defaultQuarter: recentQ.quarter,
         projects,
@@ -1002,6 +1034,28 @@ export async function handleAppraisalRequest(request, env, corsHeaders, user) {
         }
         rankSet.add(r);
       }
+
+      const requiredRanks = activeEntries.length === 1 ? [1] : [1, activeEntries.length];
+      const missingDetails = [];
+      for (const reqRank of requiredRanks) {
+        const target = activeEntries.find(e => Number(e.rankOrder) === reqRank);
+        if (!target) continue;
+        const missingFields = [];
+        if (!String(target.commentPerformance || '').trim()) missingFields.push('工作表現');
+        if (!String(target.commentImprovement || '').trim()) missingFields.push('改善事項');
+        if (missingFields.length > 0) {
+          const rankLabel = reqRank === 1 ? '第 1 名' : `最後一名（第 ${reqRank} 名）`;
+          const name = String(target.employeeName || target.employeeEmail || '').trim();
+          missingDetails.push(`${rankLabel} ${name}（缺：${missingFields.join('、')}）`);
+        }
+      }
+      if (missingDetails.length > 0) {
+        return jsonResponse(
+          { error: `送出失敗：第 1 名與最後一名之「工作表現」與「改善事項」皆為必填。\n缺少：${missingDetails.join('；')}` },
+          400,
+          corsHeaders
+        );
+      }
     }
 
     const now = new Date().toISOString();
@@ -1270,6 +1324,7 @@ export async function handleAppraisalRequest(request, env, corsHeaders, user) {
       months: months.map(ym => {
         if (recordLookup.has(`${m.email}|${ym}`)) return 'done';
         if (isFullMonthOnLeave(m.leavePeriods, ym)) return 'on_leave';
+        if (ym < APPRAISAL_START_YM) return 'not_started';
         return 'missing';
       })
     }));
