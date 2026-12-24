@@ -34,3 +34,21 @@ gh run view <run-id> -R dereklutw11/doc-helper --log-failed
 ## 3. 討論期先列待辦，確認後再批次更新布版
 
 - 使用者回報新想法、UI 微調或問題時，若未明確指示「直接更新／現在動工」，**先彙整至待辦清單與使用者確認，不要每討論一項就立刻修改並 `git push` 布版**。待全部事項確認完畢，再一次打包實作、跑完自動化測試並統一布版。
+
+## 4. 跨電腦接續快捷指令（Windows / Mac 通用）
+
+- **回覆語言**：一律使用簡潔的**繁體中文**。
+- **私人參考檔雲端位置**：若任務需要讀取 `MIS/`、`formet/` 或 `.env`，透過 Google Drive 外掛存取使用者雲端硬碟中的 `AI > Antigravity > doc-checker-private`。
+
+### 當使用者說「接續前次工作」時
+請自動依序執行以下動作，不需再向使用者確認：
+1. 執行 `git pull origin main` 同步遠端最新程式碼。
+2. 完整閱讀專案根目錄的 `PROJECT_CONTEXT.md`。
+3. 以繁體中文簡要回報：目前同步到的最新 commit、系統現況重點與未完成待辦（若有），並詢問本次要從哪一項開始。
+
+### 當使用者說「今天工作結束」時
+請自動依序執行以下動作，確保不同電腦間可無縫接續：
+1. 盤點本次對話中完成的新功能、修改項目、資料庫遷移、設定變更與新紀錄的保留待辦，更新至 `PROJECT_CONTEXT.md`（**嚴禁寫入任何 API Key、Token、真實同仁個資或專案金額**）。
+2. 檢查 `git status`，確認未誤加任何敏感或忽略檔案（`.env`、`MIS/`、`formet/`、`allowed-emails.txt`、`package-lock.json`）。
+3. 將本次尚待提交的變更連同更新後的 `PROJECT_CONTEXT.md` 一併 `git add`、`git commit` 並 `git push origin main`。
+4. 依第 1 節規範追蹤該次 commit 觸發的全部 GitHub Actions 至全綠燈完成後，回報使用者「已同步完成，換到另一台電腦說『接續前次工作』即可接手」。
