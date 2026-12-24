@@ -742,6 +742,36 @@ async function runManualOcrOnSkippedEntry(entry, imgId, btnEl, onAfterUpdate) {
   }
 }
 
+async function runManualOcrAllOnSkippedEntry(entry, btnEl, onAfterUpdate) {
+  const pending = (entry?.skippedImages || []).filter(x => x && !x.ocrDone);
+  if (pending.length === 0) return;
+  const origLabel = btnEl ? btnEl.textContent : '';
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = `辨識中 (0/${pending.length})...`;
+  }
+  try {
+    const ocrBlock = await ocrEmbeddedImages(pending, {
+      onProgress: (done, total) => {
+        if (btnEl) btnEl.textContent = `辨識中 (${done}/${total})...`;
+      }
+    });
+    pending.forEach(t => {
+      t.ocrDone = true;
+    });
+    const merged = ocrBlock ? `${entry.text || ''}${ocrBlock}` : (entry.text || '');
+    entry.text = updateTextWithSkippedImagesNote(merged, entry.skippedImages, entry.skippedTinyCount);
+    if (typeof onAfterUpdate === 'function') onAfterUpdate(entry);
+    showToast(`已完成全部 ${pending.length} 張補做 OCR 並併入內容！`);
+  } catch (err) {
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.textContent = origLabel || '一鍵全部補做 OCR';
+    }
+    showToast(`批次補做 OCR 失敗：${err?.message || '請稍後再試'}`);
+  }
+}
+
 async function refreshHistoryDrawer() {
   const { items, storage } = await loadHistoryList(appState.historyFilter);
   renderHistoryDrawer(items, storage);
@@ -1460,6 +1490,16 @@ function bindEvents() {
       showToast('已移除該檔案');
       return;
     }
+    const ocrAllBtn = e.target.closest('[data-manual-ocr-upload-all]');
+    if (ocrAllBtn) {
+      const item = appState.uploadedItems.find(it => it.id === ocrAllBtn.dataset.manualOcrUploadAll);
+      await runManualOcrAllOnSkippedEntry(item, ocrAllBtn, entry => {
+        const skipMeta = formatSkipMetaSuffix(entry.skippedImages, entry.skippedTinyCount);
+        entry.meta = `${(entry.text || '').length.toLocaleString('zh-TW')} 字${skipMeta}`;
+        renderUploadedFilesList();
+      });
+      return;
+    }
     const ocrBtn = e.target.closest('[data-manual-ocr-upload]');
     if (ocrBtn) {
       const item = appState.uploadedItems.find(it => it.id === ocrBtn.dataset.manualOcrUpload);
@@ -1562,6 +1602,14 @@ function bindEvents() {
       renderBasisFilesList();
       return;
     }
+    const ocrAllBtn = e.target.closest('[data-manual-ocr-basis-all]');
+    if (ocrAllBtn) {
+      const idx = Number(ocrAllBtn.dataset.manualOcrBasisAll);
+      await runManualOcrAllOnSkippedEntry(appState.basisDocuments[idx], ocrAllBtn, () => {
+        renderBasisFilesList();
+      });
+      return;
+    }
     const ocrBtn = e.target.closest('[data-manual-ocr-basis]');
     if (ocrBtn) {
       const idx = Number(ocrBtn.dataset.manualOcrBasis);
@@ -1576,6 +1624,14 @@ function bindEvents() {
     if (btn) {
       appState.uploadedAttachments.splice(Number(btn.dataset.removeAttachment), 1);
       renderAttachmentList();
+      return;
+    }
+    const ocrAllBtn = e.target.closest('[data-manual-ocr-att-all]');
+    if (ocrAllBtn) {
+      const idx = Number(ocrAllBtn.dataset.manualOcrAttAll);
+      await runManualOcrAllOnSkippedEntry(appState.uploadedAttachments[idx], ocrAllBtn, () => {
+        renderAttachmentList();
+      });
       return;
     }
     const ocrBtn = e.target.closest('[data-manual-ocr-att]');

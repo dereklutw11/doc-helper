@@ -927,10 +927,15 @@ function renderSkippedImagesDetailsHtml(skippedImages = [], skippedTinyCount = 0
     )
     .join('');
 
+  const batchBtnHtml =
+    pending.length > 0
+      ? `<div class="flex justify-end pb-1"><button type="button" ${btnAttr}-all="${escapeHtml(ownerId)}" class="px-2 py-0.5 rounded bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold transition">一鍵全部補做 OCR（${pending.length} 張）</button></div>`
+      : '';
+
   return `
     <details class="pt-1.5 border-t border-stone-200/60 dark:border-stone-700/70">
       <summary class="cursor-pointer text-xs text-amber-800 dark:text-amber-300 font-medium select-none">${escapeHtml(summaryParts.join(' ｜ '))}</summary>
-      <div class="mt-1.5 space-y-1 max-h-36 overflow-y-auto custom-scrollbar">${rows}</div>
+      <div class="mt-1.5 space-y-1 max-h-40 overflow-y-auto custom-scrollbar">${batchBtnHtml}${rows}</div>
     </details>
   `;
 }

@@ -21,6 +21,7 @@ let cachedUnitSettings = {
   directoryLastSyncedAt: ''
 };
 let cachedAllProjectNos = ['13120', '14124', '15091', '15138', '16937', '16938'];
+let cachedProjectList = [];
 let permFilterUnit = 'all'; // 'all' | 'unit' | 'other'
 let permSearchKw = '';
 let sortCol = 'empNo';
@@ -61,12 +62,18 @@ export async function loadPermissionsDashboard() {
     if (projRes.ok) {
       const projData = await projRes.json();
       if (Array.isArray(projData.projects) && projData.projects.length > 0) {
+        cachedProjectList = projData.projects.map(p => ({
+          projNo: p.projNo,
+          projName: p.projName || '',
+          status: p.status || 'active'
+        }));
         cachedAllProjectNos = projData.projects.map(p => p.projNo);
       }
     }
 
     renderUnitSettingsBar();
     renderAssignProjectCheckboxes();
+    renderPrimaryProjectSelect('');
     renderPermissionsTable();
   } catch {
     if (listEl) {
@@ -106,6 +113,33 @@ function renderAssignProjectCheckboxes(selected = []) {
     `
     )
     .join('');
+}
+
+function getShortProjLabel(projNo, projName = '') {
+  if (projNo === '14124') return '14124 蘇花';
+  if (projNo === '13120') return '13120 南迴';
+  const clean = String(projName || '').replace(/^[「『]/, '').slice(0, 8);
+  return clean ? `${projNo} ${clean}` : projNo;
+}
+
+function renderPrimaryProjectSelect(selectedProjNo = '') {
+  const sel = document.getElementById('perm-primary-project');
+  if (!sel) return;
+  const activeProjs = cachedProjectList.filter(p => p.status === 'active');
+  const opts = ['<option value="">組務／跨計畫支援</option>'];
+  const seen = new Set(['']);
+  for (const p of activeProjs) {
+    if (!p.projNo || seen.has(p.projNo)) continue;
+    seen.add(p.projNo);
+    opts.push(
+      `<option value="${escapeHtml(p.projNo)}" ${selectedProjNo === p.projNo ? 'selected' : ''}>${escapeHtml(getShortProjLabel(p.projNo, p.projName))}</option>`
+    );
+  }
+  if (selectedProjNo && !seen.has(selectedProjNo)) {
+    opts.push(`<option value="${escapeHtml(selectedProjNo)}" selected>${escapeHtml(selectedProjNo)}（已結案／原資料）</option>`);
+  }
+  sel.innerHTML = opts.join('');
+  sel.value = selectedProjNo || '';
 }
 
 function formatTokenCount(n) {
@@ -238,6 +272,9 @@ function getSortedUsers(list) {
       if (diff !== 0) return diff * dir;
       va = (a.workSpecialty || []).join(',') || 'ZZZZZZ';
       vb = (b.workSpecialty || []).join(',') || 'ZZZZZZ';
+    } else if (sortCol === 'primaryProject') {
+      va = a.primaryProject || 'ZZZZZZ';
+      vb = b.primaryProject || 'ZZZZZZ';
     } else if (sortCol === 'assignedProjects') {
       va = a.role === 'admin' ? '00000_ALL' : (a.assignedProjects || []).join(',') || 'ZZZZZZ';
       vb = b.role === 'admin' ? '00000_ALL' : (b.assignedProjects || []).join(',') || 'ZZZZZZ';
@@ -269,7 +306,7 @@ function renderPermissionsTable() {
     if (permFilterUnit === 'unit' && !u.isInUnit) return false;
     if (permFilterUnit === 'other' && u.isInUnit) return false;
     if (kw) {
-      const hay = `${u.empNo || ''} ${u.email} ${u.displayName} ${(u.assignedProjects || []).join(' ')}`.toLowerCase();
+      const hay = `${u.empNo || ''} ${u.email} ${u.displayName} ${u.primaryProject || ''} ${(u.assignedProjects || []).join(' ')}`.toLowerCase();
       if (!hay.includes(kw)) return false;
     }
     return true;
@@ -347,12 +384,20 @@ function renderPermissionsTable() {
         ? 'bg-brand-50/60 dark:bg-brand-900/25 border-l-4 border-l-brand-600 cursor-pointer transition'
         : 'hover:bg-stone-50/90 dark:hover:bg-stone-800/50 cursor-pointer transition';
 
+      const primaryProjMeta = u.primaryProject
+        ? cachedProjectList.find(p => p.projNo === u.primaryProject)
+        : null;
+      const primaryProjCell = u.primaryProject
+        ? `<span class="inline-block px-1.5 py-0.5 rounded bg-brand-50 dark:bg-brand-900/40 text-brand-800 dark:text-brand-200 text-xs font-medium whitespace-nowrap">${escapeHtml(getShortProjLabel(u.primaryProject, primaryProjMeta?.projName || ''))}</span>`
+        : '<span class="text-xs text-stone-500 dark:text-stone-400">組務／跨案</span>';
+
       return `
         <tr data-edit-user="${escapeHtml(u.email)}" title="點擊帶入上方表單編輯或移除" class="${rowCls}">
           <td class="py-2.5 px-3 text-sm font-mono font-semibold text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(u.empNo || '-')}</td>
           ${emailCell}
           <td class="py-2.5 px-2.5 text-sm text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(u.displayName || '-')}</td>
           <td class="py-2.5 px-2.5 whitespace-nowrap">${unitPill}</td>
+          <td class="py-2.5 px-2.5 whitespace-nowrap">${primaryProjCell}</td>
           <td class="py-2.5 px-2.5 whitespace-nowrap">${roleBadge(u.role)}</td>
           <td class="py-2.5 px-2.5 whitespace-nowrap">
             ${orgLevelBadge(u.orgLevel)}
@@ -382,6 +427,7 @@ function renderPermissionsTable() {
             ${emailHeader}
             <th class="py-2.5 px-2.5">${sortHeader('displayName', '姓名')}</th>
             <th class="py-2.5 px-2.5">${sortHeader('isInUnit', '所屬組別')}</th>
+            <th class="py-2.5 px-2.5">${sortHeader('primaryProject', '主要歸屬計畫')}</th>
             <th class="py-2.5 px-2.5">${sortHeader('role', '系統角色')}</th>
             <th class="py-2.5 px-2.5">${sortHeader('orgLevel', '組內職階／專業')}</th>
             <th class="py-2.5 px-2.5">${sortHeader('assignedProjects', '可檢視計畫')}</th>
@@ -481,6 +527,7 @@ export function bindPermissionsEvents() {
     form?.reset();
     selectedEditEmail = '';
     renderAssignProjectCheckboxes([]);
+    renderPrimaryProjectSelect('');
     document.getElementById('btn-delete-selected-user')?.classList.add('hidden');
     renderPermissionsTable();
   };
@@ -515,6 +562,7 @@ export function bindPermissionsEvents() {
       isInUnit: fd.get('isInUnit') === 'true',
       canAccessWork: Boolean(e.target.elements.canAccessWork?.checked),
       role: String(fd.get('role') || 'user'),
+      primaryProject: String(fd.get('primaryProject') || '').trim(),
       assignedProjects,
       orgLevel: String(fd.get('orgLevel') || 'engineer'),
       workProjectScope,
@@ -634,6 +682,7 @@ export function bindPermissionsEvents() {
         cb.checked = specSet.has(cb.value);
       });
       renderAssignProjectCheckboxes(user.assignedProjects || []);
+      renderPrimaryProjectSelect(user.primaryProject || '');
       document.getElementById('btn-delete-selected-user')?.classList.remove('hidden');
       renderPermissionsTable();
       form.scrollIntoView({ behavior: 'smooth', block: 'center' });

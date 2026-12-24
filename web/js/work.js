@@ -57,15 +57,38 @@ function buildProjectComboItems(projects) {
 }
 
 let activeWorkView = 'mine'; // 'mine' | 'all' | 'closed' | 'analytics'
+let closedSubFilter = 'all'; // 'all' | 'closed' | 'cancelled'
 let filterProjects = new Set();
 let filterSpecialties = new Set();
 let filterSubsystems = new Set();
 let filterAlertStatus = 'all'; // 'all' | 'overdue' | 'due_soon' | 'review' | 'pending_due'
 let filterKeyword = '';
 let analyticsPeriod = 'all'; // 'month' | 'quarter' | 'year' | 'all'
+let analyticsProjects = new Set();
+let analyticsSpecialties = new Set();
+let analyticsIncludeZero = false;
 let workSortCol = 'dueDate';
 let workSortDir = 'asc';
 let selectedTaskId = null;
+let pendingCancelTaskId = null;
+
+function isTaskClosedOrCancelled(task) {
+  return task?.status === 'closed' || task?.status === 'cancelled';
+}
+
+function getManageableSubsystemSpecialties(user) {
+  if (!user) return [];
+  if (user.isAdmin || user.orgLevel === 'manager' || user.orgLevel === 'pm') {
+    return [...SPECIALTY_OPTIONS];
+  }
+  const scoped = Array.isArray(user.workSpecialty)
+    ? user.workSpecialty.filter(s => SPECIALTY_OPTIONS.includes(s))
+    : [];
+  if (user.orgLevel === 'pe') {
+    return scoped.length > 0 ? scoped : [...SPECIALTY_OPTIONS];
+  }
+  return scoped;
+}
 
 function daysUntil(dueDateStr) {
   if (!dueDateStr) return 999;
@@ -83,6 +106,27 @@ function getStatusMeta(task) {
       : task.approvalLevel === 'pm'
         ? ['辦理中', '計畫工程師', '計畫經理', '已結案']
         : ['辦理中', '計畫工程師', '已結案'];
+
+  if (task.status === 'cancelled') {
+    const r = task.cancelReason || '已移除';
+    const clsMap = {
+      免列管歸檔: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200',
+      誤繕: 'bg-orange-100 dark:bg-orange-900/50 text-orange-800 dark:text-orange-200',
+      測試: 'bg-stone-200 dark:bg-stone-700 text-stone-700 dark:text-stone-200'
+    };
+    const labelMap = {
+      免列管歸檔: '免列管歸檔',
+      誤繕: '誤繕移除',
+      測試: '測試移除'
+    };
+    return {
+      label: labelMap[r] || r,
+      step: 0,
+      cls: clsMap[r] || clsMap.測試,
+      levelSteps: ['已移除／歸檔'],
+      pct: 100
+    };
+  }
 
   const map = {
     in_progress: { label: '辦理中', step: 0, cls: 'bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-200' },
@@ -242,12 +286,13 @@ function getMyAlertScopeLabel() {
 }
 
 function renderWorkDashboard() {
+  const manageableSpecs = getManageableSubsystemSpecialties(cachedWorkUser);
   document.getElementById('btn-open-work-settings')?.classList.toggle('hidden', !cachedWorkUser.isAdmin);
-  document.getElementById('btn-open-work-subsystems')?.classList.toggle('hidden', !isSupervisor());
+  document.getElementById('btn-open-work-subsystems')?.classList.toggle('hidden', manageableSpecs.length === 0);
   document.getElementById('work-view-analytics')?.classList.toggle('hidden', !isSupervisor());
 
-  // 頂部逾期／待審預警橫幅（依職階轄管範圍統計到期件數）
-  const openTasks = cachedTasks.filter(t => t.status !== 'closed');
+  // 頂部逾期／待審預警橫幅（依職階轄管範圍統計到期件數，排除已結案與免列管／移除）
+  const openTasks = cachedTasks.filter(t => !isTaskClosedOrCancelled(t));
   const scopedOpenTasks = openTasks.filter(isTaskInMyAlertScope);
   const overdueCnt = scopedOpenTasks.filter(t => daysUntil(t.dueDate) < 0).length;
   const dueSoonCnt = scopedOpenTasks.filter(t => {
@@ -380,16 +425,18 @@ function renderWorkTable() {
 
   let list = cachedTasks.filter(t => {
     if (activeWorkView === 'closed') {
-      if (t.status !== 'closed') return false;
+      if (!isTaskClosedOrCancelled(t)) return false;
+      if (closedSubFilter === 'closed' && t.status !== 'closed') return false;
+      if (closedSubFilter === 'cancelled' && t.status !== 'cancelled') return false;
     } else if (activeWorkView === 'mine') {
-      if (t.status === 'closed') return false;
+      if (isTaskClosedOrCancelled(t)) return false;
       const isMine = (t.assigneeEmail || '').toLowerCase() === myEmail;
       const isDeputy = Boolean(myEmail) && (t.deputyEmail || '').toLowerCase() === myEmail;
       const needMyReview = ['review_pe', 'review_pm', 'review_manager'].includes(t.status) && canReviewTask(t);
       const needMyDue = canApproveDue(t);
       if (!isMine && !isDeputy && !needMyReview && !needMyDue) return false;
     } else {
-      if (t.status === 'closed') return false;
+      if (isTaskClosedOrCancelled(t)) return false;
     }
 
     if (filterProjects.size > 0 && !filterProjects.has(t.projectGroup)) return false;
@@ -397,8 +444,8 @@ function renderWorkTable() {
     if (filterSubsystems.size > 0 && !filterSubsystems.has(t.subsystem)) return false;
 
     const d = daysUntil(t.dueDate);
-    if (filterAlertStatus === 'overdue' && !(t.status !== 'closed' && d < 0)) return false;
-    if (filterAlertStatus === 'due_soon' && !(t.status !== 'closed' && d >= 0 && d <= cachedWorkSettings.dueSoonDays)) return false;
+    if (filterAlertStatus === 'overdue' && !(!isTaskClosedOrCancelled(t) && d < 0)) return false;
+    if (filterAlertStatus === 'due_soon' && !(!isTaskClosedOrCancelled(t) && d >= 0 && d <= cachedWorkSettings.dueSoonDays)) return false;
     if (filterAlertStatus === 'review' && !['review_pe', 'review_pm', 'review_manager'].includes(t.status)) return false;
     if (filterAlertStatus === 'pending_due' && t.dueChangeStatus !== 'pending') return false;
 
@@ -437,25 +484,44 @@ function renderWorkTable() {
     return `<button type="button" data-sort-work="${col}" class="inline-flex items-center gap-0.5 hover:text-brand-700 dark:hover:text-brand-400 font-semibold transition">${escapeHtml(label)}<span class="text-xs opacity-70">${arrow}</span></button>`;
   };
 
+  const closedFilterBarHtml =
+    activeWorkView === 'closed'
+      ? `<div class="px-3 py-2 border-b border-stone-200/70 dark:border-stone-800 bg-stone-50/60 dark:bg-stone-800/30 flex flex-wrap items-center gap-1.5 text-xs">
+          <span class="text-stone-600 dark:text-stone-300 font-medium mr-1">歸檔類別：</span>
+          ${[
+            ['all', '全部（含免列管／移除）'],
+            ['closed', '正常結案'],
+            ['cancelled', '免列管／誤繕／測試']
+          ]
+            .map(
+              ([k, lbl]) =>
+                `<button type="button" data-closed-subfilter="${k}" class="px-2.5 py-1 rounded-md font-medium transition ${closedSubFilter === k ? 'bg-brand-600 text-white font-semibold' : 'bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800'}">${lbl}</button>`
+            )
+            .join('')}
+        </div>`
+      : '';
+
   if (list.length === 0) {
-    bodyEl.innerHTML = `<div class="p-10 text-center text-sm text-stone-600 dark:text-stone-300">目前沒有符合篩選條件的工作事項，可點擊上方「+ 登錄／指派工作」建立！</div>`;
+    bodyEl.innerHTML = `${closedFilterBarHtml}<div class="p-10 text-center text-sm text-stone-600 dark:text-stone-300">目前沒有符合篩選條件的工作事項，可點擊上方「+ 登錄／指派工作」建立！</div>`;
     return;
   }
 
   const cardsHtml = list
     .map(t => {
       const d = daysUntil(t.dueDate);
-      const isOverdue = t.status !== 'closed' && d < 0;
-      const isDueSoon = t.status !== 'closed' && d >= 0 && d <= cachedWorkSettings.dueSoonDays;
+      const isOverdue = !isTaskClosedOrCancelled(t) && d < 0;
+      const isDueSoon = !isTaskClosedOrCancelled(t) && d >= 0 && d <= cachedWorkSettings.dueSoonDays;
       const st = getStatusMeta(t);
       const dueBadge =
-        t.status === 'closed'
-          ? '<span class="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 text-xs">已結案</span>'
-          : isOverdue
-            ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-200 text-xs font-semibold">逾期 ${Math.abs(d)} 天</span>`
-            : isDueSoon
-              ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 text-xs font-semibold">${d === 0 ? '今日到期' : `剩 ${d} 天`}</span>`
-              : '';
+        t.status === 'cancelled'
+          ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs">${escapeHtml(st.label)}</span>`
+          : t.status === 'closed'
+            ? '<span class="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 text-xs">已結案</span>'
+            : isOverdue
+              ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-200 text-xs font-semibold">逾期 ${Math.abs(d)} 天</span>`
+              : isDueSoon
+                ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 text-xs font-semibold">${d === 0 ? '今日到期' : `剩 ${d} 天`}</span>`
+                : '';
       const cardBg =
         selectedTaskId === t.id
           ? 'bg-brand-50/70 dark:bg-brand-900/25 border-l-4 border-l-brand-600'
@@ -504,13 +570,15 @@ function renderWorkTable() {
       const isDueSoon = t.status !== 'closed' && d >= 0 && d <= cachedWorkSettings.dueSoonDays;
       const st = getStatusMeta(t);
       const dueBadge =
-        t.status === 'closed'
-          ? '<span class="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 text-xs">已結案</span>'
-          : isOverdue
-            ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-200 text-xs font-semibold">逾期 ${Math.abs(d)} 天</span>`
-            : isDueSoon
-              ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 text-xs font-semibold">${d === 0 ? '今日到期' : `剩 ${d} 天`}</span>`
-              : '';
+        t.status === 'cancelled'
+          ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs">${escapeHtml(st.label)}</span>`
+          : t.status === 'closed'
+            ? '<span class="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 text-xs">已結案</span>'
+            : isOverdue
+              ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-200 text-xs font-semibold">逾期 ${Math.abs(d)} 天</span>`
+              : isDueSoon
+                ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 text-xs font-semibold">${d === 0 ? '今日到期' : `剩 ${d} 天`}</span>`
+                : '';
       const extBadge =
         t.dueChangeStatus === 'pending'
           ? `<div class="mt-0.5 text-xs text-purple-700 dark:text-purple-300 font-medium">⏱ 申請展延至 ${escapeHtml(t.pendingDueDate)}</div>`
@@ -565,6 +633,7 @@ function renderWorkTable() {
     .join('');
 
   bodyEl.innerHTML = `
+    ${closedFilterBarHtml}
     <div class="px-3 py-1.5 bg-stone-50/40 dark:bg-stone-800/20 border-b border-stone-200/70 dark:border-stone-800 text-[0.8125rem] text-stone-600 dark:text-stone-300 flex items-center justify-between gap-2">
       <span>💡 點擊任一工作即可展開編輯、提交審查、主管簽核或申請展延<span class="hidden md:inline">；點欄位名稱可排序</span></span>
       <span class="font-mono whitespace-nowrap shrink-0">共 ${list.length} 件</span>
@@ -605,12 +674,14 @@ async function renderWorkDetailPanel(task) {
   panel.classList.remove('hidden');
 
   const st = getStatusMeta(task);
-  const canApprove = ['review_pe', 'review_pm', 'review_manager'].includes(task.status) && canReviewTask(task);
-  const canExtAct = canApproveDue(task);
+  const isCancelled = task.status === 'cancelled';
+  const canApprove = !isCancelled && ['review_pe', 'review_pm', 'review_manager'].includes(task.status) && canReviewTask(task);
+  const canExtAct = !isCancelled && canApproveDue(task);
   const canAssignOthers = cachedWorkUser.isAdmin || cachedWorkUser.orgLevel !== 'engineer';
-  const canEdit = canEditTaskClient(task);
-  const canSubmit = canSubmitTaskClient(task);
-  const canDelete = cachedWorkUser.isAdmin || isSupervisorInTaskScopeClient(task);
+  const canEdit = !isCancelled && canEditTaskClient(task);
+  const canSubmit = !isCancelled && canSubmitTaskClient(task);
+  const canDelete = !isCancelled && (cachedWorkUser.isAdmin || isSupervisorInTaskScopeClient(task));
+  const canHardDelete = isCancelled && cachedWorkUser.isAdmin;
   const editDisabledAttr = canEdit ? '' : 'disabled';
   const assigneeDisabledAttr = !canEdit || !canAssignOthers ? 'disabled' : '';
   const levelDisabledAttr = !canEdit || !canAssignOthers ? 'disabled' : '';
@@ -733,9 +804,14 @@ async function renderWorkDetailPanel(task) {
       </div>
 
       ${
-        !canEdit
-          ? `<div class="p-2.5 rounded-lg bg-stone-100 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700 text-sm text-stone-700 dark:text-stone-200">🔒 唯讀檢視模式（僅承辦人、代理人或負責主管可修改此工作）</div>`
-          : ''
+        isCancelled
+          ? `<div class="p-3 rounded-lg bg-slate-100 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-sm text-slate-800 dark:text-slate-100">
+              <strong>🗂 已移除歸檔（${escapeHtml(task.cancelReason || '已移除')}）：</strong>${escapeHtml(task.lastReviewNote || '未填寫補充說明')}
+              <div class="text-xs text-slate-600 dark:text-slate-300 mt-0.5">${task.cancelReason === '免列管歸檔' ? '已保留原內網來文單號防重複匯入；本筆不計入主管統計分析。' : '已解除原內網來文單號鎖定，允許重新匯入建單；本筆不計入主管統計分析。'}</div>
+            </div>`
+          : !canEdit
+            ? `<div class="p-2.5 rounded-lg bg-stone-100 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700 text-sm text-stone-700 dark:text-stone-200">🔒 唯讀檢視模式（僅承辦人、代理人或負責主管可修改此工作）</div>`
+            : ''
       }
 
       <!-- Edit Form (single-field searchable comboboxes) -->
@@ -781,7 +857,13 @@ async function renderWorkDetailPanel(task) {
           <textarea name="progressNote" rows="4" ${editDisabledAttr} class="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 resize-y leading-relaxed disabled:opacity-60">${escapeHtml(task.progressNote)}</textarea>
         </label>
         <div class="col-span-2 sm:col-span-4 flex items-center justify-between pt-1">
-          ${canDelete ? `<button type="button" id="btn-delete-work-task" class="px-2.5 py-1.5 rounded-md text-sm text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50">刪除此工作</button>` : '<span></span>'}
+          ${
+            canHardDelete
+              ? `<button type="button" id="btn-hard-delete-work-task" class="px-2.5 py-1.5 rounded-md text-sm text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-950/50">徹底永久刪除</button>`
+              : canDelete
+                ? `<button type="button" id="btn-delete-work-task" class="px-2.5 py-1.5 rounded-md text-sm text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50">移除／免列管</button>`
+                : '<span></span>'
+          }
           ${canEdit ? `<button type="submit" class="px-4 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold">儲存修改</button>` : ''}
         </div>
       </form>
@@ -823,18 +905,33 @@ async function renderWorkDetailPanel(task) {
   document.getElementById('btn-approve-due')?.addEventListener('click', () => runAction('approve_due'));
   document.getElementById('btn-reject-due')?.addEventListener('click', () => runAction('reject_due', '請填寫退回展延原因（選填）：'));
 
-  document.getElementById('btn-delete-work-task')?.addEventListener('click', async () => {
-    if (!window.confirm(`確定要刪除工作 #${task.id} 嗎？`)) return;
-    const res = await fetch(`${PROXY_BASE_URL}/api/work/${task.id}`, {
+  document.getElementById('btn-delete-work-task')?.addEventListener('click', () => {
+    pendingCancelTaskId = task.id;
+    const modal = document.getElementById('modal-cancel-work-task');
+    const titleEl = document.getElementById('cancel-work-modal-title');
+    const form = document.getElementById('form-cancel-work-task');
+    form?.reset();
+    if (titleEl) {
+      titleEl.textContent = `即將移除工作 ${task.id}「${task.title}」。請選擇原因，系統將留存歷程並列入「已結案」供日後查核。`;
+    }
+    modal?.classList.remove('hidden');
+  });
+
+  document.getElementById('btn-hard-delete-work-task')?.addEventListener('click', async () => {
+    if (!window.confirm(`確定要「徹底永久刪除」工作 ${task.id} 嗎？刪除後將完全無法復原！`)) return;
+    const res = await fetch(`${PROXY_BASE_URL}/api/work/${task.id}?permanent=true`, {
       method: 'DELETE',
       headers: buildAuthHeaders()
     });
-    if (res.ok) {
-      selectedTaskId = null;
-      panel.classList.add('hidden');
-      showToast(`已刪除工作 #${task.id}`);
-      await loadWorkDashboard();
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showToast(d?.error || '永久刪除失敗');
+      return;
     }
+    selectedTaskId = null;
+    panel.classList.add('hidden');
+    showToast(`已徹底永久刪除工作 ${task.id}`);
+    await loadWorkDashboard();
   });
 
   const syncEditSubPool = (spec, curSub) => {
@@ -955,6 +1052,7 @@ async function renderWorkDetailPanel(task) {
     const logsBox = document.getElementById('work-task-logs-box');
     if (logsBox) {
       const logs = Array.isArray(d.logs) ? d.logs : [];
+      const logActionLabelMap = { cancel: '移除／免列管' };
       logsBox.innerHTML =
         logs.length > 0
           ? `<div class="font-semibold text-stone-700 dark:text-stone-200 mb-1.5">歷次更新與簽核歷程（共 ${logs.length} 筆）</div>` +
@@ -962,9 +1060,10 @@ async function renderWorkDetailPanel(task) {
             logs
               .map(l => {
                 const ts = new Date(l.created_at).toLocaleString('zh-TW', { hour12: false });
+                const actionLabel = logActionLabelMap[l.action] || l.action;
                 return `<div class="px-2.5 py-1.5 rounded-md bg-stone-50/90 dark:bg-stone-800/50 border border-stone-200/70 dark:border-stone-700/70 flex flex-col gap-0.5">
                   <div class="flex items-center justify-between gap-2">
-                    <span class="font-semibold text-stone-800 dark:text-stone-100">${escapeHtml(l.action)} <span class="font-normal text-stone-600 dark:text-stone-300">（${escapeHtml(l.actor_name || l.actor_email)}）</span></span>
+                    <span class="font-semibold text-stone-800 dark:text-stone-100">${escapeHtml(actionLabel)} <span class="font-normal text-stone-600 dark:text-stone-300">（${escapeHtml(l.actor_name || l.actor_email)}）</span></span>
                     <span class="font-mono text-xs text-stone-600 dark:text-stone-300 shrink-0">${escapeHtml(ts)}</span>
                   </div>
                   <div class="text-[0.8125rem] text-stone-600 dark:text-stone-300 leading-relaxed">${escapeHtml(l.detail)}</div>
@@ -992,13 +1091,36 @@ function renderWorkAnalytics() {
     return null;
   })();
 
+  const isManagerOrAdmin = cachedWorkUser.isAdmin || cachedWorkUser.orgLevel === 'manager';
+  const pScope = cachedWorkUser.workProjectScope || [];
+  const sScope = cachedWorkUser.workSpecialty || [];
+
+  const availableProjects = cachedProjectOptions.filter(p => {
+    if (isManagerOrAdmin) return true;
+    return pScope.length === 0 || pScope.includes('全組') || projectMatchesScopeClient(pScope, p);
+  });
+  const availableSpecialties = SPECIALTY_OPTIONS.filter(s => {
+    if (isManagerOrAdmin || cachedWorkUser.orgLevel === 'pm') return true;
+    return sScope.length === 0 || sScope.includes(s);
+  });
+
+  // 清除已不在可視範圍內的舊篩選
+  for (const p of Array.from(analyticsProjects)) {
+    if (!availableProjects.includes(p)) analyticsProjects.delete(p);
+  }
+  for (const s of Array.from(analyticsSpecialties)) {
+    if (!availableSpecialties.includes(s)) analyticsSpecialties.delete(s);
+  }
+
   const scopedTasks = cachedTasks.filter(t => {
+    if (t.status === 'cancelled') return false;
     if (cutoff && t.createdAt && new Date(t.createdAt) < cutoff) return false;
-    if (cachedWorkUser.isAdmin || cachedWorkUser.orgLevel === 'manager') return true;
-    const pScope = cachedWorkUser.workProjectScope || [];
-    const sScope = cachedWorkUser.workSpecialty || [];
-    if (pScope.length > 0 && !pScope.includes('全組') && !pScope.includes(t.projectGroup)) return false;
-    if (cachedWorkUser.orgLevel === 'pe' && sScope.length > 0 && !sScope.includes(t.specialty)) return false;
+    if (!isManagerOrAdmin) {
+      if (pScope.length > 0 && !pScope.includes('全組') && !projectMatchesScopeClient(pScope, t.projectGroup)) return false;
+      if (cachedWorkUser.orgLevel === 'pe' && sScope.length > 0 && !sScope.includes(t.specialty)) return false;
+    }
+    if (analyticsProjects.size > 0 && !analyticsProjects.has(t.projectGroup)) return false;
+    if (analyticsSpecialties.size > 0 && !analyticsSpecialties.has(t.specialty)) return false;
     return true;
   });
 
@@ -1012,6 +1134,27 @@ function renderWorkAnalytics() {
 
   // 依承辦人彙整勞逸負荷與逾期指標
   const byPerson = new Map();
+  if (analyticsIncludeZero) {
+    for (const m of cachedUnitMembers) {
+      if (!m.displayName && !m.email) continue;
+      const mKey = m.displayName || m.email;
+      const mProj = String(m.primaryProject || '').trim().toUpperCase();
+      if (analyticsProjects.size > 0) {
+        const matchSelectedProj = Array.from(analyticsProjects).some(pg => {
+          const pm = String(pg || '').match(/^(\d+)/);
+          const pNo = pm ? pm[1].toUpperCase() : '';
+          if (pNo) return mProj === pNo;
+          return !mProj;
+        });
+        if (!matchSelectedProj) continue;
+      } else if (!isManagerOrAdmin && pScope.length > 0 && !pScope.includes('全組')) {
+        if (mProj && !projectMatchesScopeClient(pScope, mProj)) continue;
+      }
+      if (!byPerson.has(mKey)) {
+        byPerson.set(mKey, { name: mKey, open: 0, closed: 0, overdueTotal: 0, extensions: 0 });
+      }
+    }
+  }
   for (const t of scopedTasks) {
     const key = t.assigneeName || t.assigneeEmail || '未指派';
     if (!byPerson.has(key)) {
@@ -1035,26 +1178,56 @@ function renderWorkAnalytics() {
   const overdueRanked = [...personStats].sort((a, b) => b.overdueTotal - a.overdueTotal || b.extensions - a.extensions);
 
   const scopeLabel =
-    cachedWorkUser.isAdmin || cachedWorkUser.orgLevel === 'manager'
-      ? '全組（蘇花＋南迴＋全專業）'
-      : `${(cachedWorkUser.workProjectScope || []).join('、') || '所屬計畫'}${cachedWorkUser.orgLevel === 'pe' ? ` / ${(cachedWorkUser.workSpecialty || []).join('、') || '所屬專業'}` : ''}`;
+    isManagerOrAdmin
+      ? '全組（全專案＋全專業）'
+      : `${pScope.join('、') || '所屬計畫'}${cachedWorkUser.orgLevel === 'pe' ? ` / ${sScope.join('、') || '所屬專業'}` : ''}`;
+
+  const chipCls = active =>
+    active
+      ? 'px-2.5 py-1 rounded-md text-[0.8125rem] font-semibold bg-brand-600 text-white transition cursor-pointer'
+      : 'px-2.5 py-1 rounded-md text-[0.8125rem] bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition cursor-pointer';
 
   container.innerHTML = `
     <div class="space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <span class="text-stone-600 dark:text-stone-300">分析可視範圍：<strong class="text-brand-700 dark:text-brand-400">${escapeHtml(scopeLabel)}</strong></span>
-        <div class="flex items-center gap-1 bg-stone-100 dark:bg-stone-800 p-1 rounded-lg">
-          ${[
-            ['month', '本月'],
-            ['quarter', '本季'],
-            ['year', '本年度'],
-            ['all', '全部期間']
-          ]
+      <div class="surface-card p-3.5 space-y-2.5 text-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-stone-600 dark:text-stone-300">分析可視範圍：<strong class="text-brand-700 dark:text-brand-400">${escapeHtml(scopeLabel)}</strong><span class="text-xs text-stone-500 dark:text-stone-400 ml-2">（已自動排除免列管／誤繕／測試資料）</span></span>
+          <div class="flex items-center gap-1 bg-stone-100 dark:bg-stone-800 p-1 rounded-lg">
+            ${[
+              ['month', '本月'],
+              ['quarter', '本季'],
+              ['year', '本年度'],
+              ['all', '全部期間']
+            ]
+              .map(
+                ([k, lbl]) =>
+                  `<button type="button" data-analytics-period="${k}" class="px-2.5 py-1 rounded text-[0.8125rem] ${analyticsPeriod === k ? 'bg-white dark:bg-stone-700 font-semibold text-brand-700 dark:text-brand-400 shadow-2xs' : 'text-stone-600 dark:text-stone-300'}">${lbl}</button>`
+              )
+              .join('')}
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-stone-200/70 dark:border-stone-800">
+          <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300 font-medium mr-1">篩選計畫：</span>
+          <button type="button" data-analytics-project="__ALL__" class="${chipCls(analyticsProjects.size === 0)}">全專案</button>
+          ${availableProjects
             .map(
-              ([k, lbl]) =>
-                `<button type="button" data-analytics-period="${k}" class="px-2.5 py-1 rounded text-[0.8125rem] ${analyticsPeriod === k ? 'bg-white dark:bg-stone-700 font-semibold text-brand-700 dark:text-brand-400 shadow-2xs' : 'text-stone-600'}">${lbl}</button>`
+              p =>
+                `<button type="button" data-analytics-project="${escapeHtml(p)}" class="${chipCls(analyticsProjects.has(p))}" title="${escapeHtml(getFullProjectName(p))}">${escapeHtml(formatShortProjectName(p))}</button>`
             )
             .join('')}
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300 font-medium mr-1">篩選專業：</span>
+            <button type="button" data-analytics-specialty="__ALL__" class="${chipCls(analyticsSpecialties.size === 0)}">全部專業</button>
+            ${availableSpecialties
+              .map(s => `<button type="button" data-analytics-specialty="${escapeHtml(s)}" class="${chipCls(analyticsSpecialties.has(s))}">${escapeHtml(s)}</button>`)
+              .join('')}
+          </div>
+          <label class="inline-flex items-center gap-1.5 text-[0.8125rem] text-stone-700 dark:text-stone-200 cursor-pointer select-none">
+            <input type="checkbox" id="toggle-analytics-include-zero" ${analyticsIncludeZero ? 'checked' : ''} class="accent-brand-600 rounded" />
+            <span>顯示該範圍 0 件未派工同仁（依權限歸屬計畫）</span>
+          </label>
         </div>
       </div>
 
@@ -1742,6 +1915,12 @@ export function bindWorkEvents() {
   });
 
   document.getElementById('work-table-body')?.addEventListener('click', e => {
+    const cSub = e.target.closest('[data-closed-subfilter]');
+    if (cSub) {
+      closedSubFilter = cSub.dataset.closedSubfilter || 'all';
+      renderWorkTable();
+      return;
+    }
     const sortEl = e.target.closest('[data-sort-work]');
     if (sortEl) {
       const col = sortEl.dataset.sortWork;
@@ -1767,9 +1946,42 @@ export function bindWorkEvents() {
 
   document.getElementById('work-analytics-body')?.addEventListener('click', e => {
     const pBtn = e.target.closest('[data-analytics-period]');
-    if (!pBtn) return;
-    analyticsPeriod = pBtn.dataset.analyticsPeriod;
-    renderWorkAnalytics();
+    if (pBtn) {
+      analyticsPeriod = pBtn.dataset.analyticsPeriod;
+      renderWorkAnalytics();
+      return;
+    }
+    const projBtn = e.target.closest('[data-analytics-project]');
+    if (projBtn) {
+      const val = projBtn.dataset.analyticsProject;
+      if (val === '__ALL__') {
+        analyticsProjects.clear();
+      } else if (analyticsProjects.has(val)) {
+        analyticsProjects.delete(val);
+      } else {
+        analyticsProjects.add(val);
+      }
+      renderWorkAnalytics();
+      return;
+    }
+    const specBtn = e.target.closest('[data-analytics-specialty]');
+    if (specBtn) {
+      const val = specBtn.dataset.analyticsSpecialty;
+      if (val === '__ALL__') {
+        analyticsSpecialties.clear();
+      } else if (analyticsSpecialties.has(val)) {
+        analyticsSpecialties.delete(val);
+      } else {
+        analyticsSpecialties.add(val);
+      }
+      renderWorkAnalytics();
+    }
+  });
+  document.getElementById('work-analytics-body')?.addEventListener('change', e => {
+    if (e.target?.id === 'toggle-analytics-include-zero') {
+      analyticsIncludeZero = Boolean(e.target.checked);
+      renderWorkAnalytics();
+    }
   });
 
   // New Task Modal
@@ -1902,10 +2114,19 @@ export function bindWorkEvents() {
     await loadWorkDashboard();
   });
 
-  // Supervisor Subsystem Manager Modal
+  // Supervisor / Specialty-scoped Subsystem Manager Modal
   const subModal = document.getElementById('modal-work-subsystems');
   const closeSubModal = () => subModal?.classList.add('hidden');
   document.getElementById('btn-open-work-subsystems')?.addEventListener('click', () => {
+    const allowedSpecs = getManageableSubsystemSpecialties(cachedWorkUser);
+    const specSel = document.getElementById('manage-sub-specialty');
+    if (specSel && allowedSpecs.length > 0) {
+      const prev = specSel.value;
+      specSel.innerHTML = allowedSpecs
+        .map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`)
+        .join('');
+      specSel.value = allowedSpecs.includes(prev) ? prev : allowedSpecs[0];
+    }
     renderManageSubsystemsList();
     subModal?.classList.remove('hidden');
   });
@@ -1952,7 +2173,48 @@ export function bindWorkEvents() {
       renderManageSubsystemsList();
       renderHierarchicalFilters();
       showToast('已移除子系統');
+    } else if (!res.ok) {
+      showToast(d?.error || '移除子系統失敗');
     }
+  });
+
+  // Cancel / Remove Work Task Reason Modal
+  const cancelModal = document.getElementById('modal-cancel-work-task');
+  const closeCancelModal = () => {
+    pendingCancelTaskId = null;
+    cancelModal?.classList.add('hidden');
+  };
+  document.getElementById('btn-close-cancel-work-modal')?.addEventListener('click', closeCancelModal);
+  document.getElementById('btn-cancel-work-cancel')?.addEventListener('click', closeCancelModal);
+  cancelModal?.addEventListener('click', e => {
+    if (e.target === cancelModal) closeCancelModal();
+  });
+  document.getElementById('form-cancel-work-task')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!pendingCancelTaskId) return;
+    const fd = new FormData(e.target);
+    const reason = String(fd.get('cancelReason') || '').trim();
+    const note = String(fd.get('cancelNote') || '').trim();
+    if (!reason) {
+      showToast('請選擇移除原因（免列管歸檔、誤繕或測試）');
+      return;
+    }
+    const taskId = pendingCancelTaskId;
+    const res = await fetch(`${PROXY_BASE_URL}/api/work/${taskId}`, {
+      method: 'DELETE',
+      headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ reason, note })
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showToast(d?.error || '移除失敗');
+      return;
+    }
+    closeCancelModal();
+    selectedTaskId = null;
+    document.getElementById('work-detail-panel')?.classList.add('hidden');
+    showToast(`已將工作 ${taskId} 標記為「${reason}」並移入已結案查核`);
+    await loadWorkDashboard();
   });
 
   // Admin Work Settings Modal (3-stage alerts + unassigned escalate days + Teams DM/Channel mode)

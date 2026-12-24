@@ -821,6 +821,10 @@
           <span>重新載入最新數據</span>
         </button>
         <div id="projects-admin-toolbar" class="hidden flex items-center flex-wrap gap-2">
+          <button type="button" id="btn-apply-roster-headcounts" class="px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-brand-600 text-stone-700 dark:text-stone-200 text-sm font-medium flex items-center gap-1 transition" title="依「權限」名單中各位同仁的主要歸屬計畫一鍵帶入人數">
+            <i class="ph ph-users-three"></i>
+            <span>一鍵帶入名單人數</span>
+          </button>
           <button type="button" id="btn-open-add-project" class="px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:border-brand-600 text-stone-700 dark:text-stone-200 text-sm font-medium flex items-center gap-1 transition">
             <i class="ph ph-plus"></i>
             <span>新增計畫</span>
@@ -939,12 +943,18 @@
               <option value="false">其他組別同仁（不計入本組人數）</option>
             </select>
           </label>
-          <label class="flex flex-col gap-1">
+          <label class="flex flex-col gap-1 min-w-0">
             <span class="text-stone-600 dark:text-stone-300">系統角色</span>
-            <select name="role" class="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">
+            <select name="role" class="w-full min-w-0 px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">
               <option value="user">一般同仁（僅使用公文小老師）</option>
               <option value="pm">計畫主辦（可檢視並更新指派計畫）</option>
               <option value="admin">總控管理員（檢視全部計畫＋權限管理）</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1 sm:col-span-3 min-w-0">
+            <span class="text-stone-600 dark:text-stone-300">主要歸屬計畫（單選，供工作統計分析顯示 0 件同仁與計畫人數一鍵帶入）</span>
+            <select id="perm-primary-project" name="primaryProject" class="w-full min-w-0 px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950">
+              <option value="">組務／跨計畫支援</option>
             </select>
           </label>
         </div>
@@ -979,7 +989,7 @@
               </div>
             </div>
             <div class="flex flex-col gap-1">
-              <span class="text-stone-600 dark:text-stone-300">負責專業（可複選）</span>
+              <span class="text-stone-600 dark:text-stone-300">負責專業（可複選，亦對應子系統管理權限）</span>
               <div class="flex flex-wrap gap-1.5 pt-1">
                 <label class="inline-flex items-center gap-1 text-[0.8125rem] cursor-pointer"><input type="checkbox" name="workSpecialty" value="機電" class="accent-brand-600" /><span>機電</span></label>
                 <label class="inline-flex items-center gap-1 text-[0.8125rem] cursor-pointer"><input type="checkbox" name="workSpecialty" value="交控" class="accent-brand-600" /><span>交控</span></label>
@@ -1475,11 +1485,11 @@
     </div>
   </div>
 
-  <!-- Supervisor Subsystem Management Modal (PE / PM / Manager only) -->
+  <!-- Supervisor Subsystem Management Modal (Role or Specialty-scoped) -->
   <div id="modal-work-subsystems" class="hidden fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white dark:bg-stone-900 rounded-xl shadow-2xl w-full max-w-lg border border-stone-200 dark:border-stone-800 p-5 space-y-4">
       <div class="flex items-center justify-between border-b border-stone-200 dark:border-stone-800 pb-3">
-        <h3 class="text-base font-bold text-stone-900 dark:text-stone-100">子系統清單管理（計畫工程師以上主管專用）</h3>
+        <h3 class="text-base font-bold text-stone-900 dark:text-stone-100">子系統清單管理（依負責專業維護）</h3>
         <button type="button" id="btn-close-work-subsystems" aria-label="關閉視窗" class="px-2 py-1 rounded-md text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 text-sm">✕</button>
       </div>
       <form id="form-add-work-subsystem" class="flex flex-wrap items-end gap-2 text-sm">
@@ -1504,6 +1514,51 @@
       <div class="flex justify-end pt-1">
         <button type="button" id="btn-done-work-subsystems" class="px-3.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 text-sm text-stone-600 dark:text-stone-300">完成關閉</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Cancel / Remove Work Task Reason Modal -->
+  <div id="modal-cancel-work-task" class="hidden fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-stone-900 rounded-xl shadow-2xl w-full max-w-md border border-stone-200 dark:border-stone-800 p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-stone-200 dark:border-stone-800 pb-3">
+        <h3 class="text-base font-bold text-stone-900 dark:text-stone-100">移除／免列管工作事項</h3>
+        <button type="button" id="btn-close-cancel-work-modal" aria-label="關閉視窗" class="px-2 py-1 rounded-md text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 text-sm">✕</button>
+      </div>
+      <form id="form-cancel-work-task" class="space-y-3 text-sm">
+        <p id="cancel-work-modal-title" class="text-[0.8125rem] text-stone-600 dark:text-stone-300 leading-relaxed"></p>
+        <div class="space-y-2">
+          <span class="text-[0.8125rem] font-semibold text-stone-800 dark:text-stone-100 block">請選擇移除原因（必填）</span>
+          <label class="flex items-start gap-2.5 p-2.5 rounded-lg border border-stone-200 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-800/60 cursor-pointer">
+            <input type="radio" name="cancelReason" value="免列管歸檔" required class="mt-0.5 accent-brand-600" />
+            <div>
+              <div class="font-semibold text-stone-900 dark:text-stone-100">免列管歸檔</div>
+              <div class="text-xs text-stone-600 dark:text-stone-300">此項工作／來文無須列管（保留來文單號防重複匯入，列入已結案查核，不計入統計分析）</div>
+            </div>
+          </label>
+          <label class="flex items-start gap-2.5 p-2.5 rounded-lg border border-stone-200 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-800/60 cursor-pointer">
+            <input type="radio" name="cancelReason" value="誤繕" required class="mt-0.5 accent-brand-600" />
+            <div>
+              <div class="font-semibold text-stone-900 dark:text-stone-100">誤繕</div>
+              <div class="text-xs text-stone-600 dark:text-stone-300">建單資料錯誤（解除來文單號鎖定允許重新匯入，列入已結案查核，不計入統計分析）</div>
+            </div>
+          </label>
+          <label class="flex items-start gap-2.5 p-2.5 rounded-lg border border-stone-200 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-800/60 cursor-pointer">
+            <input type="radio" name="cancelReason" value="測試" required class="mt-0.5 accent-brand-600" />
+            <div>
+              <div class="font-semibold text-stone-900 dark:text-stone-100">測試</div>
+              <div class="text-xs text-stone-600 dark:text-stone-300">系統測試資料（解除來文單號鎖定，列入已結案查核，不計入統計分析）</div>
+            </div>
+          </label>
+        </div>
+        <label class="flex flex-col gap-1">
+          <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300">補充說明（選填）</span>
+          <textarea name="cancelNote" rows="2" placeholder="例：業主例行函知備查，無需後續處置" class="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 resize-y"></textarea>
+        </label>
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button type="button" id="btn-cancel-work-cancel" class="px-3.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300">取消</button>
+          <button type="submit" class="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold transition">確認移除並歸檔</button>
+        </div>
+      </form>
     </div>
   </div>
 

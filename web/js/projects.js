@@ -13,6 +13,7 @@ import { escapeHtml, showToast } from './ui-renderer.js';
 
 let cachedProjects = [];
 let cachedUnitMembers = [];
+let cachedRosterHeadcounts = {};
 let cachedSettings = {
   unitName: '營運管理組',
   unitHeadcountLimit: 52,
@@ -210,6 +211,7 @@ export async function loadProjectsDashboard() {
 
     cachedProjects = Array.isArray(data.projects) ? data.projects : [];
     cachedUnitMembers = Array.isArray(data.unitMembers) ? data.unitMembers : [];
+    cachedRosterHeadcounts = data.rosterHeadcounts && typeof data.rosterHeadcounts === 'object' ? data.rosterHeadcounts : {};
     if (data.settings) cachedSettings = data.settings;
     cachedUsedHeadcount = Number(data.usedHeadcount || 0);
     renderProjectsDashboard();
@@ -843,7 +845,10 @@ function renderProjectDetailPanel(proj) {
         <form id="project-edit-form" class="p-3.5 pt-3 border-t border-stone-200/80 dark:border-stone-800 space-y-3">
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-sm">
             <label class="flex flex-col gap-1">
-              <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300 font-medium">本年度計畫人數</span>
+              <span class="text-[0.8125rem] text-stone-600 dark:text-stone-300 font-medium flex items-center justify-between gap-1">
+                <span>本年度計畫人數</span>
+                <button type="button" id="btn-fill-single-roster-hc" data-roster-hc="${Number(cachedRosterHeadcounts[String(proj.projNo || '').toUpperCase()] || 0)}" class="text-xs text-brand-700 dark:text-brand-400 hover:underline font-semibold" title="依「權限」名單主要歸屬計畫自動填入人數（仍可手動微調 0.5 人）">名單 ${Number(cachedRosterHeadcounts[String(proj.projNo || '').toUpperCase()] || 0)} 人 · 帶入</button>
+              </span>
               <input type="number" step="0.5" min="0" name="headcount" value="${proj.headcount}" class="px-2.5 py-1.5 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 font-mono text-right" />
             </label>
             <label class="flex flex-col gap-1">
@@ -1089,6 +1094,15 @@ function renderProjectDetailPanel(proj) {
     input.addEventListener('blur', () => {
       input.value = formatMoney(parseMoneyInput(input.value));
     });
+  });
+
+  document.getElementById('btn-fill-single-roster-hc')?.addEventListener('click', e => {
+    const cnt = Number(e.currentTarget.dataset.rosterHc || 0);
+    const form = document.getElementById('project-edit-form');
+    if (form?.elements?.headcount) {
+      form.elements.headcount.value = String(cnt);
+      showToast(`已帶入名單歸屬人數 ${cnt} 人（可微調 0.5 人後按儲存更新）`);
+    }
   });
 
   document.getElementById('project-edit-form')?.addEventListener('submit', async e => {
@@ -1511,6 +1525,38 @@ export function bindProjectsEvents() {
   });
 
   document.getElementById('btn-export-projects-csv')?.addEventListener('click', exportProjectsCsv);
+
+  document.getElementById('btn-apply-roster-headcounts')?.addEventListener('click', async () => {
+    const activeWithRoster = cachedProjects.filter(
+      p => p.status === 'active' && Number(cachedRosterHeadcounts[String(p.projNo || '').toUpperCase()] || 0) > 0
+    );
+    if (activeWithRoster.length === 0) {
+      showToast('尚未於「權限」分頁設定同仁的主要歸屬計畫，請先設定後再一鍵帶入');
+      return;
+    }
+    const previewLines = activeWithRoster.map(
+      p => `• ${p.projNo}：${p.headcount} 人 → ${cachedRosterHeadcounts[String(p.projNo || '').toUpperCase()]} 人`
+    );
+    if (!window.confirm(`確定依「權限」名單主要歸屬計畫，批次更新以下計畫人數嗎？\n\n${previewLines.join('\n')}\n\n（未設定歸屬名單之計畫維持原人數；更新後仍可手動微調 0.5 人）`)) {
+      return;
+    }
+    try {
+      const res = await fetch(`${PROXY_BASE_URL}/api/projects/apply-roster-headcounts`, {
+        method: 'POST',
+        headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({})
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data?.error || '批次帶入人數失敗');
+        return;
+      }
+      showToast(`已依權限名單更新 ${data.updatedCount} 案計畫人數（合計 ${data.usedHeadcount} 人）！`);
+      await loadProjectsDashboard();
+    } catch {
+      showToast('批次帶入人數失敗，請檢查網路連線');
+    }
+  });
 
   // Add Project Modal (backdrop + close + cancel + auto-close on submit)
   const addModal = document.getElementById('modal-add-project');

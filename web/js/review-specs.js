@@ -1242,7 +1242,11 @@ export function bindTenderSpecsEvents() {
     if (pending.length > 0) parts.push(`略過 ${pending.length} 張圖片（已附註，可補做 OCR）`);
     if (pendingSpecTinyCount > 0) parts.push(`略過 ${pendingSpecTinyCount} 張裝飾小圖示`);
     specOcrBannerText.textContent = parts.join(' ｜ ');
-    specSkippedList.innerHTML = pending
+    const batchRowHtml =
+      pending.length > 0
+        ? `<div class="flex justify-end pb-1"><button type="button" data-spec-manual-ocr-all="1" class="px-2.5 py-1 rounded bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold transition">一鍵全部補做 OCR（${pending.length} 張）</button></div>`
+        : '';
+    specSkippedList.innerHTML = batchRowHtml + pending
       .map(
         img => `
         <div class="flex items-center justify-between gap-2 px-2 py-1 rounded bg-white/90 dark:bg-stone-900 border border-sky-200 dark:border-sky-800/70 text-xs">
@@ -1441,6 +1445,37 @@ export function bindTenderSpecsEvents() {
   }
 
   specSkippedList?.addEventListener('click', async e => {
+    const allBtn = e.target.closest('[data-spec-manual-ocr-all]');
+    if (allBtn) {
+      const pending = pendingSkippedSpecImages.filter(x => x && !x.ocrDone);
+      if (pending.length === 0) return;
+      const origLabel = allBtn.textContent;
+      allBtn.disabled = true;
+      allBtn.textContent = `辨識中 (0/${pending.length})...`;
+      try {
+        const ocrBlock = await ocrEmbeddedImages(pending, {
+          onProgress: (done, total) => {
+            allBtn.textContent = `辨識中 (${done}/${total})...`;
+          }
+        });
+        pending.forEach(t => {
+          t.ocrDone = true;
+        });
+        const textInput = document.getElementById('spec-content-input');
+        if (textInput) {
+          const merged = ocrBlock ? `${textInput.value}${ocrBlock}` : textInput.value;
+          textInput.value = updateTextWithSkippedImagesNote(merged, pendingSkippedSpecImages, pendingSpecTinyCount);
+        }
+        lastSpecOcrCount += ocrBlock ? pending.length : 0;
+        renderSpecSkippedBanner(lastSpecOcrCount);
+        showToast(`已完成全部 ${pending.length} 張補做 OCR 並併入內容！`);
+      } catch (err) {
+        allBtn.disabled = false;
+        allBtn.textContent = origLabel || '一鍵全部補做 OCR';
+        showToast(`批次補做 OCR 失敗：${err?.message || '請稍後再試'}`);
+      }
+      return;
+    }
     const btn = e.target.closest('[data-spec-manual-ocr]');
     if (!btn) return;
     const imgId = btn.dataset.specManualOcr;

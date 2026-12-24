@@ -372,12 +372,12 @@ export async function classifyEmbeddedImage(file, { minBytes = 6000 } = {}) {
 
 /**
  * 偵測並擷取 ODF / Office 編輯檔內嵌的圖片或截圖，並執行 3 層自動分類：
- * - ocrTargets：通過篩選且在單檔上限（預設 12 張）內之文字／表格／截圖
+ * - ocrTargets：通過篩選且在單檔上限（預設 24 張）內之文字／表格／截圖
  * - skippedPhotos：疑似現場照片（預設不跑自動 OCR，保留縮圖與備註供補辨識）
  * - skippedOverCap：超過單檔上限的文字圖片（保留縮圖與備註供補辨識）
  * - skippedTinyCount：略過之小圖示／分隔線數量
  */
-export async function extractEmbeddedImagesFromOfficeFile(file, { maxImages = 12, minBytes = 6000 } = {}) {
+export async function extractEmbeddedImagesFromOfficeFile(file, { maxImages = 24, minBytes = 6000 } = {}) {
   const ext = (file?.name || '').split('.').pop().toLowerCase();
   let prefixRegex = null;
   if (ext === 'odt' || ext === 'ods' || ext === 'odp') {
@@ -482,19 +482,25 @@ export function updateTextWithSkippedImagesNote(baseText, skippedImages = [], sk
 }
 
 /**
- * 批次將內嵌圖片送交 Gemini 執行繁體中文 OCR 辨識（強化公文常見錯字校對）
+ * 批次將內嵌圖片送交 Gemini 執行繁體中文 OCR 辨識（平行批次加速 + 強化公文常見錯字校對）
  */
-export async function ocrEmbeddedImages(images, { onProgress } = {}) {
+export async function ocrEmbeddedImages(images, { onProgress, concurrency = 2 } = {}) {
   if (!Array.isArray(images) || images.length === 0) return '';
   const userApiKey = localStorage.getItem(STORAGE_KEYS.CUSTOM_API_KEY) || '';
   const batchSize = 3;
-  const results = [];
-  let done = 0;
-
+  const chunks = [];
   for (let i = 0; i < images.length; i += batchSize) {
-    const batch = images.slice(i, i + batchSize);
+    chunks.push({ startIndex: i, batch: images.slice(i, i + batchSize) });
+  }
+
+  const chunkResults = new Array(chunks.length).fill(null);
+  let done = 0;
+  let cursor = 0;
+
+  const processChunk = async chunkIdx => {
+    const { startIndex, batch } = chunks[chunkIdx];
     const optimized = await Promise.all(
-      batch.map((item, idx) => optimizeImageFile(item.file, item.name || `image_${i + idx + 1}.png`))
+      batch.map((item, idx) => optimizeImageFile(item.file, item.name || `image_${startIndex + idx + 1}.png`))
     );
 
     const parts = [
@@ -541,20 +547,34 @@ export async function ocrEmbeddedImages(images, { onProgress } = {}) {
 
     const { parsed } = await requestCloudAiProxy(DEFAULT_MODEL, payload, userApiKey);
     const items = Array.isArray(parsed?.items) ? parsed.items : [];
+    const localOut = [];
     batch.forEach((orig, bIdx) => {
       const matched = items.find(x => Number(x.index) === bIdx + 1) || items[bIdx];
       const txt = String(matched?.text || '').trim();
       if (txt) {
-        results.push(`【圖片 OCR：${orig.name}】\n${txt}`);
+        localOut.push(`【圖片 OCR：${orig.name}】\n${txt}`);
       }
     });
+    chunkResults[chunkIdx] = localOut;
 
     done += batch.length;
     if (typeof onProgress === 'function') {
       onProgress(done, images.length);
     }
-  }
+  };
 
+  const workerCount = Math.min(Math.max(1, concurrency), chunks.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (cursor < chunks.length) {
+        const idx = cursor;
+        cursor += 1;
+        await processChunk(idx);
+      }
+    })
+  );
+
+  const results = chunkResults.flatMap(arr => (Array.isArray(arr) ? arr : []));
   if (results.length === 0) return '';
   return `\n\n【內嵌圖片 OCR 辨識內容】\n${results.join('\n\n')}`;
 }

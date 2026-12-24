@@ -75,6 +75,24 @@ async function getUnitSettingsMap(db) {
   };
 }
 
+async function getRosterHeadcountsByProject(db) {
+  const counts = {};
+  try {
+    const { results } = await db
+      .prepare(
+        "SELECT primary_project, COUNT(*) AS cnt FROM user_permissions WHERE is_in_unit = 1 AND primary_project != '' GROUP BY primary_project"
+      )
+      .all();
+    for (const r of results || []) {
+      const no = String(r.primary_project || '').trim().toUpperCase();
+      if (no) counts[no] = Number(r.cnt || 0);
+    }
+  } catch {
+    // 忽略尚未執行 migration 0018 之情況
+  }
+  return counts;
+}
+
 async function upsertUnitSetting(db, key, value, nowIso) {
   await db
     .prepare(
@@ -508,6 +526,7 @@ export async function handleProjectsRequest(request, env, corsHeaders, user, ctx
       displayName: m.display_name || '',
       email: m.email || ''
     }));
+    const rosterHeadcounts = await getRosterHeadcountsByProject(env.DB);
 
     return jsonResponse(
       {
@@ -515,7 +534,85 @@ export async function handleProjectsRequest(request, env, corsHeaders, user, ctx
         projects,
         settings,
         usedHeadcount: Math.round(usedHeadcount * 100) / 100,
-        unitMembers
+        unitMembers,
+        rosterHeadcounts
+      },
+      200,
+      corsHeaders
+    );
+  }
+
+  // POST /api/projects/apply-roster-headcounts — 依「權限」名單主要歸屬計畫人數一鍵帶入計畫人數（僅限管理員）
+  if (request.method === 'POST' && path === '/api/projects/apply-roster-headcounts') {
+    if (access.role !== 'admin') {
+      return jsonResponse({ error: 'Forbidden: 僅管理員可批次帶入計畫人數' }, 403, corsHeaders);
+    }
+    let body = {};
+    try {
+      body = await request.json();
+    } catch {
+      body = {};
+    }
+    const targetProjNo = body.projNo ? String(body.projNo).trim().toUpperCase() : '';
+    const rosterHeadcounts = await getRosterHeadcountsByProject(env.DB);
+    const { results: activeProjRows } = await env.DB.prepare(
+      "SELECT proj_no, headcount FROM managed_projects WHERE status = 'active' ORDER BY proj_no ASC"
+    ).all();
+    const activeProjs = activeProjRows || [];
+    const nextHeadcounts = new Map();
+    const updatedProjects = [];
+
+    for (const p of activeProjs) {
+      const no = String(p.proj_no || '').toUpperCase();
+      const cur = toNum(p.headcount);
+      const rosterCnt = toNum(rosterHeadcounts[no], 0);
+      if (targetProjNo) {
+        if (no === targetProjNo) {
+          nextHeadcounts.set(no, rosterCnt);
+          updatedProjects.push({ projNo: no, headcount: rosterCnt });
+        } else {
+          nextHeadcounts.set(no, cur);
+        }
+      } else if (rosterCnt > 0) {
+        nextHeadcounts.set(no, rosterCnt);
+        updatedProjects.push({ projNo: no, headcount: rosterCnt });
+      } else {
+        nextHeadcounts.set(no, cur);
+      }
+    }
+
+    if (targetProjNo && !nextHeadcounts.has(targetProjNo)) {
+      return jsonResponse({ error: `找不到進行中計畫 ${targetProjNo}` }, 404, corsHeaders);
+    }
+
+    let projectedTotal = 0;
+    for (const v of nextHeadcounts.values()) projectedTotal += v;
+    projectedTotal = Math.round(projectedTotal * 100) / 100;
+    if (projectedTotal > settings.unitHeadcountLimit) {
+      return jsonResponse(
+        {
+          error: `帶入後進行中計畫總人數（${projectedTotal} 人）超過本組總人數上限（${settings.unitHeadcountLimit} 人），請先調整重複或兼辦計畫人數`
+        },
+        400,
+        corsHeaders
+      );
+    }
+
+    const now = new Date().toISOString();
+    for (const item of updatedProjects) {
+      await env.DB.prepare(
+        'UPDATE managed_projects SET headcount = ?, updated_by = ?, updated_at = ? WHERE proj_no = ?'
+      )
+        .bind(item.headcount, access.email, now, item.projNo)
+        .run();
+    }
+
+    return jsonResponse(
+      {
+        updatedCount: updatedProjects.length,
+        updatedProjects,
+        rosterHeadcounts,
+        usedHeadcount: projectedTotal
       },
       200,
       corsHeaders
@@ -1004,7 +1101,7 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
   if (request.method === 'GET' && path === '/api/permissions') {
     const [{ results }, settings, usageSummary] = await Promise.all([
       env.DB.prepare(
-        'SELECT email, emp_no, display_name, is_in_unit, can_access_work, role, assigned_projects, org_level, work_project_scope, work_specialty, updated_at FROM user_permissions ORDER BY is_in_unit DESC, emp_no ASC, email ASC'
+        'SELECT email, emp_no, display_name, is_in_unit, can_access_work, role, assigned_projects, primary_project, org_level, work_project_scope, work_specialty, updated_at FROM user_permissions ORDER BY is_in_unit DESC, emp_no ASC, email ASC'
       ).all(),
       getUnitSettingsMap(env.DB),
       loadTokenUsageSummaries(env.DB)
@@ -1019,6 +1116,7 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
         canAccessWork: Boolean(r.can_access_work),
         role: r.role,
         assignedProjects: parseJsonSafe(r.assigned_projects, []),
+        primaryProject: r.primary_project || '',
         orgLevel: r.org_level || 'engineer',
         workProjectScope: parseJsonSafe(r.work_project_scope, []),
         workSpecialty: parseJsonSafe(r.work_specialty, []),
@@ -1122,6 +1220,7 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
     const assignedProjects = Array.isArray(body.assignedProjects)
       ? body.assignedProjects.map(p => String(p).trim().toUpperCase()).filter(Boolean)
       : [];
+    const primaryProject = String(body.primaryProject || '').trim().toUpperCase().slice(0, 30);
     const orgLevel = ['engineer', 'pe', 'pm', 'manager'].includes(body.orgLevel) ? body.orgLevel : 'engineer';
     const workProjectScope = Array.isArray(body.workProjectScope)
       ? body.workProjectScope.map(s => String(s).trim()).filter(Boolean)
@@ -1132,8 +1231,8 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
     const now = new Date().toISOString();
 
     await env.DB.prepare(
-      `INSERT INTO user_permissions (email, emp_no, display_name, is_in_unit, can_access_work, role, assigned_projects, org_level, work_project_scope, work_specialty, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO user_permissions (email, emp_no, display_name, is_in_unit, can_access_work, role, assigned_projects, primary_project, org_level, work_project_scope, work_specialty, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(email) DO UPDATE SET
          emp_no = excluded.emp_no,
          display_name = excluded.display_name,
@@ -1141,6 +1240,7 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
          can_access_work = excluded.can_access_work,
          role = excluded.role,
          assigned_projects = excluded.assigned_projects,
+         primary_project = excluded.primary_project,
          org_level = excluded.org_level,
          work_project_scope = excluded.work_project_scope,
          work_specialty = excluded.work_specialty,
@@ -1154,6 +1254,7 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
         canAccessWork,
         role,
         JSON.stringify(assignedProjects),
+        primaryProject,
         orgLevel,
         JSON.stringify(workProjectScope),
         JSON.stringify(workSpecialty),
@@ -1173,6 +1274,7 @@ export async function handlePermissionsRequest(request, env, corsHeaders, user) 
           canAccessWork: Boolean(canAccessWork),
           role,
           assignedProjects,
+          primaryProject,
           orgLevel,
           workProjectScope,
           workSpecialty,

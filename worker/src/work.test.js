@@ -13,8 +13,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function createMockWorkDB({ tasks = [], members = [], settings = {} } = {}) {
+function createMockWorkDB({ tasks = [], members = [], subsystems = [], settings = {} } = {}) {
   let nextTaskId = tasks.length + 1;
+  let nextSubId = subsystems.length + 1;
   const logs = [];
   const settingsMap = new Map([
     ['work_teams_mode', 'dm'],
@@ -43,8 +44,11 @@ function createMockWorkDB({ tasks = [], members = [], settings = {} } = {}) {
         if (sql.includes('FROM user_permissions')) {
           return { results: members };
         }
-        if (sql.includes("FROM work_tasks WHERE status != 'closed'")) {
-          return { results: tasks.filter(t => t.status !== 'closed') };
+        if (sql.includes("FROM work_tasks WHERE status NOT IN ('closed', 'cancelled')") || sql.includes("FROM work_tasks WHERE status != 'closed'")) {
+          return { results: tasks.filter(t => t.status !== 'closed' && t.status !== 'cancelled') };
+        }
+        if (sql.includes('FROM work_subsystems')) {
+          return { results: [...subsystems] };
         }
         if (sql.includes('FROM work_tasks')) {
           return { results: [...tasks] };
@@ -61,6 +65,10 @@ function createMockWorkDB({ tasks = [], members = [], settings = {} } = {}) {
         }
         if (sql.includes('FROM work_tasks WHERE id = ?')) {
           const found = tasks.find(t => t.id === args[0]);
+          return found ? { ...found } : null;
+        }
+        if (sql.includes('FROM work_subsystems WHERE id = ?')) {
+          const found = subsystems.find(s => s.id === args[0]);
           return found ? { ...found } : null;
         }
         return null;
@@ -169,6 +177,31 @@ function createMockWorkDB({ tasks = [], members = [], settings = {} } = {}) {
             row.due_change_reason = args[12];
             row.due_change_status = args[13];
             row.updated_at = args[14];
+          }
+          return { meta: { changes: row ? 1 : 0 } };
+        }
+        if (sql.includes('INSERT OR IGNORE INTO work_subsystems')) {
+          const exists = subsystems.some(s => s.specialty === args[0] && s.name === args[1]);
+          if (!exists) {
+            subsystems.push({ id: nextSubId++, specialty: args[0], name: args[1] });
+          }
+          return { meta: { changes: exists ? 0 : 1 } };
+        }
+        if (sql.includes('DELETE FROM work_subsystems WHERE id = ?')) {
+          const idx = subsystems.findIndex(s => s.id === args[0]);
+          if (idx >= 0) subsystems.splice(idx, 1);
+          return { meta: { changes: idx >= 0 ? 1 : 0 } };
+        }
+        if (sql.includes("SET status = 'cancelled', cancel_reason = ?")) {
+          const row = tasks.find(t => t.id === args[6]);
+          if (row) {
+            row.status = 'cancelled';
+            row.cancel_reason = args[0];
+            row.closed_at = args[1];
+            row.source_sheet_no = args[2];
+            row.source_doc_no = args[3];
+            row.last_review_note = args[4];
+            row.updated_at = args[5];
           }
           return { meta: { changes: row ? 1 : 0 } };
         }
@@ -745,9 +778,9 @@ describe('Work Teams 1-on-1 DM, 3-Stage Alerts & Intranet Source Tracking', () =
     expect(rPmDue.status).toBe(200);
     expect((await rPmDue.json()).task.dueDate).toBe('2027-01-10');
 
-    // 7. Deletion: regular engineer & out-of-scope PE get 403; in-scope PE succeeds
+    // 7. Deletion: regular engineer & out-of-scope PE get 403; in-scope PE soft-cancels with required reason
     const rEngDel = await handleWorkRequest(
-      req('/api/work/2', 'DELETE'),
+      req('/api/work/2', 'DELETE', { reason: '免列管歸檔' }),
       env,
       {},
       { email: 'eng@ceci.com.tw' }
@@ -755,21 +788,228 @@ describe('Work Teams 1-on-1 DM, 3-Stage Alerts & Intranet Source Tracking', () =
     expect(rEngDel.status).toBe(403);
 
     const rOutScopeDel = await handleWorkRequest(
-      req('/api/work/2', 'DELETE'),
+      req('/api/work/2', 'DELETE', { reason: '免列管歸檔' }),
       env,
       {},
       { email: 'pe_other@ceci.com.tw' }
     );
     expect(rOutScopeDel.status).toBe(403);
 
-    const rPeDel = await handleWorkRequest(
+    const rNoReasonDel = await handleWorkRequest(
       req('/api/work/2', 'DELETE'),
       env,
       {},
       { email: 'pe@ceci.com.tw' }
     );
+    expect(rNoReasonDel.status).toBe(400);
+
+    const rPeDel = await handleWorkRequest(
+      req('/api/work/2', 'DELETE', { reason: '免列管歸檔', note: '無須列管' }),
+      env,
+      {},
+      { email: 'pe@ceci.com.tw' }
+    );
     expect(rPeDel.status).toBe(200);
-    expect(db._tasks.some(t => t.id === 2)).toBe(false);
+    const delJson = await rPeDel.json();
+    expect(delJson.cancelled).toBe(true);
+    expect(delJson.task.status).toBe('cancelled');
+    expect(delJson.task.cancelReason).toBe('免列管歸檔');
+    expect(db._tasks.some(t => t.id === 2 && t.status === 'cancelled')).toBe(true);
+  });
+
+  it('enforces cancel reason source lock rules and admin-only permanent delete', async () => {
+    const db = createMockWorkDB({
+      members: sampleMembers,
+      tasks: [
+        {
+          id: 10,
+          project_group: '14124 蘇花',
+          specialty: '機電',
+          title: '免列管來文',
+          assignee_email: '',
+          assignee_name: '',
+          status: 'in_progress',
+          due_date: '',
+          source_sheet_no: 'S100',
+          source_doc_no: 'D100'
+        },
+        {
+          id: 11,
+          project_group: '14124 蘇花',
+          specialty: '機電',
+          title: '誤繕來文',
+          assignee_email: '',
+          assignee_name: '',
+          status: 'in_progress',
+          due_date: '',
+          source_sheet_no: 'S101',
+          source_doc_no: 'D101'
+        }
+      ]
+    });
+    const env = { DB: db, ADMIN_EMAILS: 'mgr@ceci.com.tw' };
+    const req = (path, method, body) =>
+      new Request(`https://api.example${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined
+      });
+
+    // 1. 免列管歸檔 retains source_sheet_no -> re-import returns 409
+    const rExempt = await handleWorkRequest(
+      req('/api/work/10', 'DELETE', { reason: '免列管歸檔', note: '例行備查' }),
+      env,
+      {},
+      { email: 'pe@ceci.com.tw' }
+    );
+    expect(rExempt.status).toBe(200);
+    const rDupExempt = await handleWorkRequest(
+      req('/api/work', 'POST', {
+        projectGroup: '14124 蘇花',
+        specialty: '機電',
+        title: '重複來文',
+        allowUnassigned: true,
+        sourceSheetNo: 'S100'
+      }),
+      env,
+      {},
+      { email: 'eng@ceci.com.tw' }
+    );
+    expect(rDupExempt.status).toBe(409);
+
+    // 2. 誤繕 clears source_sheet_no -> re-import allowed (201)
+    const rTypo = await handleWorkRequest(
+      req('/api/work/11', 'DELETE', { reason: '誤繕' }),
+      env,
+      {},
+      { email: 'pe@ceci.com.tw' }
+    );
+    expect(rTypo.status).toBe(200);
+    expect(db._tasks.find(t => t.id === 11)?.source_sheet_no).toBe('');
+    const rReimport = await handleWorkRequest(
+      req('/api/work', 'POST', {
+        projectGroup: '14124 蘇花',
+        specialty: '機電',
+        title: '重匯正確來文',
+        allowUnassigned: true,
+        sourceSheetNo: 'S101'
+      }),
+      env,
+      {},
+      { email: 'eng@ceci.com.tw' }
+    );
+    expect(rReimport.status).toBe(201);
+
+    // 3. ?permanent=true forbidden for non-admin PE, allowed for admin
+    const rPermPe = await handleWorkRequest(
+      req('/api/work/11?permanent=true', 'DELETE'),
+      env,
+      {},
+      { email: 'pe@ceci.com.tw' }
+    );
+    expect(rPermPe.status).toBe(403);
+    const rPermAdmin = await handleWorkRequest(
+      req('/api/work/11?permanent=true', 'DELETE'),
+      env,
+      {},
+      { email: 'mgr@ceci.com.tw' }
+    );
+    expect(rPermAdmin.status).toBe(200);
+    expect(db._tasks.some(t => t.id === 11)).toBe(false);
+  });
+
+  it('allows engineers with assigned specialty to manage only that specialty subsystems', async () => {
+    const db = createMockWorkDB({
+      members: [
+        ...sampleMembers,
+        {
+          email: 'admin_spec@ceci.com.tw',
+          display_name: '行政專員',
+          is_in_unit: 1,
+          org_level: 'engineer',
+          work_project_scope: '[]',
+          work_specialty: '["行政"]'
+        },
+        {
+          email: 'plain_eng@ceci.com.tw',
+          display_name: '一般工程師',
+          is_in_unit: 1,
+          org_level: 'engineer',
+          work_project_scope: '[]',
+          work_specialty: '[]'
+        }
+      ],
+      subsystems: [{ id: 1, specialty: '機電', name: '照明系統' }]
+    });
+    const env = { DB: db, ADMIN_EMAILS: 'mgr@ceci.com.tw' };
+    const req = (path, method, body) =>
+      new Request(`https://api.example${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined
+      });
+
+    // Engineer without specialty cannot manage
+    const rPlain = await handleWorkRequest(
+      req('/api/work/subsystems', 'POST', { specialty: '行政', name: '考勤' }),
+      env,
+      {},
+      { email: 'plain_eng@ceci.com.tw' }
+    );
+    expect(rPlain.status).toBe(403);
+
+    // Engineer with 行政 can add 行政 subsystem, blocked on 機電
+    const rAddAdmin = await handleWorkRequest(
+      req('/api/work/subsystems', 'POST', { specialty: '行政', name: '公文管考' }),
+      env,
+      {},
+      { email: 'admin_spec@ceci.com.tw' }
+    );
+    expect(rAddAdmin.status).toBe(201);
+    const added = (await rAddAdmin.json()).subsystems.find(s => s.name === '公文管考');
+    expect(added).toBeTruthy();
+
+    const rAddCross = await handleWorkRequest(
+      req('/api/work/subsystems', 'POST', { specialty: '機電', name: '越權系統' }),
+      env,
+      {},
+      { email: 'admin_spec@ceci.com.tw' }
+    );
+    expect(rAddCross.status).toBe(403);
+
+    const rDelCross = await handleWorkRequest(
+      req('/api/work/subsystems/1', 'DELETE'),
+      env,
+      {},
+      { email: 'admin_spec@ceci.com.tw' }
+    );
+    expect(rDelCross.status).toBe(403);
+
+    const rDelOwn = await handleWorkRequest(
+      req(`/api/work/subsystems/${added.id}`, 'DELETE'),
+      env,
+      {},
+      { email: 'admin_spec@ceci.com.tw' }
+    );
+    expect(rDelOwn.status).toBe(200);
+
+    // PE with 機電 cannot add 行政 subsystem
+    const rPeCross = await handleWorkRequest(
+      req('/api/work/subsystems', 'POST', { specialty: '行政', name: '越權行政' }),
+      env,
+      {},
+      { email: 'pe@ceci.com.tw' }
+    );
+    expect(rPeCross.status).toBe(403);
+
+    // Manager/admin can manage all
+    const rMgrAdd = await handleWorkRequest(
+      req('/api/work/subsystems', 'POST', { specialty: '行政', name: '資產盤點' }),
+      env,
+      {},
+      { email: 'mgr@ceci.com.tw' }
+    );
+    expect(rMgrAdd.status).toBe(201);
   });
 
   it('filters non-CECI emails from Teams 1-on-1 DM and records cron lastRun summary', async () => {

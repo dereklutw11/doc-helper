@@ -9,8 +9,30 @@
 const DEFAULT_ADMIN_EMAILS = ['derek.lu@ceci.com.tw'];
 const VALID_APPROVAL_LEVELS = ['pe', 'pm', 'manager'];
 const VALID_ORG_LEVELS = ['engineer', 'pe', 'pm', 'manager'];
+const ALL_WORK_SPECIALTIES = ['機電', '交控', '防災', '交管', '行政', '綜合'];
+const VALID_CANCEL_REASONS = ['免列管歸檔', '誤繕', '測試'];
 const TEAMS_WEBHOOK_REGEX = /^https:\/\/[a-z0-9.-]+\.(office\.com|logic\.azure\.com|powerplatform\.com)(?::443)?\//i;
 const APP_PUBLIC_URL = 'https://doc-checker-7el.pages.dev';
+
+/**
+ * 計算使用者可管理的「子系統管理」專業清單：
+ * - 管理員／副理／計畫經理：全部專業
+ * - 計畫工程師：若已指定負責專業則限定該範圍，否則可管理全部
+ * - 承辦工程師：僅限管理所勾選的「負責專業」（例如僅勾「行政」則僅可增刪行政子系統）
+ */
+export function getManageableSubsystemSpecialties(workUser) {
+  if (!workUser) return [];
+  if (workUser.isAdmin || workUser.orgLevel === 'manager' || workUser.orgLevel === 'pm') {
+    return [...ALL_WORK_SPECIALTIES];
+  }
+  const scoped = Array.isArray(workUser.workSpecialty)
+    ? workUser.workSpecialty.filter(s => ALL_WORK_SPECIALTIES.includes(s))
+    : [];
+  if (workUser.orgLevel === 'pe') {
+    return scoped.length > 0 ? scoped : [...ALL_WORK_SPECIALTIES];
+  }
+  return scoped;
+}
 
 function jsonResponse(data, status, corsHeaders) {
   return new Response(JSON.stringify(data), {
@@ -178,6 +200,7 @@ function mapTaskRow(r) {
     dueChangeStatus: r.due_change_status || '',
     extensionCount: Number(r.extension_count || 0),
     lastReviewNote: r.last_review_note || '',
+    cancelReason: r.cancel_reason || '',
     submittedAt: r.submitted_at || '',
     closedAt: r.closed_at || '',
     sourceFormType: r.source_form_type || '',
@@ -549,7 +572,7 @@ export async function sendTeamsDueReminder(
     }
 
     const [{ results: taskRows }, members] = await Promise.all([
-      env.DB.prepare("SELECT * FROM work_tasks WHERE status != 'closed' ORDER BY due_date ASC").all(),
+      env.DB.prepare("SELECT * FROM work_tasks WHERE status NOT IN ('closed', 'cancelled') ORDER BY due_date ASC").all(),
       loadWorkMembersForNotify(env.DB)
     ]);
     const tasks = (taskRows || []).map(mapTaskRow);
@@ -726,7 +749,7 @@ export async function sendTeamsDueReminder(
 
   // 群組頻道廣播模式（舊模式相容）
   const { results } = await env.DB.prepare(
-    "SELECT * FROM work_tasks WHERE status != 'closed' ORDER BY due_date ASC"
+    "SELECT * FROM work_tasks WHERE status NOT IN ('closed', 'cancelled') ORDER BY due_date ASC"
   ).all();
   const tasks = (results || []).map(mapTaskRow);
   const overdue = [];
@@ -828,7 +851,7 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
       'SELECT * FROM work_tasks ORDER BY id DESC LIMIT 1000'
     ).all();
     const { results: memberRows } = await env.DB.prepare(
-      'SELECT emp_no, display_name, email, org_level, work_project_scope, work_specialty FROM user_permissions WHERE is_in_unit = 1 OR can_access_work = 1 ORDER BY is_in_unit DESC, emp_no ASC, display_name ASC'
+      'SELECT emp_no, display_name, email, org_level, primary_project, work_project_scope, work_specialty FROM user_permissions WHERE is_in_unit = 1 OR can_access_work = 1 ORDER BY is_in_unit DESC, emp_no ASC, display_name ASC'
     ).all();
     const { results: projRows } = await env.DB.prepare(
       "SELECT proj_no, proj_name FROM managed_projects WHERE status = 'active' ORDER BY proj_no ASC"
@@ -872,6 +895,7 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
           displayName: m.display_name || '',
           email: m.email || '',
           orgLevel: m.org_level || 'engineer',
+          primaryProject: m.primary_project || '',
           workProjectScope: parseJsonArr(m.work_project_scope),
           workSpecialty: parseJsonArr(m.work_specialty)
         })),
@@ -884,16 +908,24 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
     );
   }
 
-  // POST /api/work/subsystems — 僅計畫工程師以上主管可新增子系統
+  // POST /api/work/subsystems — 主管或獲指派負責專業之同仁可新增該專業子系統
   if (request.method === 'POST' && path === '/api/work/subsystems') {
-    if (!workUser.isAdmin && workUser.orgLevel === 'engineer') {
-      return jsonResponse({ error: 'Forbidden: 僅計畫工程師以上主管可建構子系統' }, 403, corsHeaders);
+    const allowedSpecs = getManageableSubsystemSpecialties(workUser);
+    if (allowedSpecs.length === 0) {
+      return jsonResponse({ error: 'Forbidden: 您沒有子系統管理權限（需主管職階或被指派負責專業）' }, 403, corsHeaders);
     }
     const body = await request.json();
     const specialty = String(body.specialty || '').trim().slice(0, 30);
     const name = String(body.name || '').trim().slice(0, 60);
     if (!specialty || !name) {
       return jsonResponse({ error: '請選擇專業並輸入子系統名稱' }, 400, corsHeaders);
+    }
+    if (!allowedSpecs.includes(specialty)) {
+      return jsonResponse(
+        { error: `Forbidden: 您僅能管理負責專業（${allowedSpecs.join('、')}）之子系統` },
+        403,
+        corsHeaders
+      );
     }
     const now = new Date().toISOString();
     await env.DB.prepare(
@@ -907,11 +939,25 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
     return jsonResponse({ subsystems: results || [] }, 201, corsHeaders);
   }
 
-  // DELETE /api/work/subsystems/:id — 僅計畫工程師以上主管可移除子系統
+  // DELETE /api/work/subsystems/:id — 主管或獲指派負責專業之同仁可移除該專業子系統
   const subDelMatch = path.match(/^\/api\/work\/subsystems\/(\d+)$/);
   if (request.method === 'DELETE' && subDelMatch) {
-    if (!workUser.isAdmin && workUser.orgLevel === 'engineer') {
-      return jsonResponse({ error: 'Forbidden: 僅計畫工程師以上主管可刪除子系統' }, 403, corsHeaders);
+    const allowedSpecs = getManageableSubsystemSpecialties(workUser);
+    if (allowedSpecs.length === 0) {
+      return jsonResponse({ error: 'Forbidden: 您沒有子系統管理權限' }, 403, corsHeaders);
+    }
+    const targetSub = await env.DB.prepare('SELECT id, specialty FROM work_subsystems WHERE id = ?')
+      .bind(Number(subDelMatch[1]))
+      .first();
+    if (!targetSub) {
+      return jsonResponse({ error: '找不到指定的子系統' }, 404, corsHeaders);
+    }
+    if (!allowedSpecs.includes(targetSub.specialty)) {
+      return jsonResponse(
+        { error: `Forbidden: 您僅能刪除負責專業（${allowedSpecs.join('、')}）之子系統` },
+        403,
+        corsHeaders
+      );
     }
     await env.DB.prepare('DELETE FROM work_subsystems WHERE id = ?').bind(Number(subDelMatch[1])).run();
     const { results } = await env.DB.prepare(
@@ -1012,9 +1058,13 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
         .bind(sourceSheetNo)
         .first();
       if (dup) {
+        const isArchivedExempt = dup.status === 'cancelled' && dup.cancel_reason === '免列管歸檔';
+        const msg = isArchivedExempt
+          ? `來源單號「${sourceSheetNo}」先前已判定「免列管歸檔」（工作 #${dup.id}），無須重複建立。`
+          : `來源單號「${sourceSheetNo}」先前已匯入為工作 #${dup.id}，請確認是否仍要重複建立。`;
         return jsonResponse(
           {
-            error: `來源單號「${sourceSheetNo}」先前已匯入為工作 #${dup.id}，請確認是否仍要重複建立。`,
+            error: msg,
             existingTask: mapTaskRow(dup)
           },
           409,
@@ -1568,23 +1618,63 @@ export async function handleWorkRequest(request, env, corsHeaders, user, ctx) {
     return jsonResponse({ task: updatedTask, dueApprovalRequested }, 200, corsHeaders);
   }
 
-  // DELETE /api/work/:id — 開放負責此案之主管（計畫工程師以上，限負責範圍內）與管理員刪除
+  // DELETE /api/work/:id — 負責此案之主管（計畫工程師以上）須填寫移除原因軟刪除歸檔；僅管理員加 ?permanent=true 可徹底永久刪除
   if (request.method === 'DELETE' && idMatch) {
     const taskId = Number(idMatch[1]);
     const existing = await env.DB.prepare('SELECT * FROM work_tasks WHERE id = ?').bind(taskId).first();
     if (!existing) {
       return jsonResponse({ error: '找不到指定的工作事項' }, 404, corsHeaders);
     }
+    const isPermanent = url.searchParams.get('permanent') === 'true';
+    if (isPermanent) {
+      if (!workUser.isAdmin) {
+        return jsonResponse({ error: 'Forbidden: 僅總控管理員可徹底永久刪除工作紀錄' }, 403, corsHeaders);
+      }
+      await env.DB.prepare('DELETE FROM work_task_logs WHERE task_id = ?').bind(taskId).run();
+      await env.DB.prepare('DELETE FROM work_tasks WHERE id = ?').bind(taskId).run();
+      return jsonResponse({ deleted: true, permanent: true, id: taskId }, 200, corsHeaders);
+    }
+
     if (!workUser.isAdmin && !isSupervisorInTaskScope(workUser, existing)) {
       return jsonResponse(
-        { error: 'Forbidden: 僅負責此案之計畫工程師以上主管或管理員可刪除工作事項' },
+        { error: 'Forbidden: 僅負責此案之計畫工程師以上主管或管理員可移除工作事項' },
         403,
         corsHeaders
       );
     }
-    await env.DB.prepare('DELETE FROM work_task_logs WHERE task_id = ?').bind(taskId).run();
-    await env.DB.prepare('DELETE FROM work_tasks WHERE id = ?').bind(taskId).run();
-    return jsonResponse({ deleted: true, id: taskId }, 200, corsHeaders);
+    let body = {};
+    try {
+      body = await request.json();
+    } catch {
+      body = {};
+    }
+    const reason = String(body.reason || '').trim();
+    if (!VALID_CANCEL_REASONS.includes(reason)) {
+      return jsonResponse({ error: '請選擇移除原因（免列管歸檔、誤繕或測試）' }, 400, corsHeaders);
+    }
+    const note = String(body.note || '').trim().slice(0, 300);
+    const keepSource = reason === '免列管歸檔';
+    const nextSourceSheetNo = keepSource ? (existing.source_sheet_no || '') : '';
+    const nextSourceDocNo = keepSource ? (existing.source_doc_no || '') : '';
+    const now = new Date().toISOString();
+    const reviewNote = note ? `【${reason}】${note}` : `【${reason}】`;
+
+    await env.DB.prepare(
+      `UPDATE work_tasks
+       SET status = 'cancelled', cancel_reason = ?, closed_at = ?,
+           source_sheet_no = ?, source_doc_no = ?, last_review_note = ?, updated_at = ?
+       WHERE id = ?`
+    )
+      .bind(reason, now, nextSourceSheetNo, nextSourceDocNo, reviewNote, now, taskId)
+      .run();
+
+    await insertLog(env.DB, taskId, 'cancel', workUser, reviewNote, now);
+    const updated = await env.DB.prepare('SELECT * FROM work_tasks WHERE id = ?').bind(taskId).first();
+    return jsonResponse(
+      { deleted: true, cancelled: true, id: taskId, task: updated ? mapTaskRow(updated) : null },
+      200,
+      corsHeaders
+    );
   }
 
   return jsonResponse({ error: 'Not Found' }, 404, corsHeaders);
