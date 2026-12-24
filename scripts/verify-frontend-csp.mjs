@@ -328,6 +328,171 @@ async function main() {
           body: JSON.stringify({ year: 2026, awards: [] })
         });
       }
+      if (reqUrl.includes('/api/appraisal/annual/calibration') && method === 'PUT') {
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, updatedCount: 3 }) });
+      }
+      if (reqUrl.includes('/api/appraisal/annual/baselines') && method === 'PUT') {
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, saved: 3 }) });
+      }
+      if (reqUrl.includes('/api/appraisal/annual/self-reviews') && method === 'PUT') {
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, saved: 1, unmatched: [] }) });
+      }
+      if (reqUrl.includes('/api/appraisal/annual/generate') && method === 'POST') {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true,
+            generatedCount: 3,
+            skippedManualCount: 0,
+            modelUsed: 'gemini-helium',
+            calibrationReport: {
+              horizontalComparisonMd: '本年度跨案比較顯示蘇花系統規模與介面複雜度較高，王小明於隧道照明異常排解具備具體成果；陳大華例行維運穩定達成。',
+              boundaryCases: [
+                {
+                  title: '跨案前段邊界對照',
+                  employees: ['王小明（14124 蘇花）', '林南迴（13120 南迴）'],
+                  comparison: '兩者 Q4 季評皆居前段；蘇花案年度完成 12 件無逾期，南迴案駐點偏遠且獲業主嘉獎。',
+                  recommendation: '維持王小明第 1 名、林南迴第 2 名。'
+                }
+              ],
+              generatedAt: '2026-12-24T16:00:00.000Z'
+            }
+          })
+        });
+      }
+      if (reqUrl.includes('/api/appraisal/annual/review/') && method === 'PUT') {
+        const body = JSON.parse(route.request().postData() || '{}');
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ ok: true, isManualEdited: true, ...body })
+        });
+      }
+      if (reqUrl.includes('/api/appraisal/annual/refine-field') && method === 'POST') {
+        const body = JSON.parse(route.request().postData() || '{}');
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ ok: true, fieldKey: body.fieldKey, previousText: body.currentText || '', refinedText: '精簡後客觀事實評語（依據 115 Q4 季評）。', charCount: 22, isManualEdited: true })
+        });
+      }
+      if (reqUrl.includes('/api/appraisal/annual') && method === 'GET') {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            year: 2026,
+            weights: { '14124': { complexity: 4, hardship: 0 }, '13120': { complexity: 0, hardship: 1 }, awardCap: 12 },
+            selfReviewPortalOpen: false,
+            rubric: '做到該職級本分為基準（中段）',
+            aiModel: 'gemini-helium',
+            readiness: {
+              expectedQuarterCount: 2,
+              submittedQuarterCount: 2,
+              quarterStatus: [],
+              pendingAwardsCount: 0,
+              selfReviewCount: 1,
+              baselineCount: 2,
+              totalEmployees: 3,
+              generatedCount: 2,
+              manualEditedCount: 0
+            },
+            calibrationReport: {
+              horizontalComparisonMd: '跨案橫向校準摘要：14124 蘇花任務量體大，13120 南迴駐點偏遠，整體表現依客觀事實排序。',
+              boundaryCases: [
+                {
+                  title: '跨案前段邊界對照',
+                  employees: ['王小明（14124 蘇花）', '林南迴（13120 南迴）'],
+                  comparison: '兩者 Q4 季評皆居前段；蘇花案年度完成 12 件無逾期，南迴案駐點偏遠且獲業主嘉獎。',
+                  recommendation: '維持王小明第 1 名、林南迴第 2 名。'
+                }
+              ],
+              generatedAt: '2026-12-24T16:00:00.000Z'
+            },
+            rows: [
+              {
+                employeeEmail: 'alice@ceci.com.tw',
+                employeeName: '王小明',
+                empNo: '60001',
+                primaryProject: '14124',
+                projectShortName: '14124 蘇花',
+                orgLevel: 'engineer',
+                activeMonthsYear: 12,
+                q1Rank: null, q1Total: null, q2Rank: null, q2Total: null, q3Rank: null, q3Total: null, q4Rank: 1, q4Total: 2,
+                basePrScore: 75,
+                complexityAdj: 4,
+                hardshipAdj: 0,
+                rawAwardPoints: 3,
+                awardBonus: 3,
+                calibratedScore: 82,
+                finalRank: 1,
+                isFinalRankManual: false,
+                selfReviewText: '完成隧道照明系統改善。',
+                majorContributions: '完成隧道照明與配電系統穩定維運，排除重大異常 2 起，全年零逾期交付。',
+                improvementAreas: '建議將故障排解經驗整理為標準檢核表以利新進同仁傳承。',
+                personalStrengths: '具備跨土建與機電界面協調能力，危機應變時程控管嚴謹。',
+                developmentBehaviors: '可進一步強化採購變更與契約風險預判之書面彙整深度。',
+                aiEvidenceCitations: ['115年12月組務會議', '115 Q4 蘇花季評 #1', '業主嘉獎 (+3)'],
+                isManualEdited: false,
+                baseline: { jobGrade: '資深工程師', roleDuties: '隧道機電維運', difficultyLevel: 'high', expectedStandard: '零重大停機' }
+              },
+              {
+                employeeEmail: 'lin@ceci.com.tw',
+                employeeName: '林南迴',
+                empNo: '60005',
+                primaryProject: '13120',
+                projectShortName: '13120 南迴',
+                orgLevel: 'engineer',
+                activeMonthsYear: 9,
+                q1Rank: null, q1Total: null, q2Rank: null, q2Total: null, q3Rank: null, q3Total: null, q4Rank: 1, q4Total: 1,
+                basePrScore: 50,
+                complexityAdj: 0,
+                hardshipAdj: 1,
+                rawAwardPoints: 6,
+                awardBonus: 6,
+                calibratedScore: 57,
+                finalRank: 2,
+                isFinalRankManual: false,
+                selfReviewText: '',
+                majorContributions: '駐點期間維持交控中心設備妥善率達標，並協辦金質獎佐證資料。',
+                improvementAreas: '復職後建議加強跨案月報時程對齊。',
+                personalStrengths: '現場應變穩定，與業主及維運廠商溝通順暢。',
+                developmentBehaviors: '拓展交控資安合規檢核實務經驗。',
+                aiEvidenceCitations: ['115 Q4 南迴季評 #1', '金質獎 (+6)'],
+                isManualEdited: false,
+                baseline: { jobGrade: '工程師', roleDuties: '南迴交控駐點', difficultyLevel: 'standard', expectedStandard: '例行妥善達標' }
+              },
+              {
+                employeeEmail: 'bob@ceci.com.tw',
+                employeeName: '陳大華',
+                empNo: '60002',
+                primaryProject: '14124',
+                projectShortName: '14124 蘇花',
+                orgLevel: 'engineer',
+                activeMonthsYear: 12,
+                q1Rank: null, q1Total: null, q2Rank: null, q2Total: null, q3Rank: null, q3Total: null, q4Rank: 2, q4Total: 2,
+                basePrScore: 25,
+                complexityAdj: 4,
+                hardshipAdj: 0,
+                rawAwardPoints: 0,
+                awardBonus: 0,
+                calibratedScore: 29,
+                finalRank: 3,
+                isFinalRankManual: false,
+                selfReviewText: '',
+                majorContributions: '',
+                improvementAreas: '',
+                personalStrengths: '',
+                developmentBehaviors: '',
+                aiEvidenceCitations: [],
+                isManualEdited: false,
+                baseline: { jobGrade: '', roleDuties: '', difficultyLevel: 'standard', expectedStandard: '' }
+              }
+            ]
+          })
+        });
+      }
       if (reqUrl.includes('/api/permissions') && method === 'GET') {
         const emptyBucket = {
           companyTotal: 0,
@@ -1263,6 +1428,51 @@ async function main() {
 
     await page.click('#appraisal-subtab-awards');
     await page.waitForSelector('#form-add-award', { timeout: 5000 });
+
+    // Phase 2: Annual Calibration & 4-Column Anti-Bias Reviews (Admin Only)
+    await page.click('#appraisal-subtab-annual');
+    await page.waitForSelector('#ann-ranking-tbody tr', { timeout: 5000 });
+    const annText = await page.textContent('#appraisal-panel-annual');
+    assert(
+      annText.includes('全組共用考績合併校正總表') && annText.includes('王小明') && annText.includes('林南迴') && annText.includes('在職 9 月') && annText.includes('跨案前段邊界對照'),
+      'Expected calibration table, partial leave badge & boundary cases in Annual tab'
+    );
+    // Live dual-parameter recalculation: change 14124 complexity from 4 -> 6 -> calibrated score 82 -> 84
+    await page.fill('#ann-w-14124-c', '6');
+    await page.dispatchEvent('#ann-w-14124-c', 'change');
+    await page.waitForTimeout(150);
+    assert((await page.locator('#ann-ranking-tbody tr').first().textContent()).includes('84.0'), 'Expected live calibrated score updated to 84.0');
+    // Reset back to 4 before screenshot
+    await page.fill('#ann-w-14124-c', '4');
+    await page.dispatchEvent('#ann-w-14124-c', 'change');
+    await page.waitForTimeout(150);
+
+    // Edit & save 1st employee's comment -> verify 已手改受保護 badge
+    const majTa = page.locator('[data-ann-field="alice@ceci.com.tw|majorContributions"]');
+    await majTa.fill('副理微調：完成隧道照明改善與重大異常排解 2 起，全年零逾期交付。');
+    await page.locator('[data-ann-save-one="alice@ceci.com.tw"]').click();
+    await page.waitForTimeout(250);
+    assert((await page.textContent('#ann-reviews-list')).includes('已手改受保護'), 'Expected 已手改受保護 badge after saving annual review');
+
+    // Verify zero native date/month inputs on Annual tab & capture 1440px / 3440px / 390px screenshots
+    const annualNativeDates = await page.locator('#appraisal-panel-annual input[type="date"], #appraisal-panel-annual input[type="month"]').count();
+    assert(annualNativeDates === 0, `Expected 0 native date/month inputs on Annual tab, got ${annualNativeDates}`);
+    if (screenshotDir) {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.waitForTimeout(200);
+      await page.screenshot({ path: path.join(screenshotDir, 'verify_appraisal_annual_1440.png'), fullPage: false });
+      await page.setViewportSize({ width: 3440, height: 1440 });
+      await page.waitForTimeout(200);
+      await page.screenshot({ path: path.join(screenshotDir, 'verify_appraisal_annual_3440.png'), fullPage: false });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.waitForTimeout(200);
+      const annOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      assert(annOverflow <= 0, `Expected 0px mobile overflow on Annual tab, got +${annOverflow}px`);
+      await page.screenshot({ path: path.join(screenshotDir, 'verify_appraisal_annual_mobile_390.png'), fullPage: false });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.waitForTimeout(150);
+    }
+
     await page.click('#appraisal-subtab-settings');
     await page.waitForSelector('#form-appraisal-settings', { timeout: 5000 });
     await page.setViewportSize({ width: 390, height: 844 });

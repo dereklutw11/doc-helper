@@ -10,6 +10,7 @@
  */
 
 import { callGeminiWithFailover } from './gemini.js';
+import { handleAppraisalAnnualRequest, loadAnnualContextForChat } from './appraisal-annual.js';
 import {
   formatProjectShortName,
   formatRocDate,
@@ -314,7 +315,8 @@ async function getAppraisalSettings(db) {
     .prepare(
       `SELECT key, value FROM unit_settings WHERE key IN (
         'appraisal_target_projects', 'appraisal_remind_days_before', 'appraisal_pm_deputies',
-        'appraisal_ai_model', 'appraisal_scoring_rubric', 'appraisal_calibration_weights'
+        'appraisal_ai_model', 'appraisal_scoring_rubric', 'appraisal_calibration_weights',
+        'appraisal_self_review_open'
       )`
     )
     .all();
@@ -338,13 +340,16 @@ async function getAppraisalSettings(db) {
     ? calibrationWeightsRaw
     : { ...DEFAULT_CALIBRATION_WEIGHTS };
 
+  const selfReviewPortalOpen = String(map.get('appraisal_self_review_open') || '0') === '1';
+
   return {
     targetProjects,
     remindDaysBefore,
     pmDeputies,
     aiModel,
     scoringRubric,
-    calibrationWeights
+    calibrationWeights,
+    selfReviewPortalOpen
   };
 }
 
@@ -684,6 +689,19 @@ export async function handleAppraisalRequest(request, env, corsHeaders, user) {
 
   const canAccessProject = projNo => access.isAdmin || access.scopedProjects.includes(String(projNo || '').toUpperCase());
 
+  // ── /api/appraisal/annual* (Phase 2：副理專用年度總表與反偏見 4 欄評語) ──
+  if (path === '/api/appraisal/annual' || path.startsWith('/api/appraisal/annual/')) {
+    return handleAppraisalAnnualRequest(request, env, corsHeaders, user, {
+      access,
+      settings,
+      members,
+      adminSet,
+      recentQ,
+      computeMidpointPercentile,
+      computeQuarterActiveMonths
+    });
+  }
+
   // ── GET /api/appraisal/bootstrap ──
   if (request.method === 'GET' && path === '/api/appraisal/bootstrap') {
     const year = Number(url.searchParams.get('year')) || recentQ.year;
@@ -780,6 +798,9 @@ export async function handleAppraisalRequest(request, env, corsHeaders, user) {
     }
     if (body.calibrationWeights && typeof body.calibrationWeights === 'object') {
       await upsertSetting(env.DB, 'appraisal_calibration_weights', JSON.stringify(body.calibrationWeights), now);
+    }
+    if (body.selfReviewPortalOpen !== undefined) {
+      await upsertSetting(env.DB, 'appraisal_self_review_open', body.selfReviewPortalOpen ? '1' : '0', now);
     }
     const updated = await getAppraisalSettings(env.DB);
     return jsonResponse({ settings: updated }, 200, corsHeaders);
@@ -1648,6 +1669,7 @@ export async function handleAppraisalRequest(request, env, corsHeaders, user) {
       env.DB.prepare('SELECT id, project_group, specialty, title, assignee_name, assignee_email, status, due_date, extension_count FROM work_tasks WHERE substr(created_at, 1, 4) = ? ORDER BY id DESC LIMIT 200').bind(String(year)).all()
     ]);
 
+    const annualChatCtx = access.isAdmin ? await loadAnnualContextForChat(env.DB, year) : null;
     const ctxObj = {
       viewerName: access.displayName,
       scope: allowedProjs,
@@ -1655,7 +1677,8 @@ export async function handleAppraisalRequest(request, env, corsHeaders, user) {
       monthlyEvidence: (evRows || []).filter(r => scopedEmails.has(String(r.employee_email || '').toLowerCase())),
       quarterlyEntries: (entryRows || []).filter(r => scopedEmails.has(String(r.employee_email || '').toLowerCase())),
       awards: (awardRows || []).filter(r => scopedEmails.has(String(r.employee_email || '').toLowerCase())),
-      tasks: (taskRows || []).filter(r => scopedEmails.has(String(r.assignee_email || '').toLowerCase())).slice(0, 120)
+      tasks: (taskRows || []).filter(r => scopedEmails.has(String(r.assignee_email || '').toLowerCase())).slice(0, 120),
+      ...(annualChatCtx || {})
     };
 
     const sysPrompt = [

@@ -14,6 +14,12 @@ import {
   runAppraisalDailyCron
 } from './appraisal.js';
 import { classifyEmpEmploymentType } from './projects.js';
+import {
+  ANNUAL_COMMENT_MAX_CHARS,
+  computeAnnualCalibrationRow,
+  enforceCommentCharLimit,
+  sortCalibratedRoster
+} from './appraisal-annual.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -389,5 +395,193 @@ describe('Appraisal RBAC Isolation, Inherited Deputy & Cron Notifications', () =
     expect(classifyEmpEmploymentType('ab123')).toBe('temp');
     expect(classifyEmpEmploymentType('A1')).toBe('other');
     expect(classifyEmpEmploymentType('')).toBe('other');
+  });
+});
+
+describe('Phase 2 Annual Calibration, Anti-Bias Guardrails & RBAC', () => {
+  it('enforces hard 200-char limit preferring sentence boundary', () => {
+    const short = '準時交付交控系統 FAT 報告，無逾期。';
+    expect(enforceCommentCharLimit(short)).toBe(short);
+
+    const longSentence = `${'甲'.repeat(160)}。${'乙'.repeat(80)}。`;
+    const clamped = enforceCommentCharLimit(longSentence, ANNUAL_COMMENT_MAX_CHARS);
+    expect(Array.from(clamped).length).toBeLessThanOrEqual(200);
+    expect(clamped.endsWith('。')).toBe(true);
+
+    const longNoPunct = '丙'.repeat(250);
+    expect(Array.from(enforceCommentCharLimit(longNoPunct, ANNUAL_COMMENT_MAX_CHARS)).length).toBe(200);
+  });
+
+  it('computes midpoint PR, complexity/hardship adj, award cap, leave months, and 14124 tie-break', () => {
+    const mSh = { email: 'sh@ceci.com.tw', empNo: '60001', displayName: '蘇花員', primaryProject: '14124', orgLevel: 'engineer', leavePeriods: [] };
+    const mNh = { email: 'nh@ceci.com.tw', empNo: '60002', displayName: '南迴員', primaryProject: '13120', orgLevel: 'engineer', leavePeriods: [{ start_date: '2026-01-01', end_date: '2026-03-31' }] };
+
+    const weights = { '14124': { complexity: 4, hardship: 0 }, '13120': { complexity: 0, hardship: 1 }, awardCap: 12 };
+    const rowSh = computeAnnualCalibrationRow({
+      member: mSh,
+      quarterlyByQ: { 4: { rankOrder: 1, isExempt: false } },
+      quarterlyTotalsByQ: { 4: 2 }, // PR = 100*(2-1+0.5)/2 = 75
+      approvedAwards: [{ effectivePoints: 10 }, { effectivePoints: 5 }], // raw 15 -> capped 12
+      weights,
+      year: 2026,
+      computeMidpointPercentile,
+      computeQuarterActiveMonths
+    });
+    expect(rowSh.basePrScore).toBe(75);
+    expect(rowSh.complexityAdj).toBe(4);
+    expect(rowSh.awardBonus).toBe(12);
+    expect(rowSh.rawAwardPoints).toBe(15);
+    expect(rowSh.calibratedScore).toBe(91);
+    expect(rowSh.activeMonthsYear).toBe(12);
+
+    const rowNh = computeAnnualCalibrationRow({
+      member: mNh,
+      quarterlyByQ: { 4: { rankOrder: 1, isExempt: false } },
+      quarterlyTotalsByQ: { 4: 2 }, // PR = 75
+      approvedAwards: [{ effectivePoints: 15 }], // capped 12
+      weights,
+      year: 2026,
+      computeMidpointPercentile,
+      computeQuarterActiveMonths
+    });
+    expect(rowNh.activeMonthsYear).toBe(9);
+    expect(rowNh.hardshipAdj).toBe(1);
+    expect(rowNh.calibratedScore).toBe(88);
+
+    // Exact tie -> 14124 ranks ahead of 13120
+    const tiedNh = { ...rowNh, calibratedScore: 91 };
+    const sorted = sortCalibratedRoster([tiedNh, rowSh]);
+    expect(sorted[0].employeeEmail).toBe('sh@ceci.com.tw');
+    expect(sorted[0].finalRank).toBe(1);
+    expect(sorted[1].employeeEmail).toBe('nh@ceci.com.tw');
+    expect(sorted[1].finalRank).toBe(2);
+  });
+
+  it('strictly blocks PM and PM deputy (403) from all /api/appraisal/annual* endpoints', async () => {
+    const members = [
+      { email: 'pm14124@ceci.com.tw', emp_no: '60001', display_name: '蘇花經理', is_in_unit: 1, role: 'pm', org_level: 'pm', primary_project: '14124', work_project_scope: '["14124 蘇花"]', default_deputy_email: 'dep14124@ceci.com.tw', is_on_leave: 0 },
+      { email: 'dep14124@ceci.com.tw', emp_no: '60002', display_name: '蘇花代理', is_in_unit: 1, role: 'user', org_level: 'pe', primary_project: '14124', work_project_scope: '["14124 蘇花"]', default_deputy_email: '', is_on_leave: 0 }
+    ];
+    const db = createMockAppraisalDB({ members });
+    const env = { DB: db, ADMIN_EMAILS: 'admin@ceci.com.tw' };
+
+    for (const [method, url] of [
+      ['GET', 'https://api.example/api/appraisal/annual?year=2026'],
+      ['PUT', 'https://api.example/api/appraisal/annual/calibration'],
+      ['PUT', 'https://api.example/api/appraisal/annual/baselines'],
+      ['PUT', 'https://api.example/api/appraisal/annual/self-reviews'],
+      ['POST', 'https://api.example/api/appraisal/annual/generate'],
+      ['PUT', 'https://api.example/api/appraisal/annual/review/a@ceci.com.tw'],
+      ['POST', 'https://api.example/api/appraisal/annual/refine-field']
+    ]) {
+      const pmRes = await handleAppraisalRequest(new Request(url, { method }), env, {}, { email: 'pm14124@ceci.com.tw' });
+      expect(pmRes.status).toBe(403);
+      const depRes = await handleAppraisalRequest(new Request(url, { method }), env, {}, { email: 'dep14124@ceci.com.tw' });
+      expect(depRes.status).toBe(403);
+    }
+  });
+
+  it('skips manually edited annual reviews during /generate unless overwriteManual=true and clamps >200 chars', async () => {
+    const annualRowsStore = [
+      {
+        year: 2026,
+        employee_email: 'locked@ceci.com.tw',
+        employee_name: '已手改',
+        emp_no: '60011',
+        primary_project: '14124',
+        is_manual_edited: 1,
+        major_contributions: '副理親修定稿內容',
+        improvement_areas: '維持',
+        personal_strengths: '穩健',
+        development_behaviors: '持續'
+      }
+    ];
+    const baseDb = createMockAppraisalDB({
+      members: [
+        { email: 'locked@ceci.com.tw', emp_no: '60011', display_name: '已手改', is_in_unit: 1, role: 'user', org_level: 'engineer', primary_project: '14124', is_on_leave: 0 },
+        { email: 'fresh@ceci.com.tw', emp_no: '60012', display_name: '待產生', is_in_unit: 1, role: 'user', org_level: 'engineer', primary_project: '13120', is_on_leave: 0 }
+      ]
+    });
+    const origPrepare = baseDb.prepare;
+    baseDb.prepare = sql => {
+      if (sql.includes('FROM appraisal_annual_reviews')) {
+        return { bind: () => ({ all: async () => ({ results: annualRowsStore }), first: async () => annualRowsStore[0] }) };
+      }
+      if (sql.includes('FROM appraisal_job_baselines') || sql.includes('FROM appraisal_monthly_evidence') || sql.includes('FROM work_tasks')) {
+        return { all: async () => ({ results: [] }), bind: () => ({ all: async () => ({ results: [] }) }) };
+      }
+      if (sql.includes('FROM appraisal_annual_calibration_reports')) {
+        return { bind: () => ({ first: async () => null }) };
+      }
+      if (sql.includes('INSERT INTO appraisal_annual_reviews')) {
+        return {
+          bind: (...args) => ({
+            run: async () => {
+              const existingIdx = annualRowsStore.findIndex(r => r.employee_email === args[1]);
+              const rec = {
+                year: args[0],
+                employee_email: args[1],
+                employee_name: args[2],
+                major_contributions: args[22],
+                improvement_areas: args[23],
+                personal_strengths: args[24],
+                development_behaviors: args[25],
+                is_manual_edited: 0
+              };
+              if (existingIdx >= 0) annualRowsStore[existingIdx] = rec;
+              else annualRowsStore.push(rec);
+              return { meta: { changes: 1 } };
+            }
+          })
+        };
+      }
+      if (sql.includes('INSERT INTO appraisal_annual_calibration_reports')) {
+        return { bind: () => ({ run: async () => ({ meta: { changes: 1 } }) }) };
+      }
+      return origPrepare(sql);
+    };
+
+    const geminiFetch = vi.fn(async (_url, init) => {
+      const bodyStr = String(init?.body || '');
+      const isCal = bodyStr.includes('horizontalComparisonMd');
+      const replyText = isCal
+        ? JSON.stringify({ horizontalComparisonMd: '橫向校準摘要', boundaryCases: [] })
+        : JSON.stringify([
+            {
+              employeeEmail: 'fresh@ceci.com.tw',
+              majorContributions: '工'.repeat(240),
+              improvementAreas: '持續追蹤進度。',
+              personalStrengths: '跨組協調順暢。',
+              developmentBehaviors: '深化系統架構能力。',
+              evidenceCitations: ['115年12月組務會議']
+            }
+          ]);
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: replyText }] } }] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    });
+    vi.stubGlobal('fetch', geminiFetch);
+
+    const env = { DB: baseDb, ADMIN_EMAILS: 'admin@ceci.com.tw', GEMINI_API_KEY: 'test-key-mock' };
+    const genRes = await handleAppraisalRequest(
+      new Request('https://api.example/api/appraisal/annual/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ year: 2026, overwriteManual: false })
+      }),
+      env,
+      {},
+      { email: 'admin@ceci.com.tw' }
+    );
+    const genBody = await genRes.json();
+    expect(genRes.status).toBe(200);
+    expect(genBody.skippedManualCount).toBe(1);
+    expect(genBody.generatedCount).toBe(1);
+
+    const lockedRow = annualRowsStore.find(r => r.employee_email === 'locked@ceci.com.tw');
+    expect(lockedRow.major_contributions).toBe('副理親修定稿內容');
+    const freshRow = annualRowsStore.find(r => r.employee_email === 'fresh@ceci.com.tw');
+    expect(Array.from(freshRow.major_contributions).length).toBeLessThanOrEqual(200);
   });
 });

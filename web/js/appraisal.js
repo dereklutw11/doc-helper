@@ -9,6 +9,7 @@
 
 import { PROXY_BASE_URL } from './config.js';
 import { buildAuthHeaders } from './auth-client.js';
+import { loadAnnualPanel } from './appraisal-annual.js';
 import { extractTextFromFileObj } from './file-parser.js';
 import { resolveCurrentUserIdentity } from './history.js';
 import {
@@ -102,7 +103,7 @@ function getAwardStatusBadge(status) {
 
 function switchSubTab(tabKey) {
   activeSubTab = tabKey;
-  ['quarterly', 'evidence', 'awards', 'settings'].forEach(k => {
+  ['quarterly', 'evidence', 'awards', 'annual', 'settings'].forEach(k => {
     const btn = document.getElementById(`appraisal-subtab-${k}`);
     const panel = document.getElementById(`appraisal-panel-${k}`);
     if (btn) {
@@ -119,7 +120,15 @@ function switchSubTab(tabKey) {
   if (tabKey === 'quarterly') loadQuarterlyPanel();
   else if (tabKey === 'evidence') loadEvidencePanel();
   else if (tabKey === 'awards') loadAwardsPanel();
-  else if (tabKey === 'settings') renderSettingsPanel();
+  else if (tabKey === 'annual') {
+    loadAnnualPanel({
+      selectedYear,
+      bootstrapData,
+      onYearChange: nextY => {
+        selectedYear = nextY;
+      }
+    });
+  } else if (tabKey === 'settings') renderSettingsPanel();
 }
 
 export async function loadAppraisalDashboard() {
@@ -164,6 +173,10 @@ export async function loadAppraisalDashboard() {
       rolePill.textContent = roleMap[data.access?.role] || '考核';
     }
 
+    const annualBtn = document.getElementById('appraisal-subtab-annual');
+    if (annualBtn) {
+      annualBtn.classList.toggle('hidden', !data.access?.isAdmin);
+    }
     const settingsBtn = document.getElementById('appraisal-subtab-settings');
     if (settingsBtn) {
       settingsBtn.classList.toggle('hidden', !data.access?.isAdmin);
@@ -1210,6 +1223,11 @@ function renderSettingsPanel() {
         <textarea name="scoringRubric" rows="3" class="px-2.5 py-2 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 resize-y">${escapeHtml(s.scoringRubric || '')}</textarea>
       </label>
 
+      <label class="inline-flex items-center gap-2 text-sm text-stone-700 dark:text-stone-200 cursor-pointer">
+        <input type="checkbox" name="selfReviewPortalOpen" ${s.selfReviewPortalOpen ? 'checked' : ''} class="accent-brand-600 rounded" />
+        <span>開放「同仁年度自評線上填報入口」預留開關（目前尚未對一般同仁啟用，供日後介接切換）</span>
+      </label>
+
       <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
         <button type="button" id="btn-appraisal-test-notify" class="px-3 py-1.5 rounded-lg bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 text-stone-700 dark:text-stone-200 font-medium">測試發送考核提醒私訊</button>
         <button type="submit" class="px-4 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold">儲存考核參數</button>
@@ -1237,6 +1255,7 @@ function renderSettingsPanel() {
       remindDaysBefore: Number(fd.get('remindDaysBefore') ?? 3),
       aiModel: String(fd.get('aiModel') || 'gemini-helium'),
       scoringRubric: String(fd.get('scoringRubric') || ''),
+      selfReviewPortalOpen: Boolean(e.target.querySelector('[name="selfReviewPortalOpen"]')?.checked),
       pmDeputies,
       calibrationWeights: {
         '14124': { complexity: Number(fd.get('w14124_c') || 0), hardship: Number(fd.get('w14124_h') || 0) },
@@ -1266,7 +1285,10 @@ function renderAppraisalChatMessages() {
   const box = document.getElementById('appraisal-chat-messages');
   if (!box) return;
   if (appraisalChatMessages.length === 0) {
-    box.innerHTML = '<div class="p-4 text-xs text-stone-500 dark:text-stone-400 text-center">歡迎詢問權限範圍內的工單逾期／展延紀錄、組務會議實績或季度排名依據，回覆皆會強制標註來源出處。</div>';
+    const hint = bootstrapData?.access?.isAdmin
+      ? '歡迎詢問全組年度總排序校準依據、4 欄評語溯源、跨案邊界對照、工單逾期／展延或組務會議實績，回覆皆會強制標註來源出處。'
+      : '歡迎詢問權限範圍內的工單逾期／展延紀錄、組務會議實績或季度排名依據，回覆皆會強制標註來源出處。';
+    box.innerHTML = `<div class="p-4 text-xs text-stone-500 dark:text-stone-400 text-center">${escapeHtml(hint)}</div>`;
     return;
   }
   box.innerHTML = appraisalChatMessages
@@ -1310,7 +1332,7 @@ async function sendAppraisalChat() {
 }
 
 export function bindAppraisalEvents() {
-  ['quarterly', 'evidence', 'awards', 'settings'].forEach(k => {
+  ['quarterly', 'evidence', 'awards', 'annual', 'settings'].forEach(k => {
     document.getElementById(`appraisal-subtab-${k}`)?.addEventListener('click', () => switchSubTab(k));
   });
   document.getElementById('btn-refresh-appraisal')?.addEventListener('click', () => loadAppraisalDashboard());
