@@ -1101,9 +1101,11 @@ async function main() {
     await page.click('#mode-btn-projects');
     await page.waitForSelector('#projects-dashboard-body table tbody tr[data-open-project]', { timeout: 10000 });
 
-    // Hover headcount pill and verify instant breakdown tooltip
+    // Hover headcount pill and verify instant breakdown tooltip (no duplicate native title tooltip)
     await page.hover('#projects-headcount-pill');
     await page.waitForTimeout(250);
+    const pillNativeTitle = await page.getAttribute('#projects-headcount-pill', 'title');
+    assert(!pillNativeTitle, `Expected no native title attribute on #projects-headcount-pill, got '${pillNativeTitle}'`);
     const hcTipText = await page.textContent('#projects-headcount-tooltip');
     assert(
       hcTipText.includes('14124 蘇花') && hcTipText.includes('正職 25 人、臨時 10 人') && hcTipText.includes('13120 南迴') && hcTipText.includes('正職 12 人、臨時 5 人'),

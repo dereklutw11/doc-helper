@@ -338,6 +338,7 @@ function renderProjectsDashboard() {
       : 'px-2.5 py-1 rounded-md text-[0.8125rem] font-semibold bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-400 font-mono cursor-help';
 
     const tooltipEl = document.getElementById('projects-headcount-tooltip');
+    headcountPill.removeAttribute('title');
     const bd = cachedRosterEmploymentBreakdown;
     if (bd && bd.byProject && bd.total) {
       const fmtBucket = b => {
@@ -360,7 +361,6 @@ function renderProjectsDashboard() {
         lines.push({ label: '組務／跨案', detail: fmtBucket(bd.unassigned) });
       }
       const totalLine = `在職合計：${fmtBucket(bd.total)}（共 ${Number(bd.total.total || 0)} 人）`;
-      headcountPill.title = `${lines.map(l => `${l.label}：${l.detail}`).join('\n')}\n${totalLine}`;
       if (tooltipEl) {
         tooltipEl.classList.remove('hidden');
         tooltipEl.innerHTML = `
@@ -372,7 +372,6 @@ function renderProjectsDashboard() {
         `;
       }
     } else {
-      headcountPill.removeAttribute('title');
       if (tooltipEl) {
         tooltipEl.classList.add('hidden');
         tooltipEl.innerHTML = '';
