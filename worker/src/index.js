@@ -15,6 +15,7 @@ import { handleHistoryRequest } from './history.js';
 import { handlePermissionsRequest, handleProjectsRequest } from './projects.js';
 import { handleSpecsRequest } from './specs.js';
 import { handleUsageReportRequest } from './usage.js';
+import { handleAppraisalRequest, runAppraisalDailyCron } from './appraisal.js';
 import { handleWorkRequest, materializeRecurringWorkTasks, sendTeamsDueReminder } from './work.js';
 
 export { resetKeyCooldownsForTest };
@@ -183,6 +184,10 @@ export default {
         return await handleWorkRequest(request, env, corsHeaders, auth.user, ctx);
       }
 
+      if (pathname === '/api/appraisal' || pathname.startsWith('/api/appraisal/')) {
+        return await handleAppraisalRequest(request, env, corsHeaders, auth.user, ctx);
+      }
+
       if (pathname === '/api/usage/report' && request.method === 'POST') {
         return await handleUsageReportRequest(request, env, corsHeaders, auth.user);
       }
@@ -207,6 +212,11 @@ export default {
             // 例行排程失敗不阻斷當日 Teams 預警推播
           }
           await sendTeamsDueReminder(env, { isTest: false, triggerSource: 'cron' });
+          try {
+            await runAppraisalDailyCron(env);
+          } catch {
+            // 考核提醒失敗不阻斷既有工作推播
+          }
         })()
       );
     }

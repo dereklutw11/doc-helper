@@ -243,7 +243,67 @@ async function main() {
         return route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ role: 'admin', canViewWork: false, canViewProjects: true, canManagePermissions: true })
+          body: JSON.stringify({
+            role: 'admin',
+            canViewWork: false,
+            canViewProjects: true,
+            canViewAppraisal: true,
+            appraisalRole: 'admin',
+            appraisalProjects: ['14124', '13120'],
+            canManagePermissions: true
+          })
+        });
+      }
+      if (reqUrl.includes('/api/appraisal/bootstrap')) {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            access: { canViewAppraisal: true, role: 'admin', isAdmin: true, scopedProjects: ['14124', '13120'], canManageSettings: true },
+            defaultYear: 2026,
+            defaultQuarter: 1,
+            projects: [
+              { projNo: '14124', shortName: '14124 蘇花', fullName: '蘇花路廊', window: { openDate: '2026-04-06', closeDate: '2026-04-13' }, editState: { state: 'closed_locked', label: '已逾截止日鎖定（115/04/13 截止，僅供檢視）', canPmEdit: false } },
+              { projNo: '13120', shortName: '13120 南迴', fullName: '南迴公路', window: { openDate: '2026-04-06', closeDate: '2026-04-13' }, editState: { state: 'closed_locked', label: '已逾截止日鎖定（115/04/13 截止，僅供檢視）', canPmEdit: false } }
+            ],
+            settings: { targetProjects: ['14124', '13120'], remindDaysBefore: 3, pmDeputies: {}, aiModel: 'gemini-helium', scoringRubric: '基準線測試', calibrationWeights: { '14124': { complexity: 4, hardship: 0 }, '13120': { complexity: 0, hardship: 1 }, awardCap: 12 } },
+            allEvaluators: { '14124': { inheritedDeputyEmail: 'dep@ceci.com.tw', explicitDeputyEmail: '' }, '13120': { inheritedDeputyEmail: '', explicitDeputyEmail: '' } },
+            unitMembers: [{ email: 'alice@ceci.com.tw', empNo: '60001', displayName: '王小明', primaryProject: '14124', orgLevel: 'engineer', isOnLeave: false }]
+          })
+        });
+      }
+      if (reqUrl.includes('/api/appraisal/quarterly')) {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            year: 2026,
+            quarter: 1,
+            projectNo: '14124',
+            projectShortName: '14124 蘇花',
+            window: { openDate: '2026-04-06', closeDate: '2026-04-13' },
+            editState: { state: 'closed_locked', label: '已逾截止日鎖定（115/04/13 截止，僅供檢視）', canPmEdit: false },
+            canEdit: true,
+            cycle: { status: 'draft', manualOpenOverride: false },
+            entries: [
+              { employeeEmail: 'alice@ceci.com.tw', employeeName: '王小明', empNo: '60001', orgLevel: 'engineer', activeMonths: 3, fullQuarterLeave: false, isExempt: false, rankOrder: 1, topPct: 100, aiWorkDescription: '隧道照明與配電系統維護', aiWorkExecution: '例行業務穩定達成，無逾期或異常紀錄', aiWorkMetrics: { total: 4, closed: 4, overdue: 0, extensions: 0 } }
+            ],
+            exemptEntries: []
+          })
+        });
+      }
+      if (reqUrl.includes('/api/appraisal/evidence')) {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ year: 2026, months: ['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12'], matrix: [{ employeeEmail: 'alice@ceci.com.tw', employeeName: '王小明', empNo: '60001', primaryProject: '14124', months: Array(12).fill('missing') }], records: [] })
+        });
+      }
+      if (reqUrl.includes('/api/appraisal/awards')) {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ year: 2026, awards: [] })
         });
       }
       if (reqUrl.includes('/api/permissions') && method === 'GET') {
@@ -1037,11 +1097,11 @@ async function main() {
     const projOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert(projOverflow <= 0, `Expected 0px mobile overflow on Projects tab, got +${projOverflow}px`);
 
-    // Wide-screen (1920px & 2560px) adaptive root font-size + docked FAB check
+    // Wide-screen (1920px & 2560px) adaptive root font-size + right-edge FAB check
     await page.setViewportSize({ width: 1920, height: 1080 });
     await page.waitForTimeout(150);
     const fs1920 = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
-    assert(fs1920 >= 17, `Expected >=17px root font-size at 1920px, got ${fs1920}px`);
+    assert(fs1920 >= 17.5, `Expected >=17.5px root font-size at 1920px, got ${fs1920}px`);
     await page.setViewportSize({ width: 2560, height: 1440 });
     await page.waitForTimeout(150);
     const wideCheck = await page.evaluate(() => {
@@ -1049,16 +1109,42 @@ async function main() {
       const containerRect = document.getElementById('projects-workspace')?.getBoundingClientRect();
       const fabRect = document.getElementById('fab-project-chat')?.getBoundingClientRect();
       const overflow = document.documentElement.scrollWidth - window.innerWidth;
-      const distFromContainerRight = containerRect && fabRect ? Math.abs(containerRect.right - fabRect.right) : 999;
-      return { rootFs, overflow, distFromContainerRight };
+      const distFromViewportRight = fabRect ? Math.abs(window.innerWidth - fabRect.right) : 999;
+      return { rootFs, overflow, distFromViewportRight, containerWidth: containerRect ? containerRect.width : 0 };
     });
-    assert(wideCheck.rootFs >= 18, `Expected >=18px root font-size at 2560px, got ${wideCheck.rootFs}px`);
+    assert(wideCheck.rootFs >= 19, `Expected >=19px root font-size at 2560px, got ${wideCheck.rootFs}px`);
     assert(wideCheck.overflow <= 0, `Expected 0px overflow at 2560px, got +${wideCheck.overflow}px`);
-    assert(wideCheck.distFromContainerRight < 80, `Expected #fab-project-chat docked near main container right edge at 2560px, got ${wideCheck.distFromContainerRight}px`);
+    assert(wideCheck.containerWidth >= 2300, `Expected fluid wide container >=2300px at 2560px, got ${wideCheck.containerWidth}px`);
+    assert(wideCheck.distFromViewportRight <= 48, `Expected #fab-project-chat anchored at right edge, got ${wideCheck.distFromViewportRight}px`);
 
+    // Verify exact desktop nav tab order: 工作、公文、紀錄、審查、計畫、考核、權限
+    const navOrder = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('nav[aria-label="審核模式"] button')).map(b => b.textContent.trim())
+    );
+    assert(
+      JSON.stringify(navOrder) === JSON.stringify(['工作', '公文', '紀錄', '審查', '計畫', '考核', '權限']),
+      `Expected nav order [工作,公文,紀錄,審查,計畫,考核,權限], got ${JSON.stringify(navOrder)}`
+    );
+
+    // Scenario 6b: Appraisal tab (quarterly ranking, lock banner, sub-tabs & mobile 390px zero-overflow)
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.click('#mode-btn-appraisal');
+    await page.waitForSelector('#q-ranking-tbody tr', { timeout: 10000 });
+    const qText = await page.textContent('#appraisal-panel-quarterly');
+    assert(qText.includes('已逾截止日鎖定') && qText.includes('手動重新開放') && qText.includes('王小明'), 'Expected locked banner, reopen btn & member row in Appraisal tab');
+    await page.click('#appraisal-subtab-evidence');
+    await page.waitForSelector('#ev-pdf-ym', { timeout: 5000 });
+    await page.click('#appraisal-subtab-awards');
+    await page.waitForSelector('#form-add-award', { timeout: 5000 });
+    await page.click('#appraisal-subtab-settings');
+    await page.waitForSelector('#form-appraisal-settings', { timeout: 5000 });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(150);
+    const appraisalOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert(appraisalOverflow <= 0, `Expected 0px mobile overflow on Appraisal tab, got +${appraisalOverflow}px`);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForTimeout(150);
-    console.log('PASS [6/7]: Projects tab 前月達成差 tooltip, minimal AI Chat drawer, IME guard, wide-screen scaling & mobile zero-overflow');
+    console.log('PASS [6/7]: Projects ultrawide layout, right-edge FAB, exact nav order & Appraisal Phase 1 sub-tabs');
 
     // ─── Scenario 7: Clean CSP, runtime errors & assets ───
     const domViolations = await page.evaluate(() => window.__cspViolations || []);

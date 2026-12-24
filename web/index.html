@@ -76,7 +76,7 @@
 
   <!-- Minimalist Top Navigation Bar -->
   <header class="app-header sticky top-0 z-30 w-full">
-    <div class="w-full max-w-[1800px] mx-auto px-3 sm:px-4 lg:px-6 h-14 flex items-center justify-between gap-2 sm:gap-3">
+    <div class="app-shell-container px-3 sm:px-4 lg:px-6 h-14 flex items-center justify-between gap-2 sm:gap-3">
       <!-- Brand (CECI logo wrapped with crisp light pill in dark mode to preserve corporate colors) -->
       <div class="flex items-center gap-2 min-w-0">
         <div class="flex items-center shrink-0 dark:bg-white/95 dark:px-1.5 dark:py-0.5 dark:rounded-md transition">
@@ -86,13 +86,14 @@
         <h1 class="font-semibold text-stone-900 dark:text-stone-100 text-sm sm:text-base tracking-tight truncate">公文小老師</h1>
       </div>
 
-      <!-- Segmented Mode Switcher (Desktop: 工作 leftmost when enabled) -->
+      <!-- Segmented Mode Switcher (Desktop: 工作 / 公文 / 紀錄 / 審查 / 計畫 / 考核 / 權限) -->
       <nav aria-label="審核模式" class="hidden lg:flex shrink-0 items-center bg-stone-100/90 dark:bg-stone-800/80 p-1 rounded-lg border border-stone-200/80 dark:border-stone-700/70">
         <button type="button" id="mode-btn-work" class="hidden mode-btn px-3.5 py-1 rounded-md text-sm font-medium whitespace-nowrap shrink-0 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">工作</button>
         <button type="button" id="mode-btn-official" class="mode-btn px-3.5 py-1 rounded-md text-sm font-semibold whitespace-nowrap shrink-0 bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-300 dark:ring-1 dark:ring-brand-400/50 shadow-2xs transition">公文</button>
-        <button type="button" id="mode-btn-review" class="mode-btn px-3.5 py-1 rounded-md text-sm font-medium whitespace-nowrap shrink-0 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">審查</button>
         <button type="button" id="mode-btn-minutes" class="mode-btn px-3.5 py-1 rounded-md text-sm font-medium whitespace-nowrap shrink-0 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">紀錄</button>
+        <button type="button" id="mode-btn-review" class="mode-btn px-3.5 py-1 rounded-md text-sm font-medium whitespace-nowrap shrink-0 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">審查</button>
         <button type="button" id="mode-btn-projects" class="hidden mode-btn px-3.5 py-1 rounded-md text-sm font-medium whitespace-nowrap shrink-0 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">計畫</button>
+        <button type="button" id="mode-btn-appraisal" class="hidden mode-btn px-3.5 py-1 rounded-md text-sm font-medium whitespace-nowrap shrink-0 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">考核</button>
         <button type="button" id="mode-btn-permissions" class="hidden mode-btn px-3.5 py-1 rounded-md text-sm font-medium whitespace-nowrap shrink-0 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">權限</button>
       </nav>
 
@@ -134,15 +135,16 @@
     <div class="lg:hidden border-t border-stone-200/70 dark:border-stone-800 px-3 py-2 flex items-center gap-1.5 overflow-x-auto">
       <button type="button" data-mobile-mode="work" id="mobile-mode-btn-work" class="hidden mobile-mode-btn flex-1 py-1.5 px-2 rounded-md text-sm font-medium whitespace-nowrap shrink-0 bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">工作</button>
       <button type="button" data-mobile-mode="official" class="mobile-mode-btn flex-1 py-1.5 px-2 rounded-md text-sm font-semibold whitespace-nowrap shrink-0 bg-brand-600 text-white">公文</button>
-      <button type="button" data-mobile-mode="review" class="mobile-mode-btn flex-1 py-1.5 px-2 rounded-md text-sm font-medium whitespace-nowrap shrink-0 bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">審查</button>
       <button type="button" data-mobile-mode="minutes" class="mobile-mode-btn flex-1 py-1.5 px-2 rounded-md text-sm font-medium whitespace-nowrap shrink-0 bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">紀錄</button>
+      <button type="button" data-mobile-mode="review" class="mobile-mode-btn flex-1 py-1.5 px-2 rounded-md text-sm font-medium whitespace-nowrap shrink-0 bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">審查</button>
       <button type="button" data-mobile-mode="projects" id="mobile-mode-btn-projects" class="hidden mobile-mode-btn flex-1 py-1.5 px-2 rounded-md text-sm font-medium whitespace-nowrap shrink-0 bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">計畫</button>
+      <button type="button" data-mobile-mode="appraisal" id="mobile-mode-btn-appraisal" class="hidden mobile-mode-btn flex-1 py-1.5 px-2 rounded-md text-sm font-medium whitespace-nowrap shrink-0 bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">考核</button>
       <button type="button" data-mobile-mode="permissions" id="mobile-mode-btn-permissions" class="hidden mobile-mode-btn flex-1 py-1.5 px-2 rounded-md text-sm font-medium whitespace-nowrap shrink-0 bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">權限</button>
     </div>
   </header>
 
   <!-- Main Workspace: Split Left Input / Right Tabbed Results -->
-  <main id="doc-checker-workspace" class="flex-1 w-full max-w-[1800px] mx-auto px-3 sm:px-4 lg:px-6 py-4 sm:py-5 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
+  <main id="doc-checker-workspace" class="flex-1 app-shell-container px-3 sm:px-4 lg:px-6 py-4 sm:py-5 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
 
     <!-- LEFT COLUMN: Clean Input Workbench (5 cols) -->
     <section class="min-w-0 w-full lg:col-span-5 flex flex-col gap-3 lg:sticky lg:top-20">
@@ -691,7 +693,7 @@
   </main>
 
   <!-- PHASE 3: Standalone Full-Width "工作" (Team Task Control, Multi-Level Approval & Supervisor Analytics) -->
-  <section id="work-workspace" class="hidden flex-1 w-full max-w-[1800px] mx-auto px-3 sm:px-4 lg:px-6 py-5 flex flex-col gap-4">
+  <section id="work-workspace" class="hidden flex-1 app-shell-container px-3 sm:px-4 lg:px-6 py-5 flex flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 class="text-lg font-bold text-stone-900 dark:text-stone-100 flex items-center flex-wrap gap-2">
@@ -796,7 +798,7 @@
   </section>
 
   <!-- PHASE 2: Standalone Full-Width "計畫" (Projects Cost & Profit Dashboard) -->
-  <section id="projects-workspace" class="hidden flex-1 w-full max-w-[1800px] mx-auto px-3 sm:px-4 lg:px-6 py-5 flex flex-col gap-4">
+  <section id="projects-workspace" class="hidden flex-1 app-shell-container px-3 sm:px-4 lg:px-6 py-5 flex flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 class="text-lg font-bold text-stone-900 dark:text-stone-100 flex items-center flex-wrap gap-2">
@@ -892,8 +894,83 @@
     </aside>
   </section>
 
+  <!-- PHASE 1: Standalone Full-Width "考核" (Quarterly Ranking, Group Meeting Evidence, Awards & AI Helper) -->
+  <section id="appraisal-workspace" class="hidden flex-1 app-shell-container px-3 sm:px-4 lg:px-6 py-5 flex flex-col gap-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 class="text-lg font-bold text-stone-900 dark:text-stone-100 flex items-center flex-wrap gap-2">
+          <i class="ph-fill ph-medal text-brand-600 dark:text-brand-400"></i>
+          <span>季度考核與平時實績庫</span>
+          <span id="appraisal-role-pill" class="px-2.5 py-0.5 rounded-md text-[0.8125rem] font-semibold bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300">權限確認中...</span>
+        </h2>
+        <p class="text-sm text-stone-600 dark:text-stone-300 mt-0.5">
+          每季結束次月第 2 週第一個上班日開放通知，第 3 週第一個上班日前完成；逾期自動鎖定僅供檢視（僅副理可手動重新開放）。
+        </p>
+      </div>
+      <div class="flex items-center flex-wrap gap-2">
+        <button type="button" id="btn-open-appraisal-chat" class="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-brand-600 to-teal-600 hover:from-brand-700 hover:to-teal-700 text-white shadow-sm ring-1 ring-emerald-400/40 text-sm font-semibold flex items-center gap-1.5 transition">
+          <i class="ph-fill ph-sparkle text-base"></i>
+          <span>AI 考核小幫手</span>
+        </button>
+        <button type="button" id="btn-refresh-appraisal" class="px-3 py-1.5 rounded-lg bg-white dark:bg-stone-800 border border-stone-200 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 text-sm font-medium flex items-center gap-1 transition">
+          <i class="ph ph-arrows-clockwise"></i>
+          <span>重新載入</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Appraisal Sub-Tabs -->
+    <div class="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-stone-100 dark:bg-stone-800/80 border border-stone-200/80 dark:border-stone-700/70 w-fit">
+      <button type="button" id="appraisal-subtab-quarterly" data-appraisal-tab="quarterly" class="px-3 py-1.5 rounded-md text-sm font-semibold whitespace-nowrap bg-white dark:bg-stone-700 text-brand-700 dark:text-brand-300 dark:ring-1 dark:ring-brand-400/50 shadow-2xs transition">季度考評</button>
+      <button type="button" id="appraisal-subtab-evidence" data-appraisal-tab="evidence" class="px-3 py-1.5 rounded-md text-sm font-medium whitespace-nowrap text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">組務會議與實績庫</button>
+      <button type="button" id="appraisal-subtab-awards" data-appraisal-tab="awards" class="px-3 py-1.5 rounded-md text-sm font-medium whitespace-nowrap text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">獎項與加分</button>
+      <button type="button" id="appraisal-subtab-settings" data-appraisal-tab="settings" class="hidden px-3 py-1.5 rounded-md text-sm font-medium whitespace-nowrap text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white transition">參數與代理人</button>
+    </div>
+
+    <!-- Panel 1: Quarterly Ranking -->
+    <div id="appraisal-panel-quarterly" class="space-y-4"></div>
+
+    <!-- Panel 2: Monthly Group Meeting Evidence & 12-Month Matrix -->
+    <div id="appraisal-panel-evidence" class="hidden space-y-4"></div>
+
+    <!-- Panel 3: Awards & Bonus Points -->
+    <div id="appraisal-panel-awards" class="hidden space-y-4"></div>
+
+    <!-- Panel 4: Parameters & Deputies (Admin Only) -->
+    <div id="appraisal-panel-settings" class="hidden space-y-4"></div>
+
+    <!-- Floating Appraisal AI Helper Button (Right Edge) -->
+    <button type="button" id="fab-appraisal-chat" aria-label="開啟 AI 考核小幫手對話視窗" class="fixed bottom-5 fab-right-edge z-30 px-4 py-2.5 rounded-full bg-gradient-to-r from-brand-600 to-teal-600 hover:from-brand-700 hover:to-teal-700 text-white shadow-xl ring-2 ring-emerald-400/35 flex items-center gap-2 text-sm font-semibold transition">
+      <i class="ph-fill ph-sparkle text-lg"></i>
+      <span>AI 考核小幫手</span>
+    </button>
+
+    <!-- RBAC-Isolated Appraisal AI Helper Drawer (Right Edge) -->
+    <aside id="appraisal-chat-drawer" aria-label="AI 考核小幫手" class="hidden fixed inset-x-2 bottom-2 sm:inset-x-auto sm:bottom-5 drawer-right-edge z-40 sm:w-[460px] 2xl:w-[540px] max-w-[calc(100vw-1rem)] h-[78vh] sm:h-[640px] max-h-[82vh] surface-card shadow-2xl border border-stone-200 dark:border-stone-700 flex flex-col overflow-hidden">
+      <div class="px-3.5 py-2.5 border-b border-stone-200 dark:border-stone-700 bg-emerald-50/70 dark:bg-emerald-950/30 flex items-center justify-between gap-2">
+        <div class="min-w-0 font-semibold text-sm text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
+          <i class="ph-fill ph-sparkle text-brand-600 dark:text-brand-400"></i>
+          <span>AI 考核小幫手</span>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" id="btn-clear-appraisal-chat" aria-label="清空對話" class="px-2 py-1 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-xs text-stone-600 dark:text-stone-300 font-medium transition">清空</button>
+          <button type="button" id="btn-close-appraisal-chat" aria-label="關閉對話視窗" class="w-7 h-7 rounded-md bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-200 font-bold flex items-center justify-center transition">✕</button>
+        </div>
+      </div>
+      <div class="px-3 py-2 border-b border-stone-200/80 dark:border-stone-800 bg-stone-50/50 dark:bg-stone-900/40 flex items-center gap-2 text-xs">
+        <label for="appraisal-chat-focus-select" class="text-stone-600 dark:text-stone-300 shrink-0 font-medium">範圍：</label>
+        <select id="appraisal-chat-focus-select" class="flex-1 min-w-0 px-2 py-1 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-stone-800 dark:text-stone-100 text-xs"></select>
+      </div>
+      <div id="appraisal-chat-messages" class="flex-1 overflow-y-auto p-3.5 space-y-3 text-sm custom-scrollbar bg-white dark:bg-stone-950/40"></div>
+      <form id="form-appraisal-chat" class="p-2.5 border-t border-stone-200 dark:border-stone-700 bg-stone-50/70 dark:bg-stone-900/60 flex items-end gap-2">
+        <textarea id="appraisal-chat-input" rows="2" maxlength="1000" placeholder="詢問某同仁本季逾期原因、負責工作差異或組務會議實績..." class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 text-sm text-stone-900 dark:text-stone-100 resize-none focus:outline-none focus:border-brand-600"></textarea>
+        <button type="submit" id="btn-send-appraisal-chat" class="px-3.5 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white text-sm font-semibold shrink-0 transition">送出</button>
+      </form>
+    </aside>
+  </section>
+
   <!-- PHASE 2: Standalone Full-Width "權限" (Permissions & Unit Membership Management - Admin Only) -->
-  <section id="permissions-workspace" class="hidden flex-1 w-full max-w-[1800px] mx-auto px-3 sm:px-4 lg:px-6 py-5 flex flex-col gap-4">
+  <section id="permissions-workspace" class="hidden flex-1 app-shell-container px-3 sm:px-4 lg:px-6 py-5 flex flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 class="text-lg font-bold text-stone-900 dark:text-stone-100 flex items-center flex-wrap gap-2">

@@ -102,7 +102,7 @@ export function isTeamsEligibleEmail(email, env = {}) {
   return domains.some(d => em.endsWith(`@${d}`));
 }
 
-async function getWorkSettings(db) {
+export async function getWorkSettings(db) {
   const { results } = await db
     .prepare(
       `SELECT key, value FROM unit_settings WHERE key IN (
@@ -751,7 +751,7 @@ async function loadWorkMembersForNotify(db) {
   return results || [];
 }
 
-async function sendTeamsDirectMessage(webhookUrl, recipientEmail, subject, htmlMessage, plainText, env = {}) {
+export async function sendTeamsDirectMessage(webhookUrl, recipientEmail, subject, htmlMessage, plainText, env = {}) {
   const email = String(recipientEmail || '').trim().toLowerCase();
   const payload = {
     recipientEmail: email,

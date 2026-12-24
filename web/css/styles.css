@@ -8,25 +8,34 @@ html[data-font-size="large"] {
 
 @media (min-width: 1920px) {
   html {
-    font-size: 17px;
+    font-size: 17.5px;
   }
   html[data-font-size="large"] {
-    font-size: 19px;
+    font-size: 19.5px;
   }
 }
 
 @media (min-width: 2560px) {
   html {
-    font-size: 18px;
+    font-size: 19px;
   }
   html[data-font-size="large"] {
+    font-size: 21px;
+  }
+}
+
+@media (min-width: 3200px) {
+  html {
     font-size: 20px;
+  }
+  html[data-font-size="large"] {
+    font-size: 22px;
   }
 }
 
 :root {
   color-scheme: light;
-  --app-max-w: 1800px;
+  --app-max-w: 2600px;
   --surface-bg: #f7f6f2;
   --surface-card: #ffffff;
   --surface-subtle: #f2f0ea;
@@ -159,15 +168,27 @@ html.dark .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   }
 }
 
-/* 方案 B：大螢幕下將 AI 問計畫浮動鈕與對話抽屜貼齊主內容區右緣，避免飄離至超寬視窗最邊角 */
-.fab-project-chat-docked {
-  right: max(1rem, calc((100vw - var(--app-max-w)) / 2 + 1.5rem));
+.app-shell-container {
+  width: 100%;
+  max-width: min(94vw, 2600px);
+  margin-inline: auto;
+}
+
+/* AI 問計畫／AI 考核小幫手浮動鈕與對話抽屜：保留固定於視窗右側 */
+.fab-project-chat-docked,
+.fab-right-edge {
+  right: 1rem;
 }
 
 @media (min-width: 640px) {
-  .drawer-project-chat-docked {
+  .fab-project-chat-docked,
+  .fab-right-edge {
+    right: 1.5rem;
+  }
+  .drawer-project-chat-docked,
+  .drawer-right-edge {
     left: auto;
-    right: max(1.25rem, calc((100vw - var(--app-max-w)) / 2 + 1.5rem));
+    right: 1.5rem;
   }
 }
 

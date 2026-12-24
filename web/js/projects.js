@@ -558,7 +558,7 @@ function renderProjectsDashboard() {
         <tr data-open-project="${escapeHtml(proj.projNo)}" title="點擊展開明細與 What-if 試算" class="${rowCls}">
           <td class="py-2.5 px-2.5">
             <div class="font-semibold text-stone-900 dark:text-stone-100 font-mono text-sm">${escapeHtml(proj.projNo)}${archivedBadge}${simBadge}</div>
-            <div class="text-[0.8125rem] text-stone-600 dark:text-stone-300 line-clamp-1 max-w-[152px] xl:max-w-[216px] 2xl:max-w-[272px]" title="${escapeHtml(proj.projName)}">${escapeHtml(proj.projName || '待 MIS 同步')}</div>
+            <div class="text-[0.8125rem] text-stone-600 dark:text-stone-300 line-clamp-1 max-w-[160px] xl:max-w-[260px] 2xl:max-w-[360px]" title="${escapeHtml(proj.projName)}">${escapeHtml(proj.projName || '待 MIS 同步')}</div>
           </td>
           <td class="py-2.5 px-2 text-sm text-stone-700 dark:text-stone-200 whitespace-nowrap">${escapeHtml(proj.pmName || '-')}</td>
           <td class="py-2.5 px-2 text-right font-mono text-sm text-stone-700 dark:text-stone-200">${proj.headcount}</td>

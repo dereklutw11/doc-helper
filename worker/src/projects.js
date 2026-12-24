@@ -7,6 +7,7 @@
  */
 
 import { handleProjectChatRequest } from './projects-chat.js';
+import { resolveAppraisalAccess } from './appraisal.js';
 import { todayIsoTw } from './roc-date.js';
 import { createEmptyUserUsage, loadTokenUsageSummaries } from './usage.js';
 
@@ -474,9 +475,12 @@ export async function handleProjectsRequest(request, env, corsHeaders, user, ctx
   const path = url.pathname.replace(/\/+$/, '');
   const access = await resolveUserAccess(env, user);
 
-  // GET /api/projects/me — 供前端判斷是否顯示「工作」、「計畫」與「權限」分頁
+  // GET /api/projects/me — 供前端判斷是否顯示「工作」、「計畫」、「考核」與「權限」分頁
   if (request.method === 'GET' && path === '/api/projects/me') {
-    const settings = await getUnitSettingsMap(env.DB);
+    const [settings, appraisalAccess] = await Promise.all([
+      getUnitSettingsMap(env.DB),
+      resolveAppraisalAccess(env, user)
+    ]);
     const canViewWork = access.role === 'admin' || access.isInUnit || access.canAccessWork;
     return jsonResponse(
       {
@@ -488,6 +492,9 @@ export async function handleProjectsRequest(request, env, corsHeaders, user, ctx
         canViewProjects: access.canViewProjects,
         canManagePermissions: access.canManagePermissions,
         canViewWork,
+        canViewAppraisal: Boolean(appraisalAccess?.canViewAppraisal),
+        appraisalRole: appraisalAccess?.role || 'none',
+        appraisalProjects: appraisalAccess?.scopedProjects || [],
         settings
       },
       200,

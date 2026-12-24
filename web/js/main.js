@@ -71,6 +71,10 @@ import {
   loadProjectsDashboard
 } from './projects.js';
 import {
+  bindAppraisalEvents,
+  loadAppraisalDashboard
+} from './appraisal.js';
+import {
   bindPermissionsEvents,
   handleIncomingDirectorySyncHash,
   loadPermissionsDashboard
@@ -232,7 +236,7 @@ function setOfficialSubType(subType) {
 }
 
 function setActiveTopNavVisual(activeKey) {
-  const allKeys = ['official', 'review', 'minutes', 'work', 'projects', 'permissions'];
+  const allKeys = ['work', 'official', 'minutes', 'review', 'projects', 'appraisal', 'permissions'];
   allKeys.forEach(k => {
     const btn = document.getElementById(`mode-btn-${k}`);
     if (!btn) return;
@@ -260,6 +264,7 @@ function showWorkspaceView(viewKey) {
   document.getElementById('doc-checker-workspace')?.classList.toggle('hidden', !isDocMode);
   document.getElementById('work-workspace')?.classList.toggle('hidden', viewKey !== 'work');
   document.getElementById('projects-workspace')?.classList.toggle('hidden', viewKey !== 'projects');
+  document.getElementById('appraisal-workspace')?.classList.toggle('hidden', viewKey !== 'appraisal');
   document.getElementById('permissions-workspace')?.classList.toggle('hidden', viewKey !== 'permissions');
   setActiveTopNavVisual(viewKey);
 }
@@ -279,6 +284,13 @@ function openStandaloneSection(sectionKey) {
     }
     showWorkspaceView('projects');
     loadProjectsDashboard();
+  } else if (sectionKey === 'appraisal') {
+    if (!appState.projectAccess?.canViewAppraisal) {
+      showToast('僅副理、14124／13120 計畫經理或其代理人可進入「考核」分頁');
+      return;
+    }
+    showWorkspaceView('appraisal');
+    loadAppraisalDashboard();
   } else if (sectionKey === 'permissions') {
     if (!appState.projectAccess?.canManagePermissions) {
       showToast('僅系統管理員可進入「權限」管理分頁');
@@ -290,7 +302,7 @@ function openStandaloneSection(sectionKey) {
 }
 
 function switchMode(rawModeKey, { skipToast = false, preserveInput = false } = {}) {
-  if (rawModeKey === 'work' || rawModeKey === 'projects' || rawModeKey === 'permissions') {
+  if (rawModeKey === 'work' || rawModeKey === 'projects' || rawModeKey === 'appraisal' || rawModeKey === 'permissions') {
     openStandaloneSection(rawModeKey);
     return;
   }
@@ -1388,7 +1400,7 @@ function bindEvents() {
   document.getElementById('selected-model-dropdown')?.addEventListener('change', handleModelDropdownChange);
 
   // Mode buttons (desktop + mobile)
-  ['official', 'review', 'minutes', 'work', 'projects', 'permissions'].forEach(modeKey => {
+  ['work', 'official', 'minutes', 'review', 'projects', 'appraisal', 'permissions'].forEach(modeKey => {
     document.getElementById(`mode-btn-${modeKey}`)?.addEventListener('click', () => switchMode(modeKey));
   });
   document.querySelectorAll('[data-mobile-mode]').forEach(btn => {
@@ -1772,6 +1784,7 @@ function bindEvents() {
       document.getElementById('modal-work-settings')?.classList.add('hidden');
       document.getElementById('modal-work-subsystems')?.classList.add('hidden');
       document.getElementById('modal-work-recurring')?.classList.add('hidden');
+      document.getElementById('appraisal-chat-drawer')?.classList.add('hidden');
     }
   });
 
@@ -1829,6 +1842,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   bindEvents();
   bindProjectsEvents();
   bindPermissionsEvents();
+  bindAppraisalEvents();
   bindTenderSpecsEvents();
   bindWorkEvents();
   switchMode('official', { skipToast: true });
@@ -1843,6 +1857,10 @@ window.addEventListener('DOMContentLoaded', async () => {
   if (access?.canViewProjects) {
     document.getElementById('mode-btn-projects')?.classList.remove('hidden');
     document.getElementById('mobile-mode-btn-projects')?.classList.remove('hidden');
+  }
+  if (access?.canViewAppraisal) {
+    document.getElementById('mode-btn-appraisal')?.classList.remove('hidden');
+    document.getElementById('mobile-mode-btn-appraisal')?.classList.remove('hidden');
   }
   if (access?.canManagePermissions) {
     document.getElementById('mode-btn-permissions')?.classList.remove('hidden');
